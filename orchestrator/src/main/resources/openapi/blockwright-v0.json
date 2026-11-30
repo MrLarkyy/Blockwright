@@ -544,7 +544,7 @@
     "/v0/sessions/{sessionId}/actions/command": {
       "post": {
         "operationId": "runCommand",
-        "summary": "Runs a server command",
+        "summary": "Runs a server command and reports the server's feedback",
         "tags": [
           "actions"
         ],
@@ -570,11 +570,79 @@
         },
         "responses": {
           "200": {
-            "description": "The client carried the action out.",
+            "description": "The server's verdict on the command.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActionResult"
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/suggest": {
+      "post": {
+        "operationId": "suggestCommand",
+        "summary": "Asks the server for completions of a command line",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Suggest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The completions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions"
                 }
               }
             }
@@ -1095,10 +1163,128 @@
             "minLength": 1,
             "maxLength": 256,
             "description": "A server command without the leading `/`."
+          },
+          "feedbackTicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200,
+            "default": 20,
+            "description": "Ticks to wait for the server's feedback; 0 answers `sent` at once."
           }
         },
         "required": [
           "command"
+        ],
+        "additionalProperties": false
+      },
+      "CommandResult": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "ok",
+              "failed",
+              "invalid_syntax",
+              "no_permission",
+              "no_feedback"
+            ]
+          },
+          "feedback": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/FeedbackLine"
+            }
+          }
+        },
+        "required": [
+          "result",
+          "status",
+          "feedback"
+        ],
+        "additionalProperties": false,
+        "description": "`result` stays `done`; `status` is the server's verdict on the command."
+      },
+      "FeedbackLine": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "key": {
+            "type": "string",
+            "description": "The first translation key of the message."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "Suggest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "The command line so far, without the leading `/`; may be empty."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "Suggestions": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "integer"
+          },
+          "length": {
+            "type": "integer"
+          },
+          "suggestions": {
+            "type": "array",
+            "maxItems": 128,
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "length",
+          "suggestions",
+          "truncated"
+        ],
+        "additionalProperties": false,
+        "description": "`start` and `length` mark the span of the text the suggestions replace."
+      },
+      "Suggestion": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tooltip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
         ],
         "additionalProperties": false
       },
@@ -1297,7 +1483,8 @@
               "joined",
               "disconnected",
               "screen_changed",
-              "stopping"
+              "stopping",
+              "system_message"
             ]
           },
           "session": {
@@ -1318,6 +1505,14 @@
           "screen": {
             "type": "string",
             "description": "Only on `screen_changed`."
+          },
+          "message": {
+            "type": "string",
+            "description": "Only on `system_message`: the text of the server message."
+          },
+          "key": {
+            "type": "string",
+            "description": "Only on `system_message`: its first translation key, when it has one."
           }
         },
         "required": [

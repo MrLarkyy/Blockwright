@@ -16,5 +16,6 @@ internal fun agentCode(code: ErrorCode): ApiErrorCode = when (code) {
     ErrorCode.NOT_IN_WORLD -> ApiErrorCode.NOT_IN_WORLD
     ErrorCode.BUSY -> ApiErrorCode.BUSY
     ErrorCode.MOVE_FAILED -> ApiErrorCode.MOVE_FAILED
+    ErrorCode.NO_ANSWER -> ApiErrorCode.AGENT_TIMEOUT
     else -> ApiErrorCode.AGENT_ERROR
 }

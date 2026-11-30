@@ -36,7 +36,8 @@ Unknown fields are refused.
 | `lookAt` | `POST .../actions/look-at` `{x,y,z}` | 200 |
 | `use`, `attack` | `POST .../actions/use`, `.../actions/attack` | 200 |
 | `sendChat` | `POST .../actions/chat` `{message}` | 200 |
-| `runCommand` | `POST .../actions/command` `{command}` | 200 |
+| `runCommand` | `POST .../actions/command` `{command, feedbackTicks?}` (0-200, default 20) | 200 `{result:"done", status, feedback:[{text,key?}]}` |
+| `suggestCommand` | `POST .../actions/suggest` `{text}` (0-256 characters, no leading `/`) | 200 `{start, length, suggestions:[{text,tooltip?}], truncated}` |
 | `getPlayerState` | `GET .../state/player` | 200 position, motion, health, mode, dimension |
 | `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
@@ -47,6 +48,18 @@ Unknown fields are refused.
 and, once ended, `endReason` and `endDetail`. `username` defaults to a generated `bw_...` name (offline mode, 3-16
 characters of `A-Za-z0-9_`); `profile` is `logic` (default) or `reference` (`client-launch.md`). Values the protocol
 refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `400`.
+
+## Commands and suggestions
+
+`runCommand` sends the command like the chat screen does and answers once the server's feedback has settled (5 ticks
+without a new system message after the first) or `feedbackTicks` ticks have passed; `feedbackTicks` 0 answers `sent`
+at once. `result` stays `done`; `status` is the verdict: `ok`, `failed`, `invalid_syntax`, `no_permission`,
+`no_feedback` or `sent`. `feedback` holds the system messages received during the window (at most 32 lines of 256
+characters, `key` is the first translation key). `no_permission` is the answer for a root command the client's
+permission-filtered tree does not know, or a permission text from the server; a mistyped root can look the same.
+A second command while one waits is `429 busy`. `suggestCommand` asks the client's command tree and the server for
+completions of `text`; `start` and `length` mark the span they replace, at most 128 entries are returned
+(`truncated` otherwise).
 
 ## Errors
 
@@ -68,7 +81,7 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 | 502 | `agent_error` | the agent answered with any other error (`internal_error`, `malformed`, `too_large`, ...) |
 | 503 | `pool_full` | `maxClients` clients already run |
 | 503 | `unavailable` | the server is shutting down |
-| 504 | `agent_timeout` | no answer in time: 10 s, or `timeoutTicks * 50 ms + 10 s` for `moveTo` |
+| 504 | `agent_timeout` | no answer in time: 10 s, or `timeoutTicks * 50 ms + 10 s` for `moveTo`, `feedbackTicks * 50 ms + 10 s` for `runCommand`, 100 ticks + 10 s for `suggestCommand`; also the agent's `no_answer` (no suggestions within 100 ticks) |
 
 Texts that come from the game server or the agent are cut at 256 characters.
 
@@ -111,7 +124,8 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 
 `seq` grows by one per event, server-wide. `type` is one of `session_started`, `session_ready`, `session_ended`
 (`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`),
-`screen_changed` (`screen?`), `stopping` (`detail`). Only the fields of the type are present.
+`screen_changed` (`screen?`), `stopping` (`detail`), `system_message` (`message`, `key?`: a non-chat, non-overlay
+server message the client received, at most 8 per tick). Only the fields of the type are present.
 
 Each subscriber has a queue of 256 events. One that falls further behind is closed with code 1013 (try again later);
 the others are not affected. Events are not replayed: a client reads `getSession` for the current state after it

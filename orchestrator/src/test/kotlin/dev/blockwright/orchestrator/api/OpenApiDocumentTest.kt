@@ -26,7 +26,7 @@ class OpenApiDocumentTest {
 
     private val expectedOperationIds = setOf(
         "getOpenApi", "listClients", "createSession", "listSessions", "getSession", "endSession", "moveTo", "lookAt", "use",
-        "attack", "sendChat", "runCommand", "getPlayerState", "getLoadedChunks", "getVisibleEntities", "getCurrentScreen", "streamEvents",
+        "attack", "sendChat", "runCommand", "suggestCommand", "getPlayerState", "getLoadedChunks", "getVisibleEntities", "getCurrentScreen", "streamEvents",
     )
 
     @Test

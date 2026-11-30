@@ -12,4 +12,5 @@ enum class ApiEventType {
     @SerialName("disconnected") DISCONNECTED,
     @SerialName("screen_changed") SCREEN_CHANGED,
     @SerialName("stopping") STOPPING,
+    @SerialName("system_message") SYSTEM_MESSAGE,
 }

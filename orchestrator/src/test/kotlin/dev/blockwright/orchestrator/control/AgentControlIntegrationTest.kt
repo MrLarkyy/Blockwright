@@ -11,6 +11,7 @@ import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Attack
 import dev.blockwright.protocol.message.Chat
 import dev.blockwright.protocol.message.Command
+import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.Done
@@ -125,7 +126,7 @@ class AgentControlIntegrationTest {
 
                         link.ask({ Chat(it, "bw-hello") }, Done::class.java)
                         eventually("the chat line on the server") { lines.firstOrNull { "bw-hello" in it && USER in it } }
-                        link.ask({ Command(it, "me waves") }, Done::class.java)
+                        link.ask({ Command(it, "me waves") }, CommandResult::class.java)
                         eventually("the command on the server") { lines.firstOrNull { "$USER issued server command: /me waves" in it } }
 
                         val bad = link.requestRaw(UNKNOWN_ID, """{"type":"fly","id":$UNKNOWN_ID}""", REPLY_TIMEOUT).get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
