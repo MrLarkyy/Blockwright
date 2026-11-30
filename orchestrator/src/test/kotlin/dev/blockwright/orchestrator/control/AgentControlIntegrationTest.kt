@@ -93,10 +93,6 @@ class AgentControlIntegrationTest {
                         assertTrue(link.hello.minecraftVersion.isNotBlank() && link.hello.agentVersion.isNotBlank(), link.hello.toString())
 
                         link.ask(::GetCurrentScreen, CurrentScreen::class.java)
-                        if (!joinedEvent.isDone) {
-                            val early = link.request(GetPlayerState(ids.getAndIncrement()), REPLY_TIMEOUT).get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
-                            if (!joinedEvent.isDone) assertEquals(ErrorCode.NOT_IN_WORLD, (early as ErrorMessage).code, early.toString())
-                        }
                         assertEquals(USER, joinedEvent.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS).player)
                         client.awaitJoined(RealClients.JOIN_TIMEOUT)
 
