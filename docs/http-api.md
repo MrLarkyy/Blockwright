@@ -1,0 +1,118 @@
+# HTTP API v0
+
+The orchestrator's HTTP and WebSocket API, the source of truth for the MCP server and the CLI. A session is one game
+client from the pool that joins a server; actions and state queries are carried to the client over the control channel
+(`control-protocol.md`). The machine-readable contract is `GET /v0/openapi.json` (OpenAPI 3.1, hand-written in
+`orchestrator/src/main/resources/openapi/blockwright-v0.json`); a test keeps its (method, path) set and operation ids
+equal to the routes and runs it through swagger-parser.
+
+## Binding and token
+
+`ApiServer` listens on `127.0.0.1`, port chosen by the OS unless `ApiConfig.port` says otherwise (`ApiServer.port`).
+A host that is not loopback is refused unless `ApiConfig.allowNonLoopback` is set. The CLI (`serve`, BW-21) owns the
+flags that expose this.
+
+Every request, the OpenAPI document, the WebSocket upgrade and unknown paths included, needs
+`Authorization: Bearer <token>`. Anything else gets `401` with `WWW-Authenticate: Bearer` and the error body. The token
+is 128 random bits (32 hex characters) unless the caller passes its own (at least 32 characters of `A-Za-z0-9_-`); it is
+compared in constant time and never logged. A token in the query string is not accepted. There is no CORS support: a
+web page cannot drive the API, and a browser cannot send the header on a WebSocket upgrade either; use a non-browser
+client.
+
+Request bodies are JSON, at most 64 KiB (`413 payload_too_large`, checked on the declared length and while reading).
+Unknown fields are refused.
+
+## Operations
+
+| operationId | request | success |
+|---|---|---|
+| `getOpenApi` | `GET /v0/openapi.json` | 200 |
+| `listClients` | `GET /v0/clients` | 200 `[{id, health, session?, pid?}]` |
+| `createSession` | `POST /v0/sessions` `{server:{host,port}, username?, profile?}` | 201 session, state `starting` |
+| `listSessions` | `GET /v0/sessions` | 200, oldest first |
+| `getSession` | `GET /v0/sessions/{sessionId}` | 200 |
+| `endSession` | `DELETE /v0/sessions/{sessionId}` | 202, session ended as `released` |
+| `moveTo` | `POST .../actions/move-to` `{x,y,z,tolerance?,timeoutTicks?}` | 200 `{"result":"done"}` |
+| `lookAt` | `POST .../actions/look-at` `{x,y,z}` | 200 |
+| `use`, `attack` | `POST .../actions/use`, `.../actions/attack` | 200 |
+| `sendChat` | `POST .../actions/chat` `{message}` | 200 |
+| `runCommand` | `POST .../actions/command` `{command}` | 200 |
+| `getPlayerState` | `GET .../state/player` | 200 position, motion, health, mode, dimension |
+| `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
+| `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
+| `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
+| `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
+
+`...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `profile`, `state`, `createdAt`, `client`
+and, once ended, `endReason` and `endDetail`. `username` defaults to a generated `bw_...` name (offline mode, 3-16
+characters of `A-Za-z0-9_`); `profile` is `logic` (default) or `reference` (`client-launch.md`). Values the protocol
+refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `400`.
+
+## Errors
+
+Every non-2xx answer is `{"error":{"code","message"}}`:
+
+| status | code | when |
+|---|---|---|
+| 400 | `invalid_request` | bad path, query or body, an events request that is not a WebSocket upgrade, unknown field, invalid host, port, username or profile |
+| 401 | `unauthorized` | missing or wrong token |
+| 404 | `not_found` | unknown session or path |
+| 405 | `method_not_allowed` | the path exists but not for this method |
+| 409 | `session_not_ready` | the session has not joined yet |
+| 409 | `not_in_world` | the client's player is not in a world |
+| 410 | `session_ended` | the session has ended |
+| 413 | `payload_too_large` | body over 64 KiB |
+| 422 | `move_failed` | the walk could not be completed |
+| 429 | `busy` | the client is busy with another action |
+| 500 | `internal_error` | a bug; the message names only the exception class |
+| 502 | `agent_error` | the agent answered with any other error (`internal_error`, `malformed`, `too_large`, ...) |
+| 503 | `pool_full` | `maxClients` clients already run |
+| 503 | `unavailable` | the server is shutting down |
+| 504 | `agent_timeout` | no answer in time: 10 s, or `timeoutTicks * 50 ms + 10 s` for `moveTo` |
+
+Texts that come from the game server or the agent are cut at 256 characters.
+
+## Sessions
+
+`starting -> ready -> ended` (or `starting -> ended`). A session turns `ready` when its client's control channel is
+up and the `joined` event arrived, not from the client's status lines. It ends once, with exactly one `session_ended`
+event, for the first of these reasons:
+
+| `endReason` | cause |
+|---|---|
+| `released` | `endSession`, or the API shutting down |
+| `client_crashed` | the process exited or the control channel was lost without a release or a `stopping` event |
+| `client_stopped` | the client announced `stopping` and closed the channel cleanly, or closed it on its own |
+| `client_unresponsive` | `probeFailures` health probes in a row got no answer |
+| `start_failed` | the launch failed, the client did not join within `startTimeout`, or it disconnected before joining (`endDetail` holds the reason) |
+
+After the end the client is stopped (process tree killed, run directory removed) and its pool slot is free. Ended
+sessions stay listed; the last 100 are kept.
+
+## Client pool
+
+`PoolConfig`: `maxClients` (4), `startTimeout` (180 s), `probeInterval` (15 s), `probeTimeout` (10 s),
+`probeFailures` (2). The pool reserves a slot before the blocking start, so concurrent creates never run more than
+`maxClients` clients. Health is `starting`, `healthy`, `unhealthy` (a probe went unanswered) or `stopping`. The probe
+asks for the current screen; any answer, an agent error included, counts as healthy. Every control-channel token is
+dropped from the endpoint as soon as its launch is welcomed, refused, timed out or cancelled.
+
+`ApiServer.close()` stops the HTTP side (grace 100 ms, timeout 1 s), ends and stops every pooled client, then closes the
+control endpoint.
+
+## Events
+
+`GET /v0/events` upgrades to a WebSocket (the `Authorization` header goes on the upgrade request); `?session=<id>`
+limits the stream to one session. Every event is one JSON text frame; frames sent by the client are ignored.
+
+```json
+{"seq": 12, "type": "session_ended", "session": "<id>", "reason": "client_crashed", "detail": "..."}
+```
+
+`seq` grows by one per event, server-wide. `type` is one of `session_started`, `session_ready`, `session_ended`
+(`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`),
+`screen_changed` (`screen?`), `stopping` (`detail`). Only the fields of the type are present.
+
+Each subscriber has a queue of 256 events. One that falls further behind is closed with code 1013 (try again later);
+the others are not affected. Events are not replayed: a client reads `getSession` for the current state after it
+connects.

@@ -1,0 +1,141 @@
+package dev.blockwright.orchestrator.session
+
+import dev.blockwright.launcher.launch.ClientLaunchConfig
+import dev.blockwright.launcher.launch.LaunchException
+import dev.blockwright.launcher.launch.LaunchProfile
+import dev.blockwright.launcher.launch.OfflineUuid
+import dev.blockwright.orchestrator.control.AgentLink
+import dev.blockwright.orchestrator.pool.ClientPool
+import dev.blockwright.orchestrator.pool.SpawnRequest
+import dev.blockwright.protocol.message.AgentReply
+import dev.blockwright.protocol.message.AgentRequest
+import dev.blockwright.protocol.message.ErrorCode
+import dev.blockwright.protocol.message.ErrorMessage
+import kotlinx.coroutines.future.await
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The use cases of the API: sessions, each backed by one pooled client. Callers pass plain values and get [Session]s,
+ * [AgentOutcome]s or a [SessionException]; invalid values throw [IllegalArgumentException]; a full or closed pool throws
+ * its own exception from [create]. A session ends once, with one `session_ended` event, whichever way it ends first.
+ */
+class SessionService(
+    private val pool: ClientPool,
+    private val bus: EventBus,
+    private val requestTimeout: Duration = 10.seconds,
+) {
+    private val sessions = ConcurrentHashMap<String, Session>()
+    private val retired = ArrayDeque<String>()
+
+    /** Reserves a client and returns the session in state `starting`; it turns `ready` when the client joined the server. */
+    fun create(request: SessionRequest): Session {
+        val username = request.username ?: generatedName()
+        val profile = profile(request.profile)
+        validate(request, username)
+        val session = Session(UUID.randomUUID().toString(), request.host, request.port, username, profile.agentProfile, Instant.now())
+        session.client = pool.spawn(SpawnRequest(request.host, request.port, username, profile), SessionClientListener(session, bus, ::finish))
+        sessions[session.id] = session
+        bus.publish(ApiEventType.SESSION_STARTED, session.id)
+        session.announced.countDown()
+        return session
+    }
+
+    fun get(id: String): Session = sessions[id] ?: throw SessionException.NotFound(id)
+
+    fun list(): List<Session> = ArrayList(sessions.values).sortedBy { it.createdAt }
+
+    /** Ends the session as released and stops its client in the background; ending an ended session changes nothing. */
+    fun end(id: String): Session {
+        return release(get(id))
+    }
+
+    private fun release(session: Session): Session {
+        finish(session, EndReason.RELEASED, null)
+        session.clientId?.let(pool::release)
+        return session
+    }
+
+    fun clients(): List<ClientInfo> {
+        val byClient = sessions.values.mapNotNull { s -> s.clientId?.let { it to s.id } }.toMap()
+        return pool.health().map { ClientInfo(it.id, byClient[it.id], it.health, it.pid) }
+    }
+
+    suspend fun act(id: String, action: SessionAction): AgentOutcome =
+        execute(id, { action.request(it) }, action.timeout(requestTimeout))
+
+    suspend fun query(id: String, query: SessionQuery): AgentOutcome = execute(id, { query.request(it) }, requestTimeout)
+
+    /** Ends every session; the pool is closed separately. */
+    fun close() {
+        ArrayList(sessions.values).forEach { release(it) }
+    }
+
+    private suspend fun execute(id: String, build: (Long) -> AgentRequest, timeout: Duration): AgentOutcome {
+        val session = get(id)
+        val link = ready(session)
+        val request = build(session.nextRequestId())
+        val answer = try {
+            link.request(request, timeout).await()
+        } catch (_: TimeoutException) {
+            return AgentOutcome.TimedOut
+        } catch (_: IllegalStateException) {
+            throw SessionException.Ended(id)
+        }
+        return when (answer) {
+            is AgentReply -> AgentOutcome.Replied(answer)
+            is ErrorMessage -> AgentOutcome.Failed(answer.code, Texts.cut(answer.message).orEmpty())
+            else -> AgentOutcome.Failed(ErrorCode.INTERNAL_ERROR, "unexpected answer")
+        }
+    }
+
+    private fun ready(session: Session): AgentLink {
+        when (session.state) {
+            SessionState.ENDED -> throw SessionException.Ended(session.id)
+            SessionState.STARTING -> throw SessionException.NotReady(session.id)
+            SessionState.READY -> Unit
+        }
+        return session.link ?: throw SessionException.NotReady(session.id)
+    }
+
+    private fun finish(session: Session, reason: EndReason, detail: String?) {
+        if (!session.end(reason, detail)) return
+        bus.publish(ApiEventType.SESSION_ENDED, session.id, reason = reason.wire, detail = detail)
+        retire(session)
+    }
+
+    private fun retire(session: Session) {
+        synchronized(retired) {
+            retired.addLast(session.id)
+            while (retired.size > MAX_ENDED_KEPT) sessions.remove(retired.removeFirst())
+        }
+    }
+
+    private fun validate(request: SessionRequest, username: String) {
+        try {
+            OfflineUuid.validate(username)
+        } catch (e: LaunchException) {
+            throw IllegalArgumentException(e.message, e)
+        }
+        require(ClientLaunchConfig.isValidHost(request.host)) { "host must be a host name or IP address" }
+        require(request.port in 1..MAX_PORT) { "port must be 1-$MAX_PORT" }
+    }
+
+    private fun profile(name: String?): LaunchProfile {
+        val wanted = name ?: LaunchProfile.LOGIC.agentProfile
+        return LaunchProfile.entries.firstOrNull { it.agentProfile == wanted }
+            ?: throw IllegalArgumentException("profile must be one of ${LaunchProfile.entries.joinToString { it.agentProfile }}")
+    }
+
+    private fun generatedName() = "bw_" + UUID.randomUUID().toString().take(GENERATED_SUFFIX)
+
+    private companion object {
+        const val MAX_PORT = 65535
+        const val MAX_ENDED_KEPT = 100
+        const val GENERATED_SUFFIX = 8
+    }
+}

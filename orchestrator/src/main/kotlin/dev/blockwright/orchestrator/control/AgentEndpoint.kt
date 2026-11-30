@@ -57,17 +57,22 @@ class AgentEndpoint internal constructor(private val supportedVersion: Int, port
         this.port = runBlocking { server.engine.resolvedConnectors().first().port }
     }
 
-    /** The endpoint and token to give one client; the future completes when that client's agent has said hello. */
+    internal val pendingExpectations: Int get() = expectations.size
+
+    /**
+     * The endpoint and token to give one client; the future completes when that client's agent has said hello. */
     fun expect(): Pair<ControlEndpoint, CompletableFuture<AgentLink>> {
         val token = ControlEndpoint.newToken()
         val link = CompletableFuture<AgentLink>()
-        expectations += Expectation(token, link)
+        val expectation = Expectation(token, link)
+        expectations += expectation
+        link.whenComplete { _, _ -> expectations.remove(expectation) }
         return ControlEndpoint(URI("ws://$HOST:$port$PATH"), token) to link
     }
 
     override fun close() {
         server.stop(GRACE_MILLIS, TIMEOUT_MILLIS)
-        expectations.forEach { it.link.completeExceptionally(AgentRefusedException("the control endpoint was closed")) }
+        expectations.toList().forEach { it.link.completeExceptionally(AgentRefusedException("the control endpoint was closed")) }
     }
 
     private sealed interface Admission {

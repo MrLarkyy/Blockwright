@@ -53,6 +53,9 @@ class ClientProcess private constructor(
         pump.start()
     }
 
+    /** Completes with the exit code when the client process ends (null if the code is unavailable); never completes by [stop] alone. */
+    fun onExit(): CompletableFuture<Int?> = process.onExit().thenApply { runCatching { it.exitValue() }.getOrNull() }
+
     /** Client output from now on, line by line (console thread: keep the listener short). */
     fun onLine(listener: (String) -> Unit) = pump.addListener(listener)
 

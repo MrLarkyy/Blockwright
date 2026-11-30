@@ -26,12 +26,15 @@ data class ClientLaunchConfig(
 ) {
     init {
         require(serverPort in 1..MAX_PORT) { "serverPort must be 1-$MAX_PORT" }
-        require(HOST.matches(serverHost)) { "serverHost must be a host name or IP address" }
+        require(isValidHost(serverHost)) { "serverHost must be a host name or IP address" }
         require(stopTimeout.isPositive()) { "stopTimeout must be positive" }
     }
 
-    private companion object {
-        const val MAX_PORT = 65535
-        val HOST = Regex("[A-Za-z0-9.:\\-\\[\\]]{1,253}")
+    companion object {
+        private const val MAX_PORT = 65535
+        private val HOST = Regex("[A-Za-z0-9.:\\-\\[\\]]{1,253}")
+
+        /** The rule [serverHost] must satisfy, for callers that validate before launching. */
+        fun isValidHost(host: String): Boolean = HOST.matches(host)
     }
 }

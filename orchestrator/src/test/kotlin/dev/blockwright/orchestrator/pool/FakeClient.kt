@@ -1,0 +1,35 @@
+package dev.blockwright.orchestrator.pool
+
+import dev.blockwright.launcher.launch.ControlEndpoint
+import dev.blockwright.orchestrator.control.AgentLink
+import dev.blockwright.orchestrator.control.TestAgentClient
+import dev.blockwright.protocol.message.Hello
+import dev.blockwright.protocol.message.Welcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+/** A client without a process: the test plays its agent over a real control connection and decides when it exits. */
+class FakeClient(override val link: CompletableFuture<AgentLink>, private val control: ControlEndpoint) : PooledClient {
+    override val pid: Long = 4242
+    override val exited = CompletableFuture<Int?>()
+    val stops = AtomicInteger()
+    private val agents = CopyOnWriteArrayList<TestAgentClient>()
+
+    override fun stop() {
+        stops.incrementAndGet()
+        exited.complete(0)
+    }
+
+    /** Connects the agent and completes the handshake. */
+    fun connect(): TestAgentClient {
+        val agent = TestAgentClient.connect(control.url, "Bearer ${control.token}").getOrThrow()
+        agents += agent
+        agent.send(Hello(0, "1.0", "26.3", "logic"))
+        assertEquals(Welcome(0), agent.next())
+        return agent
+    }
+
+    fun disconnectAgents() = agents.forEach { runCatching { it.abort() } }
+}

@@ -149,7 +149,9 @@ game does not. Where Minecraft's own window works nothing changes.
 `ClientProcess.stop()` closes the client's stdin. The agent turns EOF into `Minecraft.stop()` on the client thread, so
 the client disconnects and exits 0; after `stopTimeout` (30 s) the launcher kills the process tree. An interrupted
 `stop()` skips the wait, still kills and cleans up and keeps the interrupt flag; `stop()` is idempotent. Without
-`stop()`, a JVM shutdown hook kills the tree and removes the run directory.
+`stop()`, a JVM shutdown hook kills the tree and removes the run directory. `ClientProcess.onExit()` completes with the
+exit code (or `null` when it is unknown) once the process is gone, however it ended; the client pool watches it to end
+the session of a crashed client.
 
 When the owning JVM dies without hooks (Task Manager, `kill -9`, Gradle cancelling a bench on Windows), the client
 stops itself: its stdin reaches EOF and a watchdog on `-Dblockwright.parentPid` fires (its own thread polls the parent
