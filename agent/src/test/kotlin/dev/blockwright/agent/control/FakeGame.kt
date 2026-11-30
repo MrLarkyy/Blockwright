@@ -20,7 +20,8 @@ class FakeGame(override var inWorld: Boolean = true) : GameControl {
     var entities: List<EntityInfo> = emptyList()
     var finish: ((ControlMessage) -> Unit)? = null
     var rootInTree = true
-    var suggestions = CompletableFuture<Suggestions>()
+    val suggestionFutures = mutableListOf<CompletableFuture<Suggestions>>()
+    val suggestions: CompletableFuture<Suggestions> get() = suggestionFutures.last()
     private val window = CommandWindow()
     private val poll = SuggestionPoll()
 
@@ -51,7 +52,7 @@ class FakeGame(override var inWorld: Boolean = true) : GameControl {
 
     override fun suggest(request: Suggest, finished: (ControlMessage) -> Unit) {
         record("suggest:${request.text}")
-        poll.start(request.id, suggestions, finished)
+        poll.start(request.id, finished) { CompletableFuture<Suggestions>().also { suggestionFutures += it } }
     }
 
     override fun systemMessage(line: SystemLine) = window.onMessage(line)

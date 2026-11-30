@@ -17,12 +17,10 @@ class SuggestionPoll(private val maxTicks: Int = MAX_TICKS) {
 
     private var pending: Pending? = null
 
-    fun start(id: Long, future: CompletableFuture<Suggestions>, finished: (ControlMessage) -> Unit) {
-        if (pending != null) {
-            future.cancel(true)
-            throw ControlFailure(ErrorCode.BUSY, "another suggest is waiting for its answer")
-        }
-        pending = Pending(id, future, finished)
+    /** [lookup] runs only when nothing is in flight: asking the client for completions cancels its own pending request. */
+    fun start(id: Long, finished: (ControlMessage) -> Unit, lookup: () -> CompletableFuture<Suggestions>) {
+        if (pending != null) throw ControlFailure(ErrorCode.BUSY, "another suggest is waiting for its answer")
+        pending = Pending(id, lookup(), finished)
     }
 
     fun tick(inWorld: Boolean) {

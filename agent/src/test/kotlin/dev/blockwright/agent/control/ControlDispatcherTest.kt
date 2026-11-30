@@ -22,6 +22,7 @@ import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.Use
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -157,6 +158,12 @@ class ControlDispatcherTest {
         dispatcher.submit(Suggest(2, "b"))
         dispatcher.drain()
         assertEquals(ErrorMessage(ErrorCode.BUSY, "another suggest is waiting for its answer", 2), replies.single())
+        assertEquals(1, game.suggestionFutures.size)
+        assertFalse(game.suggestions.isCancelled)
+        val answer = Suggestions(1, 0, 1, listOf(SuggestionEntry("abc")))
+        game.suggestions.complete(answer)
+        ticks(1)
+        assertEquals(answer, replies.last())
     }
 
     @Test

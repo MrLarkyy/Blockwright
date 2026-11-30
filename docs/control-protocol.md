@@ -39,7 +39,7 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"use","id":3}
 {"type":"attack","id":4}
 {"type":"chat","id":5,"message":"bw-hello"}
-{"type":"command","id":6,"command":"me waves","feedbackTicks":20}
+{"type":"command","id":6,"command":"list","feedbackTicks":20}
 {"type":"suggest","id":30,"text":"gamemode "}
 {"type":"get_player_state","id":7}
 {"type":"get_loaded_chunks","id":8}

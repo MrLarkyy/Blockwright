@@ -211,14 +211,14 @@ class AgentControlIntegrationTest {
         val version = RealClients.resolve()
         val dir = RealClients.artefacts.resolve("control-refused")
         RealClients.startServer("control-refused").use { server ->
-            AgentEndpoint(supportedVersion = 1, port = 0).use { endpoint ->
+            AgentEndpoint(supportedVersion = 0, port = 0).use { endpoint ->
                 val (control, future) = endpoint.expect()
                 JdkHttpTransport(policy).use { transport ->
                     val client = RealClients.launcher(transport)
                         .launch(RealClients.config(version, agent, server, LaunchProfile.LOGIC, USER, dir.resolve("client"), control = control))
                     try {
                         val refusal = assertInstanceOf(ExecutionException::class.java, runCatching { future.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS) }.exceptionOrNull())
-                        assertEquals("agent speaks protocol 0, orchestrator 1", refusal.cause?.message)
+                        assertEquals("agent speaks protocol 1, orchestrator 0", refusal.cause?.message)
                         val stopping = client.awaitState(StatusLines.STOPPING, STOP_WITHIN)
                         assertEquals("control-refused", stopping["reason"], stopping.toString())
                         val started = TimeSource.Monotonic.markNow()

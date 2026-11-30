@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ChatListener.class)
 abstract class ChatListenerMixin {
     @Inject(method = "handleSystemMessage", at = @At("HEAD"))
-    private void blockwright$systemMessage(Component message, boolean overlay, CallbackInfo info) {
-        SystemMessages.received(message, overlay);
+    private void blockwright$systemMessage(Component message, boolean chat, CallbackInfo info) {
+        SystemMessages.received(message, chat);
     }
 }

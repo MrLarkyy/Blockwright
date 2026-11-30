@@ -8,9 +8,10 @@ import net.minecraft.network.chat.contents.TranslatableContents
 
 /** Entry of the chat-listener mixin: a system message the server sent, on the client thread. */
 object SystemMessages {
+    /** [chat] is true for a message that goes to the chat history; the action bar takes another path in the client. */
     @JvmStatic
-    fun received(message: Component, overlay: Boolean) {
-        if (overlay) return
+    fun received(message: Component, chat: Boolean) {
+        if (!chat) return
         Agent.control?.systemMessage(line(message))
     }
 

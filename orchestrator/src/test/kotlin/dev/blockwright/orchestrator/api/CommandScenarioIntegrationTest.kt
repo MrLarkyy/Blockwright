@@ -90,18 +90,18 @@ class CommandScenarioIntegrationTest {
                 val command = "/v0/sessions/$id/actions/command"
 
                 val started = TimeSource.Monotonic.markNow()
-                val denied = call(server, "POST", command, """{"command":"gamemode creative"}""")
+                val denied = call(server, "POST", command, """{"command":"gamemode creative","feedbackTicks":100}""")
                 assertEquals(200, denied.statusCode(), denied.body())
                 assertEquals("no_permission", field(denied.body(), "status"), denied.body())
                 assertTrue(started.elapsedNow().inWholeSeconds < DENIED_WITHIN_SECONDS, "the answer took ${started.elapsedNow()}")
 
                 assertEquals(ConsoleStatus.OK, game.op(USER).status)
                 eventually("the command tree to include gamemode") {
-                    field(call(server, "POST", "$command", """{"command":"gamemode creative"}""").body(), "status") == "ok"
+                    field(call(server, "POST", "$command", """{"command":"gamemode creative","feedbackTicks":100}""").body(), "status") == "ok"
                 }
                 eventually("the player in creative mode") { field(call(server, "GET", "/v0/sessions/$id/state/player").body(), "gameMode") == "creative" }
 
-                val signed = call(server, "POST", command, """{"command":"me waves"}""")
+                val signed = call(server, "POST", command, """{"command":"list","feedbackTicks":100}""")
                 assertEquals("ok", field(signed.body(), "status"), signed.body())
 
                 val suggested = call(server, "POST", "/v0/sessions/$id/actions/suggest", """{"text":"gamemode "}""")

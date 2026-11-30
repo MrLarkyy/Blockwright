@@ -1222,6 +1222,7 @@
           },
           "key": {
             "type": "string",
+            "maxLength": 256,
             "description": "The first translation key of the message."
           }
         },
@@ -1277,10 +1278,12 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 128
           },
           "tooltip": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 128
           }
         },
         "required": [

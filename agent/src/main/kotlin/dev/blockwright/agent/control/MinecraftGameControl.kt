@@ -104,9 +104,10 @@ class MinecraftGameControl(
 
     override fun suggest(request: Suggest, finished: (ControlMessage) -> Unit) {
         val connection = world().second.connection
-        val parse = connection.commands.parse(request.text, connection.suggestionsProvider)
-        val answer = connection.commands.getCompletionSuggestions(parse).thenApply { SuggestionMapping.toMessage(request.id, it) }
-        poll.start(request.id, answer, finished)
+        poll.start(request.id, finished) {
+            val parse = connection.commands.parse(request.text, connection.suggestionsProvider)
+            connection.commands.getCompletionSuggestions(parse).thenApply { SuggestionMapping.toMessage(request.id, it) }
+        }
     }
 
     override fun systemMessage(line: SystemLine) = window.onMessage(line)
