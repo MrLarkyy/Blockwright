@@ -1,6 +1,7 @@
 package dev.blockwright.agent
 
 import com.mojang.blaze3d.systems.RenderSystem
+import dev.blockwright.agent.control.LocalPlayerBody
 import dev.blockwright.agent.logic.LogicCuts
 import dev.blockwright.agent.mixin.DisconnectedScreenAccessor
 import net.minecraft.client.Minecraft
@@ -24,6 +25,7 @@ object ClientTicker {
         if (!joined && minecraft.level != null && player != null && screen == null) {
             joined = true
             Agent.status.emit("joined", joinedFields(minecraft))
+            Agent.control?.joined(minecraft.user.name)
         }
         // A trace starts once the player stands on the ground: the first ticks after a join may still settle the
         // spawn position, and how many depends on when the loading screen closed, not on game logic.
@@ -32,7 +34,10 @@ object ClientTicker {
             ended = true
             val reason = (screen as DisconnectedScreenAccessor).blockwrightDetails().reason().string
             Agent.status.emit(if (joined) "disconnected" else "failed", mapOf("reason" to reason))
+            if (joined) Agent.control?.disconnected(reason)
         }
+        if (player == null) Agent.mover.cancel("the player left the world") else if (Agent.mover.isActive) Agent.mover.tick(LocalPlayerBody(player))
+        Agent.control?.onClientTick(minecraft)
     }
 
     private fun joinedFields(minecraft: Minecraft): Map<String, Any?> = mapOf(

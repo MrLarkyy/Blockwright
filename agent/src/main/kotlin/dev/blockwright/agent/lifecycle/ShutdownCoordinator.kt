@@ -5,7 +5,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The one way the agent ends the client, whoever asks (stdin EOF, parent death, later BW-14's disconnect): the first
+ * The one way the agent ends the client, whoever asks (stdin EOF, parent death, a lost or refused control channel): the first
  * [request] asks the client to stop gracefully and arms a fallback that halts the JVM if it is still alive after
  * [fallback]; later requests do nothing. Without a client to stop (still starting) the JVM halts at once.
  *

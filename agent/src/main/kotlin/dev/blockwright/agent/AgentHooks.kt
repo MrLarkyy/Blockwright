@@ -1,6 +1,7 @@
 package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
+import dev.blockwright.agent.control.OptionsMoveKeys
 import dev.blockwright.agent.display.SrgbFallback
 import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
@@ -70,7 +71,9 @@ object AgentHooks {
 
     @JvmStatic
     fun beforeKeyboardInput() {
-        Agent.tracer?.takeIf { it.isActive }?.beforeInput(Minecraft.getInstance().options)
+        val options = Minecraft.getInstance().options
+        val tracer = Agent.tracer?.takeIf { it.isActive }
+        if (tracer != null) tracer.beforeInput(options) else Agent.mover.apply(OptionsMoveKeys(options))
     }
 
     /** True when Minecraft's blocking error box must not be shown (a launcher-started client has nobody to click it). */
