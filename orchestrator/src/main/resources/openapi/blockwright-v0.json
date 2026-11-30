@@ -831,6 +831,58 @@
         }
       }
     },
+    "/v0/sessions/{sessionId}/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "The retained events of a session",
+        "description": "Up to the last 256 events of the session, oldest first, kept until the session is dropped from the list of ended sessions. Poll with `after` set to the highest `seq` seen.",
+        "tags": [
+          "events"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Only the events with a `seq` above this one (default 0).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The retained events, possibly none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/v0/events": {
       "get": {
         "operationId": "streamEvents",
@@ -1280,6 +1332,21 @@
         "required": [],
         "additionalProperties": false,
         "description": "Both fields are absent while no screen is open."
+      },
+      "EventPage": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiEvent"
+            }
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false
       },
       "ApiEvent": {
         "type": "object",
