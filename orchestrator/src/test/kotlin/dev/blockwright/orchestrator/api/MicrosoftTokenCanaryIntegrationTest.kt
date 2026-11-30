@@ -7,6 +7,7 @@ import dev.blockwright.launcher.download.DownloadPolicy
 import dev.blockwright.launcher.download.JdkHttpTransport
 import dev.blockwright.launcher.launch.OnlineAccess
 import dev.blockwright.launcher.launch.RealClients
+import dev.blockwright.launcher.launch.RunDirectory
 import dev.blockwright.launcher.launch.Secret
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.pool.LauncherClientSpawner
@@ -23,7 +24,6 @@ import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.SecureRandom
-import java.time.Instant
 import java.util.HexFormat
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -70,7 +70,6 @@ class MicrosoftTokenCanaryIntegrationTest {
         val artefacts = RealClients.artefacts.resolve("token-canary")
         artefacts.toFile().deleteRecursively()
         val captured = CapturedStreams()
-        val started = Instant.now().minusSeconds(1)
         try {
             RealClients.startServer("token-canary").use { game ->
                 val transport = JdkHttpTransport(DownloadPolicy())
@@ -95,7 +94,7 @@ class MicrosoftTokenCanaryIntegrationTest {
                         if (ARGFILE.containsMatchIn(commandLine)) break
                         Thread.sleep(INFO_POLL_MILLIS)
                     } while (System.nanoTime() < deadline)
-                    val argFile = checkNotNull(argFileOf(commandLine, started)) {
+                    val argFile = checkNotNull(argFileOf(commandLine, pid)) {
                         "no client argfile found for pid $pid after $INFO_WAIT; process info seen: ${commandLines.map { it.take(ARGS_SHOWN) }}"
                     }
                     assertTrue(argFile.exists(), "argfile $argFile")
@@ -140,13 +139,19 @@ class MicrosoftTokenCanaryIntegrationTest {
     }
 
     /** The `@argfile` of the command line; Windows does not always show another process's arguments, so the temporary run directory is the fallback. */
-    private fun argFileOf(commandLine: String, notBefore: Instant): Path? {
+    private fun argFileOf(commandLine: String, clientPid: Long): Path? {
         ARGFILE.find(commandLine)?.groupValues?.get(1)?.let { return Path.of(it) }
         val tmp = Path.of(System.getProperty("java.io.tmpdir"))
         return Files.list(tmp).use { entries ->
-            entries.asSequence().filter { it.fileName.toString().startsWith("blockwright-client-") }.map { it.resolve("client.args") }
-                .filter { it.exists() && Files.getLastModifiedTime(it).toInstant() >= notBefore }.toList()
+            entries.asSequence().filter { it.fileName.toString().startsWith(RunDirectory.PREFIX) && ownsClient(it, clientPid) }
+                .map { it.resolve("client.args") }.filter { it.exists() }.toList()
         }.singleOrNull()
+    }
+
+    private fun ownsClient(dir: Path, clientPid: Long): Boolean = try {
+        Files.readAllLines(dir.resolve(RunDirectory.OWNERS_FILE)).any { it.startsWith("client $clientPid ") }
+    } catch (_: java.io.IOException) {
+        false
     }
 
     private fun assertNoCanary(where: String, text: String) {
