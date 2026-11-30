@@ -149,6 +149,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -1041,7 +1044,10 @@
           },
           "username": {
             "type": "string",
-            "description": "Offline-mode player name; generated when absent."
+            "description": "Shorthand for `identity` `{type: offline, name}`; not allowed together with `identity`. Without both, an offline name is generated."
+          },
+          "identity": {
+            "$ref": "#/components/schemas/IdentityRequest"
           },
           "profile": {
             "type": "string",
@@ -1057,6 +1063,62 @@
         ],
         "additionalProperties": false
       },
+      "IdentityRequest": {
+        "type": "object",
+        "description": "Who the session plays. `offline` takes exactly one of `name` (a fixed name) or `pool` (the next free `<pool><n>`, counting from 1, never reused while the service runs); `microsoft` takes `account` only.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "microsoft"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{3,16}$",
+            "description": "Offline player name."
+          },
+          "pool": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,12}$",
+            "description": "Name prefix of an offline pool."
+          },
+          "account": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{3,36}$",
+            "description": "Profile name or UUID of an account stored with `blockwright account login`."
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "SessionIdentity": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "microsoft"
+            ]
+          },
+          "pool": {
+            "type": "string",
+            "description": "The pool the name came from."
+          },
+          "account": {
+            "type": "string",
+            "description": "The profile name of the Microsoft account."
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
       "Session": {
         "type": "object",
         "properties": {
@@ -1068,6 +1130,13 @@
           },
           "username": {
             "type": "string"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The player UUID, dashed; for an offline identity the one the server derives from the name."
+          },
+          "identity": {
+            "$ref": "#/components/schemas/SessionIdentity"
           },
           "profile": {
             "type": "string"
@@ -1095,7 +1164,9 @@
               "client_crashed",
               "client_stopped",
               "client_unresponsive",
-              "start_failed"
+              "start_failed",
+              "online_mode_required",
+              "account_rejected"
             ]
           },
           "endDetail": {
@@ -1106,6 +1177,8 @@
           "id",
           "server",
           "username",
+          "uuid",
+          "identity",
           "profile",
           "state",
           "createdAt"
@@ -1562,11 +1635,11 @@
           },
           "reason": {
             "type": "string",
-            "description": "Only on `session_ended`: released, client_crashed, client_stopped, client_unresponsive or start_failed."
+            "description": "Only on `session_ended`: released, client_crashed, client_stopped, client_unresponsive, start_failed, online_mode_required or account_rejected."
           },
           "detail": {
             "type": "string",
-            "description": "On `session_ended`, `disconnected` and `stopping`."
+            "description": "On `session_ended`, `disconnected` and `stopping`. A `disconnected` may come before `session_ready`: the server or client refused the join."
           },
           "player": {
             "type": "string",
@@ -1582,7 +1655,7 @@
           },
           "key": {
             "type": "string",
-            "description": "Only on `system_message`: its first translation key, when it has one."
+            "description": "On `system_message` and `disconnected`: its first translation key, when it has one."
           }
         },
         "required": [
@@ -1662,7 +1735,7 @@
         }
       },
       "Conflict": {
-        "description": "The session has not joined the server yet (`session_not_ready`) or the player is not in a world (`not_in_world`).",
+        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`) or the name is already used by a live session on that server (`identity_in_use`).",
         "content": {
           "application/json": {
             "schema": {

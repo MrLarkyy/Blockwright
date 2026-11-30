@@ -21,9 +21,12 @@ object SystemMessages {
 
     fun line(message: Component): SystemLine = SystemLine(
         text = message.string,
-        key = CommandFeedback.firstKey(message, { it.siblings + argumentsOf(it) }, { (it.contents as? TranslatableContents)?.key }),
+        key = keyOf(message),
         failure = message.style.color == TextColor.fromLegacyFormat(ChatFormatting.RED),
     )
+
+    fun keyOf(message: Component): String? =
+        CommandFeedback.firstKey(message, { it.siblings + argumentsOf(it) }, { (it.contents as? TranslatableContents)?.key })
 
     private fun argumentsOf(component: Component): List<Component> =
         (component.contents as? TranslatableContents)?.args?.filterIsInstance<Component>().orEmpty()

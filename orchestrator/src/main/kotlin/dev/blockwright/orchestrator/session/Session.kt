@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.session
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.pool.ClientHandle
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
@@ -15,7 +16,7 @@ class Session internal constructor(
     val id: String,
     val host: String,
     val port: Int,
-    val username: String,
+    val identity: SessionIdentity,
     val profile: String,
     val createdAt: Instant,
 ) {
@@ -30,9 +31,15 @@ class Session internal constructor(
 
     internal val announced = CountDownLatch(1)
 
+    /** The name this session holds; given back before [whenEnded] completes, so a caller waiting for the end can reuse it. */
+    @Volatile internal var reservation: Identities.Reservation? = null
+
     @Volatile internal var link: AgentLink? = null
 
     @Volatile internal var client: ClientHandle? = null
+
+    val username: String get() = identity.name
+    val uuid: UUID get() = identity.uuid
 
     val state: SessionState get() = synchronized(lock) { currentState }
     val endReason: EndReason? get() = synchronized(lock) { reason }
@@ -57,6 +64,7 @@ class Session internal constructor(
             reason = why
             reasonDetail = detail
         }
+        reservation?.release()
         whenEnded.complete(why)
         return true
     }

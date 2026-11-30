@@ -1,6 +1,7 @@
 package dev.blockwright.mcp
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -37,7 +38,16 @@ class OpenApiOperationsTest {
         assertEquals(setOf("host", "port"), server.getValue("properties").jsonObject.keys)
         assertFalse("\$ref" in server)
         assertEquals(listOf("server"), schema.required)
-        assertEquals(setOf("server", "username", "profile"), schema.properties!!.keys)
+        assertEquals(setOf("server", "username", "identity", "profile"), schema.properties!!.keys)
+    }
+
+    @Test
+    fun createSessionTakesTheIdentityAsAFlatObjectWithoutExtraFields() {
+        val identity = RealOpenApi.operation("create_session").inputSchema.properties!!.getValue("identity").jsonObject
+        assertEquals(setOf("type", "name", "pool", "account"), identity.getValue("properties").jsonObject.keys)
+        assertEquals(listOf("offline", "microsoft"), identity.getValue("properties").jsonObject.getValue("type").jsonObject.getValue("enum").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("false", identity.getValue("additionalProperties").jsonPrimitive.content)
+        assertFalse("\$ref" in identity)
     }
 
     @Test

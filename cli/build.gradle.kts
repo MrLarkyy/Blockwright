@@ -7,11 +7,14 @@ dependencies {
     implementation(project(":protocol"))
     implementation(project(":mcp"))
     implementation(project(":orchestrator"))
+    implementation(project(":launcher"))
 }
 
 application {
     applicationName = "blockwright"
     mainClass = "dev.blockwright.cli.MainKt"
+    // The Windows secret store reaches advapi32 through the foreign function API.
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 val agentJar = project(":agent").tasks.named<Jar>("jar").flatMap { it.archiveFile }
@@ -43,6 +46,7 @@ dependencies {
 
 tasks.test {
     dependsOn(tasks.installDist)
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     val installDir = layout.buildDirectory.dir("install/blockwright")
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.install=${installDir.get().asFile.absolutePath}") })
 }

@@ -71,3 +71,8 @@ tasks.named<Test>("integrationTest") {
     providers.gradleProperty("blockwright.it.keepRunDir").orNull?.let { systemProperty("blockwright.it.keepRunDir", it) }
     systemProperty("blockwright.minecraftVersion", libs.versions.minecraft.get())
 }
+
+// The Windows credential store calls advapi32 through the foreign function API.
+tasks.withType<Test>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}

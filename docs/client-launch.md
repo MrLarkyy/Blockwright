@@ -83,6 +83,12 @@ unreachable loopback URL, so the client never contacts Mojang services with it. 
 asset objects: the run's assets directory is empty (Minecraft logs that the asset index is missing; the window icon
 is not set).
 
+Microsoft identity: with `ClientLaunchConfig.online` (an `OnlineAccess` from `Accounts.access`, see
+`docs/accounts.md`) the client uses the account's name and UUID and `--userType msa`. `--accessToken` stays `0` in the
+command and in `client.args`; the real token is only in the child environment. `minecraft.api.discovery.host` is then
+not overridden (a loopback `servicesUrl` on the `OnlineAccess` is a test seam). Such a client cannot be combined with
+`keepRunDir`, because the run directory would hold the account's options and logs.
+
 ### Agent properties
 
 | name | set by | meaning |
@@ -93,6 +99,8 @@ is not set).
 | `blockwright.trace.out`, `blockwright.trace.script` | launcher | the movement trace (only with `trace`) |
 | `blockwright.control.url` | launcher | `ws://127.0.0.1:<port>/agent` of the orchestrator's control endpoint (only with `ClientLaunchConfig.control`) |
 | `BLOCKWRIGHT_CONTROL_TOKEN` (environment) | launcher | single-use bearer token for that endpoint; never on the command line |
+| `blockwright.identity` | launcher | `offline` or `microsoft` |
+| `BLOCKWRIGHT_ACCESS_TOKEN` (environment) | launcher | the Minecraft access token of a Microsoft account (only with `ClientLaunchConfig.online`); never in the arguments or `client.args` |
 
 Without `control` the agent opens no connection. The protocol is in `docs/control-protocol.md`.
 
@@ -124,13 +132,19 @@ server's disconnect reason cannot forge a field either.
 | state | when | fields |
 |---|---|---|
 | `starting` | Fabric pre-launch | `profile` |
-| `joined` | first tick in a level with a player and no screen | `profile player video gpu sound assetReads soundLoadsBlocked` |
-| `failed` | disconnected screen before the join, or Minecraft cannot create its window or GPU backend | `reason` |
-| `disconnected` | disconnected screen after the join | `reason` |
+| `joined` | first tick in a level with a player and no screen | `profile player video gpu sound assetReads soundLoadsBlocked skinLookupsBlocked` |
+| `failed` | disconnected screen before the join, or Minecraft cannot create its window or GPU backend | `reason`, `key` (first translation key of the reason, when it has one) |
+| `disconnected` | disconnected screen after the join | `reason`, `key` |
 | `tracing` / `traced` | movement trace started / written | `script ticks` / `ticks file` |
 | `alert` | Minecraft wanted to show a blocking error box | `reason` (the box's text) |
 | `control` | the agent could not set up or complete its control connection: the url or token is missing or not a loopback `ws` url, or the orchestrator refused the handshake (followed by `stopping` with `control-refused`) | `error` (the text) |
-| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`) |
+| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`), `skinLookupsBlocked` (the final count) |
+
+`-Dblockwright.identity=offline|microsoft` tells the agent which identity the client runs with. With `offline` the
+agent answers every skin lookup (`SkinManager.get`) with the default skin instead of asking the session service and
+counts them in `skinLookupsBlocked` (a `joined` line may still show 0: the count is final in the `stopping` line, and a `logic` client never renders, so it never looks a skin up); only texture I/O is cut. With `microsoft` the launcher keeps `--accessToken 0` in the
+arguments and the token reaches the client only in `BLOCKWRIGHT_ACCESS_TOKEN`, which a mixin on `Main.main` swaps into
+the arguments in memory. In the `logic` profile the agent also answers the Realms feature-flag request (`RealmsClient.fetchFeatureFlags`) with an empty set, so the token never leaves for Realms.
 
 A logic client reports `video=dummy gpu=Blockwright_headless sound=off assetReads=0`.
 

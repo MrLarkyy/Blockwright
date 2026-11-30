@@ -12,6 +12,9 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint) : ClientSpawner {
     private val started = LinkedBlockingQueue<FakeClient>()
     private val all = CopyOnWriteArrayList<FakeClient>()
 
+    /** Every request this spawner was asked to start, in order. */
+    val requests = CopyOnWriteArrayList<SpawnRequest>()
+
     /** While set, a start blocks until it is counted down. */
     @Volatile var gate: CountDownLatch? = null
 
@@ -19,6 +22,7 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint) : ClientSpawner {
     @Volatile var failure: Exception? = null
 
     override fun spawn(id: String, request: SpawnRequest, onLink: (AgentLink) -> Unit): PooledClient {
+        requests += request
         val (control, link) = endpoint.expect()
         link.thenAccept(onLink)
         gate?.await()

@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.api
 
+import dev.blockwright.orchestrator.session.EndReason
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
@@ -12,6 +13,8 @@ import io.ktor.server.routing.getAllRoutes
 import io.swagger.v3.parser.OpenAPIV3Parser
 import io.swagger.v3.parser.core.models.ParseOptions
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -80,5 +83,23 @@ class OpenApiDocumentTest {
         val method = parts.firstOrNull { it.startsWith("(method:") }?.removePrefix("(method:")?.removeSuffix(")") ?: return null
         val path = parts.filterNot { it.startsWith("(") }.joinToString("/", prefix = "/")
         return method to path
+    }
+
+    @Test
+    fun endReasonsAndErrorCodesMatchTheDocumentAndTheDocs() {
+        val schemas = OpenApiResource.root["components"]!!.jsonObject["schemas"]!!.jsonObject
+        val documented = schemas["Session"]!!.jsonObject["properties"]!!.jsonObject["endReason"]!!.jsonObject["enum"]!!.jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(EndReason.entries.map { it.wire }.toSet(), documented.toSet())
+
+        val docs = java.nio.file.Files.readString(docsFile("http-api.md"))
+        for (reason in EndReason.entries) assertTrue("`${reason.wire}`" in docs, reason.wire)
+        for (code in ApiErrorCode.entries) assertTrue("`${code.wire}`" in docs, code.wire)
+    }
+
+    private fun docsFile(name: String): java.nio.file.Path {
+        var dir: java.nio.file.Path? = java.nio.file.Path.of("").toAbsolutePath()
+        while (dir != null && !java.nio.file.Files.isDirectory(dir.resolve("docs"))) dir = dir.parent
+        return checkNotNull(dir) { "no docs directory above the working directory" }.resolve("docs").resolve(name)
     }
 }

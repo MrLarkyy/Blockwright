@@ -16,6 +16,7 @@
       "--accessToken", "${auth_access_token}",
       "--clientId", "${clientid}",
       "--xuid", "${auth_xuid}",
+      "--userType", "${user_type}",
       "--versionType", "${version_type}",
       {"rules": [{"action": "allow", "features": {"is_demo_user": true}}], "value": "--demo"},
       {"rules": [{"action": "allow", "features": {"has_custom_resolution": true}}], "value": ["--width", "${resolution_width}", "--height", "${resolution_height}"]},

@@ -1,5 +1,6 @@
 package dev.blockwright.cli
 
+import dev.blockwright.launcher.account.Accounts
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PrintStream
@@ -10,14 +11,22 @@ class BlockwrightCli(
     private val protocolIn: InputStream,
     private val protocolOut: OutputStream,
     private val err: PrintStream,
+    private val accounts: () -> Accounts = { Accounts.forUser() },
 ) {
     fun run(args: List<String>): Int {
-        if (args.firstOrNull() != "mcp") {
-            err.println(USAGE)
-            return EXIT_USAGE
+        return when (args.firstOrNull()) {
+            "mcp" -> mcp(args.drop(1))
+            "account" -> AccountCommand(accounts, env, PrintStream(protocolOut, true), err).run(args.drop(1))
+            else -> {
+                err.println(USAGE)
+                EXIT_USAGE
+            }
         }
+    }
+
+    private fun mcp(args: List<String>): Int {
         val options = try {
-            McpOptions.parse(args.drop(1), env)
+            McpOptions.parse(args, env)
         } catch (e: UsageException) {
             err.println("blockwright: ${e.message}")
             err.println(USAGE)
@@ -30,6 +39,7 @@ class BlockwrightCli(
         const val EXIT_OK = 0
         const val EXIT_STARTUP_FAILURE = 1
         const val EXIT_USAGE = 2
-        const val USAGE = "usage: blockwright mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]"
+        const val USAGE = "usage: blockwright mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]\n" +
+            "       blockwright account login [--client-id ID] | list | remove NAME_OR_UUID"
     }
 }

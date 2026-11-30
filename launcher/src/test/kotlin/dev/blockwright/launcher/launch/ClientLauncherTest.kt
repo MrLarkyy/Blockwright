@@ -114,6 +114,37 @@ class ClientLauncherTest {
     }
 
     @Test
+    fun aMicrosoftTokenReachesTheClientOnlyThroughItsEnvironment() {
+        val jar = "loader".toByteArray()
+        val cache = CacheLayout(dir.resolve("cache"))
+        Files.createDirectories(cache.library("a/b/1/b-1.jar").parent)
+        Files.write(cache.library("a/b/1/b-1.jar"), jar)
+        LaunchFixtures.version(dir).classpath.forEach { Files.createDirectories(it.parent); Files.write(it, ByteArray(1)) }
+        val canary = "token-canary-9f3a"
+        var environment: Map<String, String> = emptyMap()
+        var commandText = ""
+        val launcher = launcherWith(cache, jar) { command, workDir, env ->
+            environment = env
+            commandText = (command + Files.readAllLines(workDir.resolve("client.args"))).joinToString(" ")
+            throw java.io.IOException("stop here")
+        }
+        val online = OnlineAccess(java.util.UUID.fromString("01234567-89ab-cdef-0123-456789abcdef"), Secret(canary))
+
+        assertThrows<java.io.IOException> { launcher.launch(config(username = "Steve_01").copy(online = online)) }
+
+        assertEquals(mapOf("BLOCKWRIGHT_ACCESS_TOKEN" to canary), environment)
+        assertFalse(canary in commandText)
+        assertTrue("-Dblockwright.identity=microsoft" in commandText, commandText)
+    }
+
+    @Test
+    fun aMicrosoftClientCannotKeepItsRunDirectory() {
+        val online = OnlineAccess(java.util.UUID.randomUUID(), Secret("t"))
+        assertThrows<LaunchException> { launcher().launch(config().copy(online = online, keepRunDir = true)) }
+        assertNothingStarted()
+    }
+
+    @Test
     fun aClientWithoutControlGetsNoControlEnvironment() {
         val jar = "loader".toByteArray()
         val cache = CacheLayout(dir.resolve("cache"))

@@ -1,10 +1,16 @@
 package dev.blockwright.orchestrator.session
 
+import dev.blockwright.launcher.account.AccountException
+import dev.blockwright.launcher.account.AccountRecord
+import dev.blockwright.launcher.account.AccountSource
+import dev.blockwright.launcher.launch.OfflineUuid
+import dev.blockwright.launcher.launch.OnlineAccess
 import dev.blockwright.orchestrator.pool.ClientHealth
 import dev.blockwright.orchestrator.pool.PoolConfig
 import dev.blockwright.orchestrator.pool.PoolFullException
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.CurrentScreen
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
@@ -15,9 +21,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -65,7 +74,7 @@ class SessionServiceTest {
         harness = SessionHarness(PoolConfig(maxClients = 1))
         harness.create()
 
-        assertThrows(PoolFullException::class.java) { harness.create() }
+        assertThrows(PoolFullException::class.java) { harness.create("bot_2") }
         assertEquals(1, harness.service.list().size)
     }
 
@@ -201,5 +210,120 @@ class SessionServiceTest {
         assertEquals(emptyList<ApiEvent>(), harness.bus.recent(sessions.first().id))
         assertThrows(SessionException.NotFound::class.java) { harness.service.events(sessions.first().id, 0) }
         assertEquals(listOf(ApiEventType.SESSION_STARTED, ApiEventType.SESSION_ENDED), harness.service.events(sessions.last().id, 0).map { it.type })
+    }
+
+    private val notch = AccountRecord("069a79f4-44e9-4726-a5be-fca90e38aaf5", "Notch", "client")
+
+    private fun withAccounts() {
+        harness.close()
+        harness = SessionHarness(accounts = object : AccountSource {
+            override fun list() = listOf(notch)
+
+            override fun access(ref: String): OnlineAccess = throw AccountException("not used")
+        })
+    }
+
+    @Test
+    fun aRefusalBeforeTheJoinEndsTheSessionAsOnlineModeRequiredAtOnce() {
+        val session = harness.create()
+        val agent = harness.spawner.next().connect()
+        val started = System.nanoTime()
+
+        agent.send(Disconnected("Failed to log in: the session is invalid", "disconnect.loginFailedInfo"))
+
+        assertEquals(EndReason.ONLINE_MODE_REQUIRED, session.whenEnded.get(5, TimeUnit.SECONDS))
+        assertTrue((System.nanoTime() - started) < 5_000_000_000L)
+        assertEquals("Failed to log in: the session is invalid", session.endDetail)
+        val events = harness.drain()
+        val disconnected = events.single { it.type == ApiEventType.DISCONNECTED }
+        assertEquals("disconnect.loginFailedInfo", disconnected.key)
+        val ended = events.single { it.type == ApiEventType.SESSION_ENDED }
+        assertEquals("online_mode_required", ended.reason)
+        assertTrue(disconnected.seq < ended.seq)
+    }
+
+    @Test
+    fun aKickedMicrosoftSessionIsAnAccountRejection() {
+        withAccounts()
+        val session = harness.service.create(SessionRequest("127.0.0.1", 25565, identity = IdentityRequest.MicrosoftAccount("notch")))
+        val agent = harness.spawner.next().connect()
+
+        agent.send(Disconnected("Invalid session", "multiplayer.disconnect.unverified_username"))
+
+        assertEquals(EndReason.ACCOUNT_REJECTED, session.whenEnded.get(5, TimeUnit.SECONDS))
+        assertEquals("Notch", session.username)
+        assertEquals(UUID.fromString(notch.uuid), session.uuid)
+    }
+
+    @Test
+    fun anAccountThatCannotBeUsedEndsTheSessionAsAccountRejected() {
+        withAccounts()
+        harness.spawner.failure = AccountException("the sign-in of Notch expired; sign in again")
+
+        val session = harness.service.create(SessionRequest("127.0.0.1", 25565, identity = IdentityRequest.MicrosoftAccount("Notch")))
+
+        assertEquals(EndReason.ACCOUNT_REJECTED, session.whenEnded.get(5, TimeUnit.SECONDS))
+        assertTrue("expired" in session.endDetail.orEmpty())
+    }
+
+    @Test
+    fun aMicrosoftSessionSpawnsTheClientWithTheAccountUuid() {
+        withAccounts()
+
+        harness.service.create(SessionRequest("127.0.0.1", 25565, identity = IdentityRequest.MicrosoftAccount("Notch")))
+        harness.service.create(SessionRequest("127.0.0.1", 25565, username = "bot_2"))
+        harness.spawner.next()
+        harness.spawner.next()
+
+        val (microsoft, offline) = harness.spawner.requests.sortedBy { it.account == null }
+        assertEquals(notch.uuid, microsoft.account)
+        assertEquals("Notch", microsoft.username)
+        assertNull(offline.account)
+    }
+
+    @Test
+    fun aSecondLiveSessionWithTheSameNameIsRefusedUntilTheFirstEnds() {
+        val first = harness.create("bot_1")
+
+        assertThrows(SessionException.IdentityInUse::class.java) { harness.create("BOT_1") }
+        assertEquals(1, harness.pool.health().size)
+
+        harness.service.end(first.id)
+        harness.create("bot_1")
+    }
+
+    @Test
+    fun aNameIsFreedWhenThePoolRefusesTheSpawn() {
+        harness.close()
+        harness = SessionHarness(PoolConfig(maxClients = 1))
+        harness.create("bot_1")
+
+        assertThrows(PoolFullException::class.java) { harness.create("bot_2") }
+        harness.service.list().forEach { harness.service.end(it.id).client!!.stopped.get(5, TimeUnit.SECONDS) }
+        harness.create("bot_2")
+    }
+
+    @Test
+    fun aFailedStartFreesTheNameToo() {
+        harness.spawner.failure = IllegalStateException("no java")
+        val first = harness.create("bot_1")
+        assertEquals(EndReason.START_FAILED, first.whenEnded.get(5, TimeUnit.SECONDS))
+
+        harness.spawner.failure = null
+        harness.create("bot_1")
+    }
+
+    @Test
+    fun poolSessionsGetCountingNamesWithTheirUuids() {
+        val sessions = (1..3).map { harness.service.create(SessionRequest("127.0.0.1", 25565, identity = IdentityRequest.OfflinePool("bot"))) }
+
+        assertEquals(listOf("bot1", "bot2", "bot3"), sessions.map { it.username })
+        assertEquals(OfflineUuid.of("bot2"), sessions[1].uuid)
+        assertEquals("bot", sessions[0].identity.pool)
+    }
+
+    @Test
+    fun usernameAndIdentityTogetherAreInvalid() {
+        invalid(SessionRequest("127.0.0.1", 25565, username = "bot_1", identity = IdentityRequest.OfflinePool("bot")))
     }
 }

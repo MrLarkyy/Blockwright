@@ -79,6 +79,22 @@ class ToolInputTest {
     }
 
     @Test
+    fun theIdentityObjectPassesThroughToTheBody() {
+        val identity = buildJsonObject {
+            put("type", "offline")
+            put("pool", "bot")
+        }
+        val input = parse("create_session", buildJsonObject {
+            put("server", buildJsonObject {
+                put("host", "127.0.0.1")
+                put("port", 25565)
+            })
+            put("identity", identity)
+        })
+        assertEquals(identity, Json.parseToJsonElement(input.body!!).jsonObject.getValue("identity"))
+    }
+
+    @Test
     fun anOperationWithoutABodyHasNone() {
         assertNull(parse("use", buildJsonObject { put("sessionId", "s1") }).body)
     }

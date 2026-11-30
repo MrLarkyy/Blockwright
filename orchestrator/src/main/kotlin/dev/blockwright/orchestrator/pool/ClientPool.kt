@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.pool
 
+import dev.blockwright.launcher.account.AccountException
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.control.LinkClosed
 import dev.blockwright.protocol.message.AgentEvent
@@ -69,7 +70,8 @@ class ClientPool(private val spawner: ClientSpawner, private val config: PoolCon
             spawner.spawn(entry.id, request) { link -> linked(entry, link) }
         } catch (e: Exception) {
             entry.launched.complete(null)
-            finish(entry, ClientEnd(ClientEnd.Kind.START_FAILED, e.message ?: e::class.simpleName))
+            val key = if (e is AccountException) ClientEnd.ACCOUNT_REJECTED_KEY else null
+            finish(entry, ClientEnd(ClientEnd.Kind.START_FAILED, e.message ?: e::class.simpleName, key))
             return
         }
         entry.pid = client.pid
@@ -96,7 +98,7 @@ class ClientPool(private val spawner: ClientSpawner, private val config: PoolCon
                 entry.jobs += scope.launch { probe(entry, link) }
             }
             is Stopping -> entry.stopping = true
-            is Disconnected -> if (!entry.joined) finish(entry, ClientEnd(ClientEnd.Kind.START_FAILED, event.reason))
+            is Disconnected -> if (!entry.joined) finish(entry, ClientEnd(ClientEnd.Kind.START_FAILED, event.reason, event.key))
             else -> Unit
         }
     }

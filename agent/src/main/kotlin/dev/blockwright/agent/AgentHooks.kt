@@ -8,6 +8,7 @@ import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
 import dev.blockwright.agent.logic.LogicCuts
 import dev.blockwright.agent.logic.gpu.NoopGpuBackend
+import dev.blockwright.protocol.AgentProperties
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -59,6 +60,18 @@ object AgentHooks {
         LogicCuts.recordBlockedSoundLoad()
         return true
     }
+
+    /** True when the skin lookup must be answered with the default skin: an offline identity has no profile to fetch. */
+    @JvmStatic
+    fun blocksSkinLookup(): Boolean = SkinLookups.onLookup()
+
+    /** True when the Realms feature-flag call must not be made: a bot has no use for it, and it would carry the access token to Mojang. */
+    @JvmStatic
+    fun blocksRealms(): Boolean = cutsActive
+
+    @JvmStatic
+    fun withAccessToken(args: Array<String>): Array<String> =
+        AccessTokenArgs.apply(args, System.getenv(AgentProperties.ACCESS_TOKEN_ENV))
 
     @JvmStatic
     fun cutsParticles(): Boolean = cutsActive

@@ -8,6 +8,8 @@ enum class EndReason(val wire: String) {
     CLIENT_STOPPED("client_stopped"),
     CLIENT_UNRESPONSIVE("client_unresponsive"),
     START_FAILED("start_failed"),
+    ONLINE_MODE_REQUIRED("online_mode_required"),
+    ACCOUNT_REJECTED("account_rejected"),
     ;
 
     companion object {

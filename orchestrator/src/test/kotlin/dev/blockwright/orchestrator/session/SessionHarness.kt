@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.session
 
+import dev.blockwright.launcher.account.AccountSource
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.control.TestAgentClient
 import dev.blockwright.orchestrator.pool.ClientPool
@@ -17,17 +18,18 @@ class SessionHarness(
     config: PoolConfig = PoolConfig(),
     requestTimeout: Duration = 10.seconds,
     eventCapacity: Int = EventBus.DEFAULT_CAPACITY,
+    accounts: AccountSource? = null,
 ) : AutoCloseable {
     val endpoint = AgentEndpoint()
     val spawner = FakeClientSpawner(endpoint)
     val pool = ClientPool(spawner, config)
     val bus = EventBus(eventCapacity)
-    val service = SessionService(pool, bus, requestTimeout)
+    val service = SessionService(pool, bus, requestTimeout, Identities(accounts))
     private val events = bus.subscribe()
 
     class Running(val session: Session, val client: FakeClient, val agent: TestAgentClient)
 
-    fun create(): Session = service.create(SessionRequest("127.0.0.1", 25565, "bot_1"))
+    fun create(name: String = "bot_1"): Session = service.create(SessionRequest("127.0.0.1", 25565, name))
 
     /** A session whose agent said hello and joined, with the `session_ready` event consumed. */
     fun ready(): Running {
