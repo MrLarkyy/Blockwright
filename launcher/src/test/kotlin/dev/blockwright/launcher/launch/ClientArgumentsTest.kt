@@ -12,13 +12,14 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.net.URI
 import java.nio.file.Path
+import java.util.UUID
 
 class ClientArgumentsTest {
     @TempDir lateinit var root: Path
 
-    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null): List<String> {
+    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null, online: OnlineAccess? = null): List<String> {
         val version = LaunchFixtures.version(root)
-        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control)
+        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control, online = online)
         val inputs = ClientArguments.Inputs(config, listOf(root.resolve("fabric.jar")) + version.classpath, root.resolve("game"), root.resolve("assets"), root.resolve("libraries"), 4242, TOKEN)
         return ClientArguments(RuleEvaluator(Platform("linux", "x86_64", "6.8"))).build(inputs)
     }
@@ -75,6 +76,41 @@ class ClientArgumentsTest {
         assertTrue("-Dblockwright.control.url=ws://127.0.0.1:4711/agent" in args)
         assertTrue(args.none { token in it })
         assertFalse(build().any { it.startsWith("-Dblockwright.control") })
+    }
+
+    @Test
+    fun anOfflineClientSaysSoAndKeepsTheUnreachableDiscoveryHost() {
+        val args = build()
+        assertTrue("-Dblockwright.identity=offline" in args)
+        assertTrue("-Dminecraft.api.discovery.host=http://127.0.0.1:9/minecraft/client" in args)
+        assertEquals("legacy", args[args.indexOf("--userType") + 1])
+    }
+
+    @Test
+    fun aMicrosoftClientKeepsThePlaceholderTokenAndItsOwnIdentity() {
+        val canary = "token-canary-77"
+        val uuid = UUID.fromString("01234567-89ab-cdef-0123-456789abcdef")
+        val args = build(username = "Steve_01", online = OnlineAccess(uuid, Secret(canary)))
+
+        assertTrue("-Dblockwright.identity=microsoft" in args)
+        assertEquals("0", args[args.indexOf("--accessToken") + 1])
+        assertEquals("msa", args[args.indexOf("--userType") + 1])
+        assertEquals("0123456789abcdef0123456789abcdef", args[args.indexOf("--uuid") + 1])
+        assertTrue(args.none { canary in it })
+        assertTrue(args.none { it.startsWith("-Dminecraft.api.discovery.host") })
+    }
+
+    @Test
+    fun aLoopbackServicesUrlOverridesTheDiscoveryHostForOnlineClients() {
+        val online = OnlineAccess(UUID.randomUUID(), Secret("t"), "http://127.0.0.1:5555")
+        assertTrue("-Dminecraft.api.discovery.host=http://127.0.0.1:5555" in build(username = "Steve_01", online = online))
+        assertThrows<IllegalArgumentException> { OnlineAccess(UUID.randomUUID(), Secret("t"), "https://example.org") }
+    }
+
+    @Test
+    fun theTokenTypesNeverShowTheirSecret() {
+        assertEquals("***", Secret("canary").toString())
+        assertFalse("canary" in OnlineAccess(UUID.randomUUID(), Secret("canary")).toString())
     }
 
     @Test

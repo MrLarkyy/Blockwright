@@ -10,7 +10,8 @@ import java.nio.file.Path
  * The full argument list after `java`: profile flags and Blockwright properties, the version's JVM arguments (with
  * the classpath), Fabric's Knot main class, then the version's game arguments with quick play to the server.
  * Mojang services point at an unreachable loopback URL and the access token is the non-secret `0`, so an offline
- * client never talks to Mojang with a fake identity.
+ * client never talks to Mojang with a fake identity. An online client keeps `0` in the arguments too: a command line
+ * is readable by other processes, so its token travels in the environment (see [ClientLauncher]).
  */
 class ClientArguments(private val rules: RuleEvaluator) {
     /**
@@ -30,7 +31,9 @@ class ClientArguments(private val rules: RuleEvaluator) {
     fun build(inputs: Inputs): List<String> {
         val config = inputs.config
         val version = config.version
-        val uuid = OfflineUuid.of(config.username)
+        OfflineUuid.validate(config.username)
+        val online = config.online
+        val uuid = online?.uuid ?: OfflineUuid.of(config.username)
         val classpath = inputs.classpath.joinToString(File.pathSeparator) { it.toString() }
         val values = mapOf(
             "natives_directory" to version.nativesDir.toString(),
@@ -48,7 +51,7 @@ class ClientArguments(private val rules: RuleEvaluator) {
             "auth_access_token" to OFFLINE_TOKEN,
             "clientid" to OFFLINE_TOKEN,
             "auth_xuid" to OFFLINE_TOKEN,
-            "user_type" to "legacy",
+            "user_type" to if (online != null) "msa" else "legacy",
             "version_type" to LAUNCHER_NAME,
             "quickPlayMultiplayer" to "${config.serverHost}:${config.serverPort}",
         )
@@ -59,7 +62,8 @@ class ClientArguments(private val rules: RuleEvaluator) {
             add("-D${AgentProperties.PARENT_PID}=${inputs.parentPid}")
             add("-D${AgentProperties.STATUS_TOKEN}=${inputs.statusToken}")
             add("-D$FABRIC_ADD_MODS=${config.agentJar.toAbsolutePath()}")
-            add("-D$DISCOVERY_PROPERTY=$UNREACHABLE_SERVICES")
+            add("-D${AgentProperties.IDENTITY}=${if (online != null) "microsoft" else "offline"}")
+            discoveryHost(online)?.let { add("-D$DISCOVERY_PROPERTY=$it") }
             config.control?.let { add("-D${AgentProperties.CONTROL_URL}=${it.url}") }
             config.trace?.let {
                 add("-D${AgentProperties.TRACE_OUT}=${it.output.toAbsolutePath()}")
@@ -71,6 +75,9 @@ class ClientArguments(private val rules: RuleEvaluator) {
             addAll(listOf("--graphicsBackend", "opengl"))
         }
     }
+
+    /** Offline: unreachable, so no fake identity talks to Mojang. Online: Mojang's own services, unless a test seam says otherwise. */
+    private fun discoveryHost(online: OnlineAccess?): String? = if (online == null) UNREACHABLE_SERVICES else online.servicesUrl
 
     companion object {
         const val LAUNCHER_NAME = "blockwright"

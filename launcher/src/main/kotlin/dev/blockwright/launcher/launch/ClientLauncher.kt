@@ -30,11 +30,14 @@ class ClientLauncher(
      */
     fun prepare(): List<Path> = fabric().ensure(downloader, cache)
 
-    private fun environment(config: ClientLaunchConfig): Map<String, String> =
-        config.control?.let { mapOf(AgentProperties.CONTROL_TOKEN_ENV to it.token) }.orEmpty()
+    private fun environment(config: ClientLaunchConfig): Map<String, String> = buildMap {
+        config.control?.let { put(AgentProperties.CONTROL_TOKEN_ENV, it.token) }
+        config.online?.let { put(AgentProperties.ACCESS_TOKEN_ENV, it.token.reveal()) }
+    }
 
     fun launch(config: ClientLaunchConfig): ClientProcess {
         OfflineUuid.validate(config.username)
+        if (config.online != null && config.keepRunDir) throw LaunchException("a client with a Microsoft account cannot keep its run directory")
         AgentJar.read(config.agentJar).requireMinecraft(config.version.id)
         val java = config.javaExecutable?.let(JavaRuntime::of) ?: JavaRuntime.current()
         java.requireAtLeast(config.version.javaMajor)

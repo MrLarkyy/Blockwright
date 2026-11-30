@@ -8,7 +8,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * One client launch. Typed fields only: no free-form JVM or game arguments reach the command line. The client joins
  * [serverHost]:[serverPort] as the offline player [username]; its console and Minecraft log end up in [artifactDir].
- * [javaExecutable] null runs the launcher's own JVM.
+ * [javaExecutable] null runs the launcher's own JVM. With [online] the client signs in as that Microsoft account
+ * instead and [username] must be its profile name.
  */
 data class ClientLaunchConfig(
     val version: ResolvedVersion,
@@ -23,6 +24,7 @@ data class ClientLaunchConfig(
     val control: ControlEndpoint? = null,
     val stopTimeout: Duration = 30.seconds,
     val keepRunDir: Boolean = false,
+    val online: OnlineAccess? = null,
 ) {
     init {
         require(serverPort in 1..MAX_PORT) { "serverPort must be 1-$MAX_PORT" }

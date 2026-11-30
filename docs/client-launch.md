@@ -83,6 +83,12 @@ unreachable loopback URL, so the client never contacts Mojang services with it. 
 asset objects: the run's assets directory is empty (Minecraft logs that the asset index is missing; the window icon
 is not set).
 
+Microsoft identity: with `ClientLaunchConfig.online` (an `OnlineAccess` from `Accounts.access`, see
+`docs/accounts.md`) the client uses the account's name and UUID and `--userType msa`. `--accessToken` stays `0` in the
+command and in `client.args`; the real token is only in the child environment. `minecraft.api.discovery.host` is then
+not overridden (a loopback `servicesUrl` on the `OnlineAccess` is a test seam). Such a client cannot be combined with
+`keepRunDir`, because the run directory would hold the account's options and logs.
+
 ### Agent properties
 
 | name | set by | meaning |
@@ -93,6 +99,8 @@ is not set).
 | `blockwright.trace.out`, `blockwright.trace.script` | launcher | the movement trace (only with `trace`) |
 | `blockwright.control.url` | launcher | `ws://127.0.0.1:<port>/agent` of the orchestrator's control endpoint (only with `ClientLaunchConfig.control`) |
 | `BLOCKWRIGHT_CONTROL_TOKEN` (environment) | launcher | single-use bearer token for that endpoint; never on the command line |
+| `blockwright.identity` | launcher | `offline` or `microsoft` |
+| `BLOCKWRIGHT_ACCESS_TOKEN` (environment) | launcher | the Minecraft access token of a Microsoft account (only with `ClientLaunchConfig.online`); never in the arguments or `client.args` |
 
 Without `control` the agent opens no connection. The protocol is in `docs/control-protocol.md`.
 
