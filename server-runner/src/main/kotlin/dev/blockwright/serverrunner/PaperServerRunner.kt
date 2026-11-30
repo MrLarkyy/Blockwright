@@ -26,13 +26,14 @@ class PaperServerRunner(
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
         val bundlerDir = preparer.prepare(java, cached)
         val port = config.port ?: freeLoopbackPort()
+        val rcon = RconEndpoint.generate(generateSequence { freeLoopbackPort() }.first { it != port })
         val runDir = runDirs()
         try {
-            ServerProperties.write(runDir, port, config.propertyOverrides)
+            ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
             PluginInstaller.install(config.plugins, runDir)
             eulaWriter(runDir)
             return ServerProcess.start(
-                launcher, command(java, config, bundlerDir, cached), runDir, config.artifactDir, port,
+                launcher, command(java, config, bundlerDir, cached), runDir, config.artifactDir, port, rcon,
                 config.readyTimeout, config.stopTimeout, config.keepRunDir,
             )
         } catch (e: Throwable) {

@@ -59,7 +59,7 @@ characters, `key` is the first translation key). `no_permission` is the answer f
 permission-filtered tree does not know, or a permission text from the server; a mistyped root can look the same.
 A second command while one waits is `429 busy`. `suggestCommand` asks the client's command tree and the server for
 completions of `text`; `start` and `length` mark the span they replace, at most 128 entries are returned
-(`truncated` otherwise).
+(`truncated` otherwise). The operations as scenario steps: [scenario-steps.md](scenario-steps.md).
 
 ## Errors
 
