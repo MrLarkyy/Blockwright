@@ -47,6 +47,9 @@ class SessionService(
 
     fun get(id: String): Session = sessions[id] ?: throw SessionException.NotFound(id)
 
+    /** The retained events of the session after [after]; an unknown session is not found. */
+    fun events(id: String, after: Long): List<ApiEvent> = bus.recent(get(id).id, after)
+
     fun list(): List<Session> = ArrayList(sessions.values).sortedBy { it.createdAt }
 
     /** Ends the session as released and stops its client in the background; ending an ended session changes nothing. */
@@ -111,7 +114,11 @@ class SessionService(
     private fun retire(session: Session) {
         synchronized(retired) {
             retired.addLast(session.id)
-            while (retired.size > MAX_ENDED_KEPT) sessions.remove(retired.removeFirst())
+            while (retired.size > MAX_ENDED_KEPT) {
+                val old = retired.removeFirst()
+                sessions.remove(old)
+                bus.forget(old)
+            }
         }
     }
 

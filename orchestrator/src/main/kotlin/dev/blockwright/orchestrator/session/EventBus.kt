@@ -5,10 +5,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * Fan-out of [ApiEvent]s to live subscribers, with one server-wide `seq`. Sequence and delivery are ordered together, so
  * every subscriber sees `seq` ascending. A subscriber that does not keep up is cut off alone, never slowing the others.
+ * The last [RETAINED] events of each session are kept for [recent] until [forget].
  */
 class EventBus(private val capacity: Int = DEFAULT_CAPACITY) {
     private val lock = Any()
     private val subscribers = CopyOnWriteArrayList<EventSubscription>()
+    private val history = HashMap<String, ArrayDeque<ApiEvent>>()
     private var seq = 0L
 
     init {
@@ -30,11 +32,24 @@ class EventBus(private val capacity: Int = DEFAULT_CAPACITY) {
         key: String? = null,
     ): ApiEvent = synchronized(lock) {
         val event = ApiEvent(++seq, type, session, reason, Texts.cut(detail), Texts.cut(player), Texts.cut(screen), Texts.cut(message), Texts.cut(key))
+        val kept = history.getOrPut(session) { ArrayDeque() }
+        kept.addLast(event)
+        if (kept.size > RETAINED) kept.removeFirst()
         subscribers.forEach { it.offer(event) }
         event
     }
 
+    /** The retained events of [session] with `seq` above [after], oldest first. */
+    fun recent(session: String, after: Long = 0): List<ApiEvent> =
+        synchronized(lock) { history[session]?.filter { it.seq > after }.orEmpty() }
+
+    /** Drops what is retained for [session]; its later events, if any, start a new history. */
+    fun forget(session: String) {
+        synchronized(lock) { history.remove(session) }
+    }
+
     companion object {
         const val DEFAULT_CAPACITY = 256
+        const val RETAINED = 256
     }
 }

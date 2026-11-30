@@ -58,4 +58,31 @@ class EventBusTest {
         bus.publish(ApiEventType.SESSION_STARTED, "a")
         assertEquals(4L, fast.events.receive().seq)
     }
+
+    @Test
+    fun recentKeepsTheLast256EventsOfASessionAndFiltersByAfter() {
+        val bus = EventBus()
+        repeat(300) { bus.publish(ApiEventType.SCREEN_CHANGED, "a") }
+        bus.publish(ApiEventType.SCREEN_CHANGED, "b")
+
+        val kept = bus.recent("a")
+        assertEquals(256, kept.size)
+        assertEquals(45L, kept.first().seq)
+        assertEquals(300L, kept.last().seq)
+        assertEquals(listOf(299L, 300L), bus.recent("a", after = 298).map { it.seq })
+        assertEquals(listOf(301L), bus.recent("b").map { it.seq })
+        assertEquals(emptyList<ApiEvent>(), bus.recent("a", after = 300))
+        assertEquals(emptyList<ApiEvent>(), bus.recent("unknown"))
+    }
+
+    @Test
+    fun forgetDropsOnlyThatSessionsHistory() {
+        val bus = EventBus()
+        bus.publish(ApiEventType.SESSION_STARTED, "a")
+        bus.publish(ApiEventType.SESSION_STARTED, "b")
+        bus.forget("a")
+
+        assertEquals(emptyList<ApiEvent>(), bus.recent("a"))
+        assertEquals(1, bus.recent("b").size)
+    }
 }

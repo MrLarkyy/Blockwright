@@ -65,6 +65,9 @@ class JdkHttpTransport(private val policy: DownloadPolicy) : HttpTransport, Auto
         }
     }
 
+    /** Fails every request in flight and every later one at once; [close] alone waits for them. */
+    fun abort() = client.shutdownNow()
+
     override fun close() = client.close()
 
     private companion object {

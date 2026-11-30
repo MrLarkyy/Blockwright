@@ -188,4 +188,18 @@ class SessionServiceTest {
         assertTrue(clients.all { (_, client) -> client.stops.get() >= 1 })
         assertTrue(clients.takeLast(2).all { (session, _) -> session.state == SessionState.ENDED })
     }
+
+    @Test
+    fun eventsOfASessionAreKeptUntilItIsDroppedFromTheEndedOnes() {
+        harness.close()
+        harness = SessionHarness(PoolConfig(maxClients = 150))
+        val sessions = (1..101).map {
+            harness.service.create(SessionRequest("127.0.0.1", 25565, "bot_$it")).also { harness.spawner.next() }
+        }
+        sessions.forEach { harness.service.end(it.id) }
+
+        assertEquals(emptyList<ApiEvent>(), harness.bus.recent(sessions.first().id))
+        assertThrows(SessionException.NotFound::class.java) { harness.service.events(sessions.first().id, 0) }
+        assertEquals(listOf(ApiEventType.SESSION_STARTED, ApiEventType.SESSION_ENDED), harness.service.events(sessions.last().id, 0).map { it.type })
+    }
 }
