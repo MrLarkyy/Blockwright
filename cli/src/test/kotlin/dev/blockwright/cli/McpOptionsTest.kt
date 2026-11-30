@@ -79,7 +79,7 @@ class McpOptionsTest {
     @Test
     fun theCliMapsUsageErrorsToExitCodeTwo() {
         val err = ByteArrayOutputStream()
-        val cli = BlockwrightCli(emptyMap(), ByteArrayOutputStream(), PrintStream(err))
+        val cli = BlockwrightCli(emptyMap(), java.io.InputStream.nullInputStream(), ByteArrayOutputStream(), PrintStream(err))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("mcp", "--bogus")))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("mcp", "--api-url", "http://127.0.0.1:9")))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("serve")))

@@ -10,7 +10,8 @@ adapter over the [HTTP API](http-api.md): the API stays the source of truth and 
 cli/build/install/blockwright/bin/blockwright mcp
 ```
 
-The distribution runs on Java 25 (`JAVA_HOME` or `java` on the path). It holds our agent (`agent/blockwright-agent.jar`)
+The launcher script needs Java 25 in `JAVA_HOME` or first on the `PATH`; an older JDK fails with
+`UnsupportedClassVersionError`. It holds our agent (`agent/blockwright-agent.jar`)
 and no Minecraft file: the client is downloaded into your cache the first time a session starts, so `mcp` itself starts
 offline and needs no EULA.
 
@@ -33,8 +34,9 @@ blockwright mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]
 | `--api-url URL` | use an API that already runs instead of starting one; `https`, or `http` on a loopback host |
 | `--agent-jar PATH` | the agent jar to launch clients with (default `agent/blockwright-agent.jar` of the distribution) |
 
-Exit codes: `0` normal end (stdin closed, or stopped), `1` startup failure (one line on stderr, never a token),
-`2` usage error (unknown option, bad value, `--api-url` without its token).
+Exit codes: `0` only when stdin closes in stdio mode (`--http` has no normal end and runs until stopped), `1` startup
+failure (one line on stderr, never a token), `2` usage error (unknown option, bad value, `--api-url` without its
+token). A stop by signal ends with the JVM's signal status (143 for SIGTERM, 130 for Ctrl+C) after everything is closed.
 
 In stdio mode stdout carries JSON-RPC and nothing else; logs and messages go to stderr. Closing stdin (or SIGTERM)
 stops the MCP server, then the API and every client it started.

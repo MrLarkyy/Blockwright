@@ -8,10 +8,14 @@ import dev.blockwright.orchestrator.control.AgentLink
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class ResolvingClientSpawnerTest {
@@ -58,5 +62,23 @@ class ResolvingClientSpawnerTest {
         assertEquals("offline", failure.message)
         assertSame(client, spawner.spawn("b", request) {})
         assertEquals(2, resolves.get())
+    }
+
+    @Test
+    fun closingDoesNotWaitForAResolutionUnderWayAndNoSpawnFinishesAfterIt() {
+        val resolving = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val spawner = ResolvingClientSpawner(
+            resolve = { resolving.countDown(); release.await(); version },
+            spawnerFor = { ClientSpawner { _, _, _ -> client } },
+        )
+        val spawn = CompletableFuture.supplyAsync { spawner.spawn("a", request) {} }
+        assertTrue(resolving.await(5, TimeUnit.SECONDS))
+
+        CompletableFuture.runAsync { spawner.close() }.get(2, TimeUnit.SECONDS)
+        release.countDown()
+
+        assertThrows(ExecutionException::class.java) { spawn.get(5, TimeUnit.SECONDS) }
+        assertThrows(IllegalStateException::class.java) { spawner.spawn("b", request) {} }
     }
 }

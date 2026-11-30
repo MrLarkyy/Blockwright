@@ -1,11 +1,13 @@
 package dev.blockwright.cli
 
+import java.io.InputStream
 import java.io.OutputStream
 import java.io.PrintStream
 
 /** The `blockwright` command line. Exit codes: 0 normal, 1 startup failure, 2 usage error. */
 class BlockwrightCli(
     private val env: Map<String, String>,
+    private val protocolIn: InputStream,
     private val protocolOut: OutputStream,
     private val err: PrintStream,
 ) {
@@ -21,7 +23,7 @@ class BlockwrightCli(
             err.println(USAGE)
             return EXIT_USAGE
         }
-        return McpCommand(options, protocolOut, err).run()
+        return McpCommand(options, protocolIn, protocolOut, err).run()
     }
 
     companion object {

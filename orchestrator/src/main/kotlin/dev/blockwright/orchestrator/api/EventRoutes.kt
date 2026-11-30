@@ -16,6 +16,7 @@ import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
 
 /**
+ * `GET /v0/sessions/{sessionId}/events?after=<seq>` answers the retained history for clients that poll.
  * `GET /v0/events[?session=<id>]` upgraded to a WebSocket: one JSON text frame per event until the client closes.
  * A client that falls too far behind is closed with 1013 (try again later); frames it sends are ignored.
  */

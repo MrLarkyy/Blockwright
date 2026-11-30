@@ -3,7 +3,6 @@ package dev.blockwright.orchestrator.api
 import dev.blockwright.launcher.ResolveRequest
 import dev.blockwright.launcher.VersionResolver
 import dev.blockwright.launcher.cache.CacheLayout
-import dev.blockwright.launcher.download.DownloadPolicy
 import dev.blockwright.launcher.download.Downloader
 import dev.blockwright.launcher.download.JdkHttpTransport
 import dev.blockwright.launcher.launch.ClientLauncher
@@ -17,29 +16,44 @@ import kotlin.io.path.deleteRecursively
 
 /**
  * The HTTP API wired to real clients. Nothing touches the network until the first session starts; closing the server
- * stops the clients, then drops the download transport and the run directory of this process.
+ * first cuts a download still under way, then stops the clients and drops the download transport and the run directory of this process.
  */
 object LocalApi {
+    private const val RUN_PREFIX = "blockwright-run"
+
     fun start(options: LocalApiOptions): ApiServer {
-        val policy = DownloadPolicy()
+        val policy = options.policy
         val cache = CacheLayout(options.cacheRoot)
         val transport = JdkHttpTransport(policy)
-        val artifacts = Files.createTempDirectory("blockwright-run")
+        val artifacts = options.runRoot?.let { Files.createTempDirectory(it, RUN_PREFIX) } ?: Files.createTempDirectory(RUN_PREFIX)
         val endpoint = AgentEndpoint()
         val spawner = ResolvingClientSpawner(
-            resolve = { VersionResolver(cache, transport, policy).resolve(ResolveRequest(options.minecraftVersion)) },
+            resolve = { resolver(options, cache, transport).resolve(ResolveRequest(options.minecraftVersion)) },
             spawnerFor = { version ->
                 LauncherClientSpawner(ClientLauncher(cache, Downloader(transport, policy)), endpoint, version, options.agentJar, artifacts)
             },
         )
         return try {
-            ApiServer(options.config, spawner, endpoint, onClose = { release(transport, artifacts) })
+            ApiServer(
+                options.config,
+                spawner,
+                endpoint,
+                beforePoolClose = {
+                    spawner.close()
+                    transport.abort()
+                },
+                onClose = { release(transport, artifacts) },
+            )
         } catch (e: Throwable) {
             endpoint.close()
             release(transport, artifacts)
             throw e
         }
     }
+
+    private fun resolver(options: LocalApiOptions, cache: CacheLayout, transport: JdkHttpTransport): VersionResolver =
+        options.manifestUri?.let { VersionResolver(cache, transport, options.policy, manifestUri = it) }
+            ?: VersionResolver(cache, transport, options.policy)
 
     @OptIn(ExperimentalPathApi::class)
     private fun release(transport: JdkHttpTransport, artifacts: Path) {

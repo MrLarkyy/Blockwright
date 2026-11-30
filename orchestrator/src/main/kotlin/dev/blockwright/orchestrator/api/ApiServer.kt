@@ -14,7 +14,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The HTTP API on its own port, with the pool and sessions behind it. It listens as [config] says once built. [close]
- * stops the HTTP side first, then every pooled client, then the control [endpoint] and finally [onClose]
+ * stops the HTTP side first, then runs [beforePoolClose] (to cut work a pooled client's start is still waiting on), then
+ * every pooled client, then the control [endpoint] and finally [onClose]
  * (the caller's own resources, e.g. a download transport); each step runs even when an earlier one fails.
  */
 class ApiServer(
@@ -23,6 +24,7 @@ class ApiServer(
     private val endpoint: AgentEndpoint,
     poolConfig: PoolConfig = PoolConfig(),
     requestTimeout: Duration = 10.seconds,
+    private val beforePoolClose: () -> Unit = {},
     private val onClose: () -> Unit = {},
 ) : AutoCloseable {
     private val bus = EventBus()
@@ -58,15 +60,19 @@ class ApiServer(
 
     private fun closeSessions() {
         try {
-            service.close()
+            beforePoolClose()
         } finally {
             try {
-                pool.close()
+                service.close()
             } finally {
                 try {
-                    endpoint.close()
+                    pool.close()
                 } finally {
-                    onClose()
+                    try {
+                        endpoint.close()
+                    } finally {
+                        onClose()
+                    }
                 }
             }
         }

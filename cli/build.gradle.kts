@@ -37,6 +37,10 @@ tasks.processResources {
     from(buildProperties)
 }
 
+dependencies {
+    testImplementation(testFixtures(project(":orchestrator")))
+}
+
 tasks.test {
     dependsOn(tasks.installDist)
     val installDir = layout.buildDirectory.dir("install/blockwright")
