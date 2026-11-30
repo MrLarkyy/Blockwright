@@ -2,6 +2,7 @@ package dev.blockwright.serverrunner
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Properties
 import kotlin.system.exitProcess
 
 /**
@@ -15,8 +16,7 @@ object FakePaperServer {
     @JvmStatic
     fun main(args: Array<String>) {
         when (val mode = args.firstOrNull()) {
-            "ready" -> serve(echo = false)
-            "echo" -> serve(echo = true)
+            "ready" -> serve()
             "ignore-stop" -> {
                 announceReady()
                 Thread.sleep(MAX_LIFETIME_MS)
@@ -24,7 +24,7 @@ object FakePaperServer {
             "spawn-child" -> {
                 val child = ProcessBuilder(FakeServers.command("sleep")).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
                 say("child ${child.pid()}")
-                serve(echo = false)
+                serve()
             }
             "sleep" -> Thread.sleep(MAX_LIFETIME_MS)
             "exit-early" -> {
@@ -49,7 +49,7 @@ object FakePaperServer {
         exitProcess(0)
     }
 
-    private fun serve(echo: Boolean) {
+    private fun serve() {
         announceReady()
         val reader = System.`in`.bufferedReader()
         while (true) {
@@ -58,11 +58,20 @@ object FakePaperServer {
                 say("[12:00:01 INFO]: Stopping server")
                 return
             }
-            if (echo) say("echo: $line")
         }
     }
 
+    /** Opens the RCON responder the runner configured in server.properties, as Paper does before "Done". */
+    private fun startRcon() {
+        val file = Path.of("server.properties")
+        if (!Files.isRegularFile(file)) return
+        val properties = Properties().apply { Files.newBufferedReader(file).use(::load) }
+        if (properties.getProperty("enable-rcon") != "true") return
+        FakeRconServer(properties.getProperty("rcon.password"), FakeConsoleHandler()).start(properties.getProperty("rcon.port").toInt())
+    }
+
     private fun announceReady() {
+        startRcon()
         val logs = Files.createDirectories(Path.of("logs"))
         Files.writeString(logs.resolve("latest.log"), "$READY_LINE\n")
         say("[12:00:00 INFO]: Starting minecraft server version fake")

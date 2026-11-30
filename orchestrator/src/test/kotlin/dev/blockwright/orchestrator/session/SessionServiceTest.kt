@@ -144,6 +144,13 @@ class SessionServiceTest {
     }
 
     @Test
+    fun commandAndSuggestWaitForTheirTicksOnTop() {
+        assertEquals(10.seconds + 50.milliseconds * 20, SessionAction.Command("time set day").timeout(10.seconds))
+        assertEquals(10.seconds + 50.milliseconds * 200, SessionAction.Command("time set day", 200).timeout(10.seconds))
+        assertEquals(10.seconds + 50.milliseconds * 100, SessionAction.Suggest("gamemode ").timeout(10.seconds))
+    }
+
+    @Test
     fun valuesTheProtocolRefusesAreInvalid() = runBlocking<Unit> {
         val running = harness.ready()
 

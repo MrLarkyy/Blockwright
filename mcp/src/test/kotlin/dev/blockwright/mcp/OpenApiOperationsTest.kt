@@ -24,7 +24,7 @@ class OpenApiOperationsTest {
         assertEquals(
             setOf(
                 "list_clients", "create_session", "list_sessions", "get_session", "end_session", "move_to", "look_at", "use", "attack",
-                "send_chat", "run_command", "get_player_state", "get_loaded_chunks", "get_visible_entities", "get_current_screen", "list_events",
+                "send_chat", "run_command", "suggest_command", "get_player_state", "get_loaded_chunks", "get_visible_entities", "get_current_screen", "list_events",
             ),
             expected,
         )
@@ -49,6 +49,18 @@ class OpenApiOperationsTest {
         assertTrue(RealOpenApi.operation("get_visible_entities").queryParams == setOf("radius"))
         assertFalse(RealOpenApi.operation("use").hasBody)
         assertEquals(setOf("sessionId", "x", "y", "z"), move.inputSchema.required!!.toSet())
+    }
+
+    @Test
+    fun theCommandToolsTakeTheirArgumentsFromTheApi() {
+        val run = RealOpenApi.operation("run_command")
+        assertEquals(setOf("sessionId"), run.pathParams)
+        assertEquals(setOf("command", "feedbackTicks"), run.bodyParams)
+        assertEquals(setOf("sessionId", "command"), run.inputSchema.required!!.toSet())
+        val suggest = RealOpenApi.operation("suggest_command")
+        assertEquals("POST", suggest.method)
+        assertEquals(setOf("text"), suggest.bodyParams)
+        assertTrue("text" in suggest.inputSchema.required!!)
     }
 
     @Test

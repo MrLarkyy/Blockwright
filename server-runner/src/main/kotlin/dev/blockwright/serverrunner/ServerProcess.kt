@@ -20,6 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 class ServerProcess private constructor(
     private val process: Process,
     val port: Int,
+    rcon: RconEndpoint,
     val runDir: Path,
     val artifactDir: Path,
     private val stopTimeout: Duration,
@@ -31,6 +32,8 @@ class ServerProcess private constructor(
     private val stdin = process.outputWriter(Charsets.UTF_8)
     private val stdinLock = Any()
     private val pump = ConsoleLogPump(process.inputStream, consoleLog)
+    private val rconClient = RconClient(rcon)
+    private val serverConsole = ServerConsole(rconClient)
     private val ready = CompletableFuture<Unit>()
     private val shutdownHook = Thread(::onShutdown, "blockwright-paper-shutdown")
     private val cleanupLock = Any()
@@ -53,15 +56,28 @@ class ServerProcess private constructor(
     /** Server output from now on, line by line (console thread: keep the listener short). */
     fun onLine(listener: (String) -> Unit) = pump.addListener(listener)
 
-    /** Sends one console command to the server's stdin. */
-    fun console(command: String) {
-        require(command.none { it == '\n' || it == '\r' }) { "a console command is a single line" }
-        check(!stopping) { "the server is stopped" }
-        try {
-            writeLine(command)
-        } catch (e: IOException) {
-            throw ServerRunnerException("the server console is closed", e)
+    /**
+     * Runs one console command over RCON and returns the server's output and verdict. Fails with
+     * [ServerRunnerException] when the server cannot be reached, including after [stop].
+     */
+    fun console(command: String): ConsoleResult {
+        if (stopping) throw ServerRunnerException("the server is stopped")
+        return serverConsole.run(command)
+    }
+
+    fun op(name: String): ConsoleResult = console("op ${PlayerName.require(name)}")
+
+    fun deop(name: String): ConsoleResult = console("deop ${PlayerName.require(name)}")
+
+    /** Runs the setup commands in order and stops at the first one that is not [ConsoleStatus.OK]. */
+    fun setup(setup: ServerSetup): List<ConsoleResult> {
+        val results = mutableListOf<ConsoleResult>()
+        for (command in setup.commands()) {
+            val result = console(command)
+            results += result
+            if (result.status != ConsoleStatus.OK) throw ServerSetupException(result, results.toList())
         }
+        return results
     }
 
     @Synchronized
@@ -106,6 +122,7 @@ class ServerProcess private constructor(
             interrupted.set(true)
         }
         runCatching { stdin.close() }
+        rconClient.close()
         try {
             pump.join(drain)
         } catch (_: InterruptedException) {
@@ -176,6 +193,7 @@ class ServerProcess private constructor(
             runDir: Path,
             artifactDir: Path,
             port: Int,
+            rcon: RconEndpoint,
             readyTimeout: Duration,
             stopTimeout: Duration,
             keepRunDir: Boolean,
@@ -183,7 +201,7 @@ class ServerProcess private constructor(
             Files.createDirectories(artifactDir)
             val process = launcher.launch(command, runDir)
             val server = try {
-                ServerProcess(process, port, runDir, artifactDir, stopTimeout, keepRunDir)
+                ServerProcess(process, port, rcon, runDir, artifactDir, stopTimeout, keepRunDir)
             } catch (e: Throwable) {
                 ProcessTree.kill(process)
                 throw e

@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":0,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":0}
+{"type":"hello","version":1,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":1}
 ```
 
 ## Requests (orchestrator to agent)
@@ -39,7 +39,8 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"use","id":3}
 {"type":"attack","id":4}
 {"type":"chat","id":5,"message":"bw-hello"}
-{"type":"command","id":6,"command":"me waves"}
+{"type":"command","id":6,"command":"list","feedbackTicks":20}
+{"type":"suggest","id":30,"text":"gamemode "}
 {"type":"get_player_state","id":7}
 {"type":"get_loaded_chunks","id":8}
 {"type":"get_visible_entities","id":9,"radius":64}
@@ -52,7 +53,8 @@ Each carries a number `id`; the reply carries the same `id`.
 | `look_at` | turns the player's view to the point | `done` |
 | `use` / `attack` | one use / attack press, as the key would | `done` |
 | `chat` | sends a chat message: 1-256 characters, no control characters, no leading `/` | `done` |
-| `command` | runs a command without the leading `/`, same limits | `done` |
+| `command` | runs a command without the leading `/`, same limits, sent as the chat screen sends it (signed when the session has keys); `feedbackTicks` 0-200, default 20: how long to collect the server's system messages (see below); 0 answers `sent` at once | `command_result`; `busy` while another command's window is open; `not_in_world` when the player leaves during the window |
+| `suggest` | completions of `text` (0-256 characters, no control characters, no leading `/`) from the client's command tree, also those the server completes (`ask_server`); one at a time; given up after 100 ticks | `suggestions`; `busy` while another `suggest` waits; `no_answer` after 100 ticks without an answer |
 | `get_player_state` | | `player_state` |
 | `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
 | `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
@@ -64,6 +66,8 @@ Coordinates must be finite and within ±30,000,000. A request that breaks a limi
 
 ```json
 {"type":"done","id":11}
+{"type":"command_result","id":31,"status":"ok","feedback":[{"text":"Set own game mode to Creative Mode","key":"commands.gamemode.success.self"}]}
+{"type":"suggestions","id":33,"start":9,"length":0,"suggestions":[{"text":"creative","tooltip":"Creative mode"},{"text":"spectator"}],"truncated":false}
 {"type":"player_state","id":12,"name":"bot","uuid":"u-1","x":1.0,"y":2.0,"z":3.0,"yaw":90.0,"pitch":-5.0,"vx":0.0,"vy":-0.5,"vz":0.0,"onGround":true,"health":20.0,"food":18,"gameMode":"survival","dimension":"minecraft:overworld"}
 {"type":"loaded_chunks","id":13,"chunks":[{"x":0,"z":-1}]}
 {"type":"visible_entities","id":14,"entities":[{"id":5,"type":"minecraft:cow","uuid":"u-2","name":"Cow","x":1.0,"y":2.0,"z":3.0}]}
@@ -75,6 +79,16 @@ Coordinates must be finite and within ±30,000,000. A request that breaks a limi
 
 `current_screen` has no `screen` while no screen is open. `error` has an `id` when it answers a request.
 
+`command_result.status` is one of `sent`, `ok`, `failed`, `invalid_syntax`, `no_permission`, `no_feedback`; `feedback`
+holds the system messages (not overlay) received during the window, in order, at most 32 of at most 256 characters each,
+`key` being the first translation key of the message. The window closes 5 ticks after the last message once one came, or
+after `feedbackTicks` ticks. The verdict reads the text, as the server sends no "command finished": a parse-error key with
+the command's root in the client's command tree is `invalid_syntax`; an unknown-command answer for a root missing from that
+tree (the server hides commands the player may not use, so this also fits a mistyped root) or Bukkit's permission text is
+`no_permission`; a red first line is `failed`; any other feedback is `ok`; none is `no_feedback`. Every message received
+during the window counts, whoever caused it. `suggestions` has at most 128 entries of at most 128 characters (`truncated`
+when there were more); `start` and `length` mark the span of `text` an entry replaces.
+
 ## Events (agent to orchestrator)
 
 No `id`; the agent sends them on its own.
@@ -85,11 +99,13 @@ No `id`; the agent sends them on its own.
 {"type":"screen_changed","screen":"InventoryScreen"}
 {"type":"screen_changed"}
 {"type":"stopping","reason":"control-closed"}
+{"type":"system_message","text":"Set own game mode to Creative Mode","key":"commands.gamemode.success.self"}
 ```
 
 `joined` is the first tick in a level with a player; `disconnected` the disconnected screen after it; `screen_changed`
 omits `screen` when the screen was closed; `stopping` says why the client is about to stop (the reasons of
-`docs/client-launch.md`).
+`docs/client-launch.md`); `system_message` is every system message (not overlay, not player chat) the client received, text and
+key cut at 256 characters, at most 8 per client tick (the rest are dropped; command feedback still gets them all).
 
 ## Error codes
 
@@ -99,8 +115,9 @@ omits `screen` when the screen was closed; `stopping` says why the client is abo
 | `malformed` | not valid JSON for that type: missing, extra or mistyped field |
 | `invalid_message` | valid JSON that breaks a limit above, or a message the agent does not accept (a reply or an event sent to it) |
 | `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
-| `busy` | 64 requests are already waiting, or `move_to` while a movement trace or another walk runs |
+| `busy` | 64 requests are already waiting, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
 | `move_failed` | the walk timed out, made no progress or lost the player |
+| `no_answer` | a `suggest` got no answer within 100 ticks, or the completion failed |
 | `internal_error` | the agent failed while serving the request; the message names only the exception class |
 | `version_mismatch` | handshake: the protocol versions differ |
 | `handshake_required` | handshake: the first message was not `hello` |
@@ -125,12 +142,12 @@ connection. The agent stops its client (`control-closed`) when an open channel i
 
 On the agent a request is queued (at most 64; beyond that `busy` is sent at once) and runs on the client thread at the
 end of a client tick, in arrival order, so a reply to a request that finishes at once is sent in that order. `move_to`
-is answered when the walk ends, meanwhile other requests are served. Sends are serialised on both sides, so frames never
+is answered when the walk ends, `command` when its feedback window closes and `suggest` when its completions arrive (the future is only looked at on the client thread, in the tick), meanwhile other requests are served. Sends are serialised on both sides, so frames never
 interleave. Actions go through the input layer (the key mappings, the player's view, chat and commands through the player's connection as the chat screen does),
 never by writing the player's position, so the server sees what a person's client would send. A reply over 64 KiB is replaced by `too_large`; texts a server controls (entity
 names, screen titles, kick reasons) are cut before they are sent. Events sent before the welcome are not sent at all.
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `0`. Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `1` (`command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

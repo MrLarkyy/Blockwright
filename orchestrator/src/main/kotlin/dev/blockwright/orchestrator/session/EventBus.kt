@@ -28,8 +28,10 @@ class EventBus(private val capacity: Int = DEFAULT_CAPACITY) {
         detail: String? = null,
         player: String? = null,
         screen: String? = null,
+        message: String? = null,
+        key: String? = null,
     ): ApiEvent = synchronized(lock) {
-        val event = ApiEvent(++seq, type, session, reason, Texts.cut(detail), Texts.cut(player), Texts.cut(screen))
+        val event = ApiEvent(++seq, type, session, reason, Texts.cut(detail), Texts.cut(player), Texts.cut(screen), Texts.cut(message), Texts.cut(key))
         val kept = history.getOrPut(session) { ArrayDeque() }
         kept.addLast(event)
         if (kept.size > RETAINED) kept.removeFirst()

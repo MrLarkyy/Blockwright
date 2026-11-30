@@ -2,6 +2,7 @@ package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
 import dev.blockwright.agent.control.OptionsMoveKeys
+import dev.blockwright.agent.control.SystemMessages
 import dev.blockwright.agent.display.SrgbFallback
 import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
@@ -10,6 +11,7 @@ import dev.blockwright.agent.logic.gpu.NoopGpuBackend
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.chat.Component
 import org.lwjgl.sdl.SDLVideo
 
 /**
@@ -87,6 +89,9 @@ object AgentHooks {
     @JvmStatic
     fun openGlWindowWithoutSrgb(title: String, width: Int, height: Int, flags: Long): Long =
         srgbFallback.retryWithoutSrgb(title, width, height, flags)
+
+    @JvmStatic
+    fun onSystemMessage(message: Component, chat: Boolean) = SystemMessages.received(message, chat)
 
     @JvmStatic
     fun afterPlayerTick(player: LocalPlayer) {

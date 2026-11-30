@@ -31,6 +31,8 @@ class ServerProcessTest {
         processes.forEach { ProcessTree.kill(it) }
     }
 
+    private fun freePort(): Int = java.net.ServerSocket(0, 0, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+
     private fun runDir(): Path = temp.resolve("run")
 
     private fun artefacts(): Path = temp.resolve("artefacts")
@@ -43,7 +45,9 @@ class ServerProcessTest {
     ): ServerProcess {
         currentCommand = FakeServers.command(mode)
         Files.createDirectories(runDir())
-        return ServerProcess.start(launcher, currentCommand, runDir(), artefacts(), 25601, readyTimeout, stopTimeout, keepRunDir)
+        val rcon = RconEndpoint.generate(freePort())
+        ServerProperties.write(runDir(), 25601, rcon)
+        return ServerProcess.start(launcher, currentCommand, runDir(), artefacts(), 25601, rcon, readyTimeout, stopTimeout, keepRunDir)
             .also { started += it }
     }
 
@@ -123,25 +127,62 @@ class ServerProcessTest {
     }
 
     @Test
-    fun consoleCommandsReachTheServerAndOutputReachesListeners() {
-        val server = start("echo")
-        val echoed = CompletableFuture<String>()
-        server.onLine { if (it.startsWith("echo: ")) echoed.complete(it) }
+    fun consoleReturnsOutputAndStatusFromTheServer() {
+        val server = start("ready")
 
-        server.console("say hi")
+        val ok = server.console("time query daytime")
+        val failed = server.console("fail now")
+        val invalid = server.console("nonsense_cmd")
 
-        assertEquals("echo: say hi", echoed.get(10, TimeUnit.SECONDS))
-        server.stop()
-        assertTrue(Files.readString(server.consoleLog).contains("echo: say hi"))
+        assertEquals(ConsoleResult("time query daytime", "The time is 1000", ConsoleStatus.OK, 1000, false), ok)
+        assertEquals(ConsoleStatus.FAILED, failed.status)
+        assertEquals(ConsoleStatus.INVALID, invalid.status)
+        assertEquals(null, invalid.result)
     }
 
     @Test
-    fun consoleRejectsLineBreaksAndUseAfterStop() {
+    fun opDeopAndSetupRunAsConsoleCommands() {
+        val server = start("ready")
+
+        assertEquals("ok: op Alice_1", server.op("Alice_1").output)
+        assertEquals("ok: deop Alice_1", server.deop("Alice_1").output)
+        val results = server.setup(ServerSetup(time = "day", weather = Weather.CLEAR, gameRules = mapOf("respawn_radius" to "0")))
+
+        assertEquals(listOf("gamerule respawn_radius 0", "time set day", "weather clear"), results.map { it.command })
+        assertTrue(results.all { it.status == ConsoleStatus.OK })
+    }
+
+    @Test
+    fun setupStopsAtTheFirstCommandThatIsNotOk() {
+        val server = start("ready")
+
+        val error = assertThrows(ServerSetupException::class.java) {
+            server.setup(ServerSetup(gameRules = linkedMapOf("ok_rule" to "1", "failing_rule" to "1"), time = "day"))
+        }
+        assertEquals(2, error.completed.size)
+        assertEquals("gamerule failing_rule 1", error.failed.command)
+        assertEquals(ConsoleStatus.FAILED, error.failed.status)
+    }
+
+    @Test
+    fun consoleRejectsBadInputAndUseAfterStop() {
         val server = start("ready")
 
         assertThrows(IllegalArgumentException::class.java) { server.console("say hi\nstop") }
+        assertThrows(IllegalArgumentException::class.java) { server.op("a b") }
         server.stop()
-        assertThrows(IllegalStateException::class.java) { server.console("say hi") }
+        assertThrows(ServerRunnerException::class.java) { server.console("say hi") }
+    }
+
+    @Test
+    fun stopClosesTheRconConnection() {
+        val server = start("ready")
+        server.console("say hi")
+        val rconPort = Files.readAllLines(runDir().resolve("server.properties")).first { it.startsWith("rcon.port=") }.substringAfter('=').toInt()
+
+        server.stop()
+
+        assertThrows(java.io.IOException::class.java) { java.net.Socket("127.0.0.1", rconPort).close() }
     }
 
     @Test

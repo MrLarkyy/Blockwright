@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.pool
 import dev.blockwright.launcher.launch.ControlEndpoint
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.control.TestAgentClient
+import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Welcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,8 +27,8 @@ class FakeClient(override val link: CompletableFuture<AgentLink>, private val co
     fun connect(): TestAgentClient {
         val agent = TestAgentClient.connect(control.url, "Bearer ${control.token}").getOrThrow()
         agents += agent
-        agent.send(Hello(0, "1.0", "26.3", "logic"))
-        assertEquals(Welcome(0), agent.next())
+        agent.send(Hello(ProtocolVersion.CURRENT, "1.0", "26.3", "logic"))
+        assertEquals(Welcome(ProtocolVersion.CURRENT), agent.next())
         return agent
     }
 

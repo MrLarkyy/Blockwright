@@ -1,6 +1,7 @@
 package dev.blockwright.orchestrator.control
 
 import dev.blockwright.launcher.launch.ControlEndpoint
+import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
@@ -36,7 +37,7 @@ class AgentEndpointTest {
         endpoint.close()
     }
 
-    private val hello = Hello(0, "1.0", "26.3", "logic")
+    private val hello = Hello(ProtocolVersion.CURRENT, "1.0", "26.3", "logic")
 
     private fun status(result: Result<TestAgentClient>): Int =
         ((result.exceptionOrNull() as ExecutionException).cause as WebSocketHandshakeException).response.statusCode()
@@ -47,7 +48,7 @@ class AgentEndpointTest {
     private fun welcomed(control: ControlEndpoint, link: CompletableFuture<AgentLink>): Pair<TestAgentClient, AgentLink> {
         val agent = connected(control)
         agent.send(hello)
-        assertEquals(Welcome(0), agent.next())
+        assertEquals(Welcome(ProtocolVersion.CURRENT), agent.next())
         return agent to link.get(10, TimeUnit.SECONDS)
     }
 
@@ -106,11 +107,11 @@ class AgentEndpointTest {
 
     @Test
     fun `a version mismatch answers an error, closes 4001 and fails the link`(): Unit {
-        AgentEndpoint(supportedVersion = 1, port = 0).use { other ->
+        AgentEndpoint(supportedVersion = ProtocolVersion.CURRENT + 1, port = 0).use { other ->
             val (control, link) = other.expect()
             val agent = connected(control)
             agent.send(hello)
-            assertEquals(ErrorMessage(ErrorCode.VERSION_MISMATCH, "agent speaks protocol 0, orchestrator 1"), agent.next())
+            assertEquals(ErrorMessage(ErrorCode.VERSION_MISMATCH, "agent speaks protocol ${ProtocolVersion.CURRENT}, orchestrator ${ProtocolVersion.CURRENT + 1}"), agent.next())
             assertEquals(4001, agent.closed.get(10, TimeUnit.SECONDS))
             val failure = assertInstanceOf(ExecutionException::class.java, runCatching { link.get(10, TimeUnit.SECONDS) }.exceptionOrNull())
             assertInstanceOf(AgentRefusedException::class.java, failure.cause)

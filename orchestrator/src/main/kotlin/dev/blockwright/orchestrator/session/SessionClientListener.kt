@@ -8,6 +8,7 @@ import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.Stopping
+import dev.blockwright.protocol.message.SystemMessage
 
 /** Turns what happens to one session's client into session state and bus events. */
 internal class SessionClientListener(
@@ -36,6 +37,7 @@ internal class SessionClientListener(
             is Disconnected -> bus.publish(ApiEventType.DISCONNECTED, session.id, detail = event.reason)
             is ScreenChanged -> bus.publish(ApiEventType.SCREEN_CHANGED, session.id, screen = event.screen)
             is Stopping -> bus.publish(ApiEventType.STOPPING, session.id, detail = event.reason)
+            is SystemMessage -> bus.publish(ApiEventType.SYSTEM_MESSAGE, session.id, message = event.text, key = event.key)
         }
     }
 }

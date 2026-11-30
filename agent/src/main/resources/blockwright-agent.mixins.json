@@ -4,6 +4,7 @@
   "package": "dev.blockwright.agent.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ChatListenerMixin",
     "ClientLevelMixin",
     "DisconnectedScreenAccessor",
     "GameRendererMixin",

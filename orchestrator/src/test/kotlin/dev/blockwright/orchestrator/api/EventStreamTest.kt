@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.api
 import dev.blockwright.orchestrator.session.ApiEvent
 import dev.blockwright.orchestrator.session.ApiEventType
 import dev.blockwright.protocol.message.ScreenChanged
+import dev.blockwright.protocol.message.SystemMessage
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -66,6 +67,23 @@ class EventStreamTest {
                 val screen = seen.last()
                 assertEquals(running.session.id, screen.session)
                 assertEquals("InventoryScreen", screen.screen)
+            }
+        }
+    }
+
+    @Test
+    fun aSystemMessageFromTheAgentBecomesAnEventWithMessageAndKey() {
+        fixture.run {
+            stream {
+                subscribed("probe")
+                val running = fixture.harness.ready()
+                running.agent.send(SystemMessage("Unknown command", "command.unknown.command"))
+                val seen = mutableListOf<ApiEvent>()
+                while (seen.none { it.type == ApiEventType.SYSTEM_MESSAGE }) seen += next()
+                val event = seen.last()
+                assertEquals(running.session.id, event.session)
+                assertEquals("Unknown command", event.message)
+                assertEquals("command.unknown.command", event.key)
             }
         }
     }

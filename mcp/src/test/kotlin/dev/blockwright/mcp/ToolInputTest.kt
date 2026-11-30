@@ -36,6 +36,23 @@ class ToolInputTest {
     }
 
     @Test
+    fun commandToolsPostTheirBodyToTheActionPaths() {
+        val run = parse("run_command", buildJsonObject {
+            put("sessionId", "s1")
+            put("command", "gamemode creative")
+            put("feedbackTicks", 40)
+        })
+        assertEquals("/v0/sessions/s1/actions/command", run.path)
+        assertEquals("""{"command":"gamemode creative","feedbackTicks":40}""", run.body.toString())
+        val suggest = parse("suggest_command", buildJsonObject {
+            put("sessionId", "s1")
+            put("text", "gamemode ")
+        })
+        assertEquals("/v0/sessions/s1/actions/suggest", suggest.path)
+        assertEquals("""{"text":"gamemode "}""", suggest.body.toString())
+    }
+
+    @Test
     fun bodyArgumentsFormTheJsonBodyAndNothingElse() {
         val input = parse("move_to", buildJsonObject {
             put("sessionId", "s1")

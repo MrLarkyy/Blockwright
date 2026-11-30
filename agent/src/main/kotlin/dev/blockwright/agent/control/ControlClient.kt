@@ -18,13 +18,14 @@ class ControlClient(
     uri: URI,
     token: String,
     hello: Hello,
-    game: Lazy<GameControl>,
+    private val game: Lazy<GameControl>,
     shutdown: (String) -> Unit,
     report: (String) -> Unit,
 ) {
     private val transport = JdkControlTransport(uri, token)
     private val session: ControlSession
     private val dispatcher = ControlDispatcher(game, { session.send(it) })
+    private val gate = SystemMessageGate({ session.sendEvent(it) })
     private var screen: String? = NO_SCREEN_YET
 
     init {
@@ -38,12 +39,19 @@ class ControlClient(
 
     /** End of a client tick: runs the waiting requests, then reports a changed screen. */
     fun onClientTick(minecraft: Minecraft) {
+        gate.tick()
         dispatcher.drain()
         val current = minecraft.gui.screen()?.javaClass?.simpleName
         if (current != screen) {
             screen = current
             session.sendEvent(ScreenChanged(current?.let(ControlText::cap)))
         }
+    }
+
+    /** A system message arrived: it joins the open command window and, within the per-tick cap, goes out as an event. */
+    fun systemMessage(line: SystemLine) {
+        game.value.systemMessage(line)
+        gate.offer(line)
     }
 
     fun joined(player: String) = session.sendEvent(Joined(ControlText.cap(player)))

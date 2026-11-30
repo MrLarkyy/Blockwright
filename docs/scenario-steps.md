@@ -1,0 +1,43 @@
+# Scenario steps
+
+The catalogue of steps a scenario is made of. Each step is one operation of the HTTP API (`http-api.md`) or of the
+server-runner library (`server-runner.md`); the scenario format that binds them to YAML is a later task. The scenario
+integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`) run exactly these operations
+against real Paper and a real client.
+
+| step | operation | arguments | result |
+|---|---|---|---|
+| `command` | API `runCommand` | `command` (no leading `/`), `feedbackTicks` 0-200 (default 20) | `status` `ok`, `failed`, `invalid_syntax`, `no_permission`, `no_feedback` or `sent`, plus `feedback` lines |
+| `chat` | API `sendChat` | `message` (no leading `/`) | 200 once sent |
+| `suggest` | API `suggestCommand` | `text` (0-256 characters, no leading `/`) | `start`, `length`, `suggestions`, `truncated` |
+| `op` | runner `ServerProcess.op` | `name` (3-16 of `A-Za-z0-9_`) | `ConsoleResult` |
+| `deop` | runner `ServerProcess.deop` | `name` | `ConsoleResult` |
+| `console` | runner `ServerProcess.console` | `command`, one line, at most 1334 bytes in UTF-8 | `ConsoleResult`: `output`, `status` `OK`/`FAILED`/`INVALID`, `result` |
+| `setup` | runner `ServerProcess.setup` | `ServerSetup`: `time`, `weather`, `gameRules`, `gameModes`, `teleports` | one `ConsoleResult` per command; stops at the first non-`OK` |
+
+`setup` expands to these console commands, in this order:
+
+| part | command | values |
+|---|---|---|
+| game rule | `gamerule <name> <value>` | name `[a-z0-9_:]{1,64}`, value `[A-Za-z0-9_-]{1,16}` |
+| time | `time set <time>` | `day`, `night`, `noon`, `midnight` or up to 8 digits |
+| weather | `weather <clear\|rain\|thunder>` | the `Weather` enum |
+| game mode | `gamemode <survival\|creative\|adventure\|spectator> <player>` | the `GameMode` enum, a valid player name |
+| teleport | `tp <player> <x> <y> <z>` | finite numbers within 30 000 000, three decimals |
+
+## Reading a result
+
+`command` answers what the client heard from the server during the feedback window, not a server-side exit code: a
+non-op player's `gamemode creative` is `no_permission` because the command is missing from the client's
+permission-filtered tree (or the server answers with a permission text); a mistyped root command can look the same.
+`console` is the authoritative verdict: it runs as the server console, so it needs no operator rights and its status
+comes from the server itself. Use `op` before a `command` step that needs permission, and `setup` before the first
+client step so the world is in a known state.
+
+## Example
+
+1. `setup`: `time day`, `weather clear`, `gamerule respawn_radius 0`.
+2. client joins; `command` `gamemode creative` answers `no_permission` within about 11 s.
+3. `op` the player; `command` `gamemode creative` answers `ok`; `getPlayerState` reports `gameMode: creative`.
+4. `suggest` `gamemode ` lists `creative`.
+5. `chat` a line; the server console shows it; `streamEvents` delivers `system_message` events.

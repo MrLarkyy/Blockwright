@@ -15,7 +15,7 @@ val server = PaperServerRunner().start(
     ),
 )
 server.onLine { println(it) }
-server.console("say hello")
+val said = server.console("say hello")    // ConsoleResult: output, status OK/FAILED/INVALID, result
 val result = server.stop()                 // logs stay in artifactDir
 ```
 
@@ -41,10 +41,36 @@ metadata is capped at 4 MiB and 30 s, the jar at its declared size (hard maximum
 
 ## Test server defaults
 
-`online-mode=false`, `server-ip=127.0.0.1`, `server-port=<free loopback port>`, `enable-rcon=false`,
+`online-mode=false`, `server-ip=127.0.0.1`, `server-port=<free loopback port>`, `enable-rcon=true` with
+`rcon.port=<free loopback port>`, a random 128-bit `rcon.password` and `broadcast-rcon-to-ops=false`,
 `management-server-host=127.0.0.1`, `enable-query=false`, `enforce-secure-profile=false`. Other keys can be set with
-`propertyOverrides`; `online-mode`, `server-ip`, `server-port`, `enable-rcon` and `management-server-host` belong to
-the runner and are rejected (use `port` to pin the port).
+`propertyOverrides`; `online-mode`, `server-ip`, `server-port`, `enable-rcon`, `rcon.port`, `rcon.password`,
+`broadcast-rcon-to-ops` and `management-server-host` belong to the runner and are rejected (use `port` to pin the
+port). RCON listens on loopback only; the password lives in the run directory's `server.properties` and in memory, and
+is never logged, printed, put in a result or in a `toString`.
+
+## Console, op, deop and setup
+
+`console(command)` runs one command over RCON and returns a `ConsoleResult(command, output, status, result, truncated)`.
+The command is a single line of at most 1334 bytes in UTF-8 without control characters (otherwise
+`IllegalArgumentException`; Paper reads one RCON packet of at most 1460 bytes, and the status wrapper takes the rest). The first call connects lazily and retries for up to 10 s while Paper opens the port; a
+call reads for at most 10 s, the output keeps at most 64 KiB (`truncated`), calls are serialised. The end of a multi-packet reply is found by a marker request that goes out only after the first reply packet, because Paper reads one packet per read and drops the connection on a mismatch. After `stop()` a call
+fails with `ServerRunnerException`, as does one in flight.
+
+The status comes from vanilla itself: the command runs as `execute store success ... store result ... run <command>`
+into the command storage `blockwright:console`, read back afterwards. `OK` means the command succeeded (`result` is its
+numeric result), `FAILED` that it ran and reported failure (for example `tp NoSuchPlayer 0 64 0`), `INVALID` that it did
+not parse or the server does not know it (`result` is `null`). The storage entry `blockwright:console` is a side effect
+on the throwaway world. A command that a plugin implements through Bukkit may not run under `execute`; it then answers
+`INVALID`.
+
+- `op(name)` / `deop(name)`: `op` / `deop` for a name of 3-16 letters, digits or underscores.
+- `setup(ServerSetup)`: `gamerule`, `time set`, `weather`, `gamemode` and `tp` commands built from validated parts
+  (time `day`/`night`/`noon`/`midnight`/ticks, a `Weather`, game rule names and values, `GameMode` per player,
+  `TeleportTarget` coordinates within 30 000 000), run in that order. It returns the results and stops at the first
+  one that is not `OK` with `ServerSetupException` (`failed`, `completed`).
+
+The steps a scenario can use are listed in [scenario-steps.md](scenario-steps.md).
 
 ## Stopping and artefacts
 
@@ -74,7 +100,7 @@ tagged `integration`, is excluded from `./gradlew build` and runs only when you 
 ./gradlew :server-runner:integrationTest -Pblockwright.acceptEula=true
 ```
 
-Without the property it is reported as skipped. It needs network access to `fill.papermc.io`,
+Without the property it is reported as skipped (the console and setup case runs against real Paper there). It needs network access to `fill.papermc.io`,
 `fill-data.papermc.io` and Mojang; `-Dblockwright.it.cacheDir=<dir>` moves its cache (default
 `server-runner/build/blockwright-cache`). In CI the `server-integration` job runs it only on a manual
 `workflow_dispatch` with the `accept_eula` box ticked.

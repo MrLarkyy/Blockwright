@@ -14,6 +14,7 @@ import dev.blockwright.protocol.message.GetPlayerState
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
+import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.Use
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,6 +41,7 @@ class ControlDispatcher(
     }
 
     fun drain() {
+        game.value.tick()
         while (true) {
             val request = queue.poll() ?: return
             waiting.decrementAndGet()
@@ -69,7 +71,8 @@ class ControlDispatcher(
             is Use -> done(request) { game.use() }
             is Attack -> done(request) { game.attack() }
             is Chat -> done(request) { game.chat(request.message) }
-            is Command -> done(request) { game.command(request.command) }
+            is Command -> game.command(request, reply)
+            is Suggest -> game.suggest(request, reply)
             is MoveTo -> game.moveTo(request, reply)
         }
     }

@@ -6,6 +6,7 @@ import dev.blockwright.protocol.message.Chat as ChatRequest
 import dev.blockwright.protocol.message.Command as CommandRequest
 import dev.blockwright.protocol.message.LookAt as LookAtRequest
 import dev.blockwright.protocol.message.MoveTo as MoveToRequest
+import dev.blockwright.protocol.message.Suggest as SuggestRequest
 import dev.blockwright.protocol.message.Use as UseRequest
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -43,11 +44,20 @@ sealed interface SessionAction {
         override fun request(id: Long) = ChatRequest(id, message)
     }
 
-    data class Command(val command: String) : SessionAction {
-        override fun request(id: Long) = CommandRequest(id, command)
+    data class Command(val command: String, val feedbackTicks: Int? = null) : SessionAction {
+        override fun request(id: Long) = CommandRequest(id, command, feedbackTicks ?: CommandRequest.DEFAULT_FEEDBACK_TICKS)
+
+        override fun timeout(base: Duration): Duration = base + TICK * (feedbackTicks ?: CommandRequest.DEFAULT_FEEDBACK_TICKS)
+    }
+
+    data class Suggest(val text: String) : SessionAction {
+        override fun request(id: Long) = SuggestRequest(id, text)
+
+        override fun timeout(base: Duration): Duration = base + TICK * SUGGEST_GIVE_UP_TICKS
     }
 
     private companion object {
         val TICK = 50.milliseconds
+        const val SUGGEST_GIVE_UP_TICKS = 100
     }
 }
