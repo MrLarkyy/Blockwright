@@ -52,8 +52,15 @@ class ApiServer(
         try {
             server.stop(GRACE_MILLIS, TIMEOUT_MILLIS)
         } finally {
+            closeSessions()
+        }
+    }
+
+    private fun closeSessions() {
+        try {
+            service.close()
+        } finally {
             try {
-                service.close()
                 pool.close()
             } finally {
                 try {

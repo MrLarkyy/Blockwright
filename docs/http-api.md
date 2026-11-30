@@ -54,9 +54,10 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 
 | status | code | when |
 |---|---|---|
-| 400 | `invalid_request` | bad path, query or body, unknown field, invalid host, port, username or profile |
+| 400 | `invalid_request` | bad path, query or body, an events request that is not a WebSocket upgrade, unknown field, invalid host, port, username or profile |
 | 401 | `unauthorized` | missing or wrong token |
 | 404 | `not_found` | unknown session or path |
+| 405 | `method_not_allowed` | the path exists but not for this method |
 | 409 | `session_not_ready` | the session has not joined yet |
 | 409 | `not_in_world` | the client's player is not in a world |
 | 410 | `session_ended` | the session has ended |

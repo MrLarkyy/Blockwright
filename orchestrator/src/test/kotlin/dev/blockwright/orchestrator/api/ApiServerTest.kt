@@ -111,6 +111,22 @@ class ApiServerTest {
         assertFalse(created.body().contains(server.token.reveal()))
     }
 
+    @Test
+    fun aWrongMethodAndAPlainGetOfTheEventsPathAnswerTheErrorBody() {
+        val endpoint = AgentEndpoint()
+        ApiServer(ApiConfig(), FakeClientSpawner(endpoint), endpoint).use { server ->
+            val token = server.token.reveal()
+            assertEquals(401, send(server, "PUT", "/v0/sessions", null).statusCode())
+            val wrongMethod = send(server, "PUT", "/v0/sessions", token)
+            assertEquals(405, wrongMethod.statusCode())
+            assertTrue("\"method_not_allowed\"" in wrongMethod.body())
+            assertEquals(401, send(server, "GET", "/v0/events", null).statusCode())
+            val plain = send(server, "GET", "/v0/events", token)
+            assertEquals(400, plain.statusCode())
+            assertTrue("\"invalid_request\"" in plain.body())
+        }
+    }
+
     private companion object {
         const val IPV4 = 4
         const val WAIT_SECONDS = 10L

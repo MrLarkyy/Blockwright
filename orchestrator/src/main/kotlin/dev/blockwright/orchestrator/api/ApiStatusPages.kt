@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.response.respond
+import io.ktor.util.AttributeKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 
@@ -24,7 +25,9 @@ internal fun StatusPagesConfig.apiErrors() {
         if (e is CancellationException) throw e
         call.fail(ApiErrorCode.INTERNAL_ERROR, "internal error: ${e::class.simpleName}")
     }
-    status(HttpStatusCode.NotFound) { call, _ -> call.fail(ApiErrorCode.NOT_FOUND, "no such operation") }
+    status(HttpStatusCode.NotFound) { call, _ -> call.failOnce(ApiErrorCode.NOT_FOUND, "no such operation") }
+    status(HttpStatusCode.MethodNotAllowed) { call, _ -> call.failOnce(ApiErrorCode.METHOD_NOT_ALLOWED, "the method is not allowed for this operation") }
+    status(HttpStatusCode.BadRequest) { call, _ -> call.failOnce(ApiErrorCode.INVALID_REQUEST, "the request is not valid for this operation") }
 }
 
 private fun sessionCode(e: SessionException) = when (e) {
@@ -33,6 +36,14 @@ private fun sessionCode(e: SessionException) = when (e) {
     is SessionException.Ended -> ApiErrorCode.SESSION_ENDED
 }
 
+private val errorSent = AttributeKey<Boolean>("blockwright.errorSent")
+
 private suspend fun ApplicationCall.fail(code: ApiErrorCode, message: String) {
+    attributes.put(errorSent, true)
     respond(code.status, ErrorBody.of(code, message))
+}
+
+/** For status-only answers of the framework: leaves an error body a route already sent alone. */
+private suspend fun ApplicationCall.failOnce(code: ApiErrorCode, message: String) {
+    if (!attributes.contains(errorSent)) fail(code, message)
 }

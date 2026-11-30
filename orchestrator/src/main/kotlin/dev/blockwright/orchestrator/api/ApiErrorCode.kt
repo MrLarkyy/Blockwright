@@ -6,6 +6,7 @@ import io.ktor.http.HttpStatusCode
 enum class ApiErrorCode(val wire: String, val status: HttpStatusCode) {
     UNAUTHORIZED("unauthorized", HttpStatusCode.Unauthorized),
     NOT_FOUND("not_found", HttpStatusCode.NotFound),
+    METHOD_NOT_ALLOWED("method_not_allowed", HttpStatusCode.MethodNotAllowed),
     INVALID_REQUEST("invalid_request", HttpStatusCode.BadRequest),
     PAYLOAD_TOO_LARGE("payload_too_large", HttpStatusCode.PayloadTooLarge),
     SESSION_NOT_READY("session_not_ready", HttpStatusCode.Conflict),

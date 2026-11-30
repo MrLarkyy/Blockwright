@@ -9,7 +9,10 @@ import dev.blockwright.orchestrator.control.AgentLink
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
-/** Starts real clients with [launcher]; each gets its own token on [endpoint] and its run files under [artifactRoot]/<id>. */
+/**
+ * Starts real clients with [launcher]; each gets its own token on [endpoint] and its run files under [ArtifactLayout.dir] of [artifactRoot],
+ * unique per spawner so runs sharing a root never overwrite each other.
+ */
 class LauncherClientSpawner(
     private val launcher: ClientLauncher,
     private val endpoint: AgentEndpoint,
@@ -17,6 +20,8 @@ class LauncherClientSpawner(
     private val agentJar: Path,
     private val artifactRoot: Path,
 ) : ClientSpawner {
+    private val layout = ArtifactLayout(artifactRoot)
+
     override fun spawn(id: String, request: SpawnRequest, onLink: (AgentLink) -> Unit): PooledClient {
         val (control, link) = endpoint.expect()
         link.thenAccept(onLink)
@@ -29,7 +34,7 @@ class LauncherClientSpawner(
                     serverHost = request.host,
                     serverPort = request.port,
                     username = request.username,
-                    artifactDir = artifactRoot.resolve(id),
+                    artifactDir = layout.dir(id),
                     control = control,
                 ),
             )

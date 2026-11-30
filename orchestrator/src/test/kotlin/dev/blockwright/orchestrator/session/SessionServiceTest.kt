@@ -164,4 +164,21 @@ class SessionServiceTest {
         running.agent.abort()
         assertInstanceOf(SessionException.Ended::class.java, outcome.await().exceptionOrNull())
     }
+
+    @Test
+    fun closeEndsEveryLiveSessionEvenWhenManyEndedOnesAreKept() {
+        harness.close()
+        harness = SessionHarness(PoolConfig(maxClients = 150))
+        val clients = (1..102).map {
+            val session = harness.service.create(SessionRequest("127.0.0.1", 25565, "bot_$it"))
+            session to harness.spawner.next()
+        }
+        clients.take(100).forEach { (session, _) -> harness.service.end(session.id) }
+
+        harness.service.close()
+
+        harness.pool.close()
+        assertTrue(clients.all { (_, client) -> client.stops.get() >= 1 })
+        assertTrue(clients.takeLast(2).all { (session, _) -> session.state == SessionState.ENDED })
+    }
 }

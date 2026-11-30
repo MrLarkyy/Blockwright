@@ -51,7 +51,10 @@ class SessionService(
 
     /** Ends the session as released and stops its client in the background; ending an ended session changes nothing. */
     fun end(id: String): Session {
-        val session = get(id)
+        return release(get(id))
+    }
+
+    private fun release(session: Session): Session {
         finish(session, EndReason.RELEASED, null)
         session.clientId?.let(pool::release)
         return session
@@ -69,7 +72,7 @@ class SessionService(
 
     /** Ends every session; the pool is closed separately. */
     fun close() {
-        sessions.values.forEach { end(it.id) }
+        ArrayList(sessions.values).forEach { release(it) }
     }
 
     private suspend fun execute(id: String, build: (Long) -> AgentRequest, timeout: Duration): AgentOutcome {
