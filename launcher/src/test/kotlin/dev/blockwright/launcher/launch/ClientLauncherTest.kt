@@ -8,6 +8,7 @@ import dev.blockwright.launcher.download.Sha1
 import dev.blockwright.launcher.launch.fabric.FabricArtifact
 import dev.blockwright.launcher.launch.fabric.FabricRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -28,12 +29,19 @@ class ClientLauncherTest {
     private fun launcher() = ClientLauncher(
         CacheLayout(dir.resolve("cache")),
         Downloader(transport, DownloadPolicy()) {},
-        starter = { _, _ -> starts.incrementAndGet(); error("must not start") },
+        starter = { _, _, _ -> starts.incrementAndGet(); error("must not start") },
         fabric = { fabricLoads.incrementAndGet(); error("must not download") },
     )
 
     private fun config(agent: Path = LaunchFixtures.agentJar(dir), username: String = "bwlogic", java: Path? = null) =
         ClientLaunchConfig(LaunchFixtures.version(dir), agent, LaunchProfile.LOGIC, "127.0.0.1", 25565, username, dir.resolve("out"), javaExecutable = java)
+
+    private fun launcherWith(cache: CacheLayout, jar: ByteArray, starter: ClientProcessStarter) = ClientLauncher(
+        cache,
+        Downloader(transport, DownloadPolicy()) {},
+        starter = starter,
+        fabric = { FabricRuntime("0.20.1", listOf(FabricArtifact("a:b:1", Sha1.of(jar), jar.size.toLong(), "https://maven.fabricmc.net/"))) },
+    )
 
     private fun assertNothingStarted() {
         assertEquals(0, starts.get())
@@ -71,12 +79,7 @@ class ClientLauncherTest {
         Files.createDirectories(cache.library("a/b/1/b-1.jar").parent)
         Files.write(cache.library("a/b/1/b-1.jar"), jar)
         LaunchFixtures.version(dir).classpath.forEach { Files.createDirectories(it.parent); Files.write(it, ByteArray(1)) }
-        val launcher = ClientLauncher(
-            cache,
-            Downloader(transport, DownloadPolicy()) {},
-            starter = { _, _ -> starts.incrementAndGet(); throw java.io.IOException("cannot start") },
-            fabric = { FabricRuntime("0.20.1", listOf(FabricArtifact("a:b:1", Sha1.of(jar), jar.size.toLong(), "https://maven.fabricmc.net/"))) },
-        )
+        val launcher = launcherWith(cache, jar) { _, _, _ -> starts.incrementAndGet(); throw java.io.IOException("cannot start") }
         val before = runDirs()
 
         assertThrows<java.io.IOException> { launcher.launch(config()) }
@@ -84,6 +87,45 @@ class ClientLauncherTest {
         assertEquals(1, starts.get())
         assertEquals(0, transport.calls.size)
         assertEquals(emptySet<Path>(), runDirs() - before)
+    }
+
+    @Test
+    fun theControlTokenReachesTheClientOnlyThroughItsEnvironment() {
+        val jar = "loader".toByteArray()
+        val cache = CacheLayout(dir.resolve("cache"))
+        Files.createDirectories(cache.library("a/b/1/b-1.jar").parent)
+        Files.write(cache.library("a/b/1/b-1.jar"), jar)
+        LaunchFixtures.version(dir).classpath.forEach { Files.createDirectories(it.parent); Files.write(it, ByteArray(1)) }
+        val token = ControlEndpoint.newToken()
+        var environment: Map<String, String> = emptyMap()
+        var commandText = ""
+        val launcher = launcherWith(cache, jar) { command, workDir, env ->
+            environment = env
+            commandText = (command + Files.readAllLines(workDir.resolve("client.args"))).joinToString(" ")
+            throw java.io.IOException("stop here")
+        }
+        val control = ControlEndpoint(java.net.URI("ws://127.0.0.1:4711/agent"), token)
+
+        assertThrows<java.io.IOException> { launcher.launch(config().copy(control = control)) }
+
+        assertEquals(mapOf("BLOCKWRIGHT_CONTROL_TOKEN" to token), environment)
+        assertTrue("-Dblockwright.control.url=ws://127.0.0.1:4711/agent" in commandText, commandText)
+        assertFalse(token in commandText)
+    }
+
+    @Test
+    fun aClientWithoutControlGetsNoControlEnvironment() {
+        val jar = "loader".toByteArray()
+        val cache = CacheLayout(dir.resolve("cache"))
+        Files.createDirectories(cache.library("a/b/1/b-1.jar").parent)
+        Files.write(cache.library("a/b/1/b-1.jar"), jar)
+        LaunchFixtures.version(dir).classpath.forEach { Files.createDirectories(it.parent); Files.write(it, ByteArray(1)) }
+        var environment: Map<String, String>? = null
+        val launcher = launcherWith(cache, jar) { _, _, env -> environment = env; throw java.io.IOException("stop here") }
+
+        assertThrows<java.io.IOException> { launcher.launch(config()) }
+
+        assertEquals(emptyMap<String, String>(), environment)
     }
 
     @Test
@@ -96,7 +138,7 @@ class ClientLauncherTest {
         val launcher = ClientLauncher(
             cache,
             Downloader(transport, DownloadPolicy()) {},
-            starter = { _, _ -> starts.incrementAndGet(); throw java.io.IOException("cannot start") },
+            starter = { _, _, _ -> starts.incrementAndGet(); throw java.io.IOException("cannot start") },
             fabric = { runtime },
         )
 

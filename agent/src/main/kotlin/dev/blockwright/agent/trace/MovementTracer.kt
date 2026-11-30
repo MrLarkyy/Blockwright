@@ -1,6 +1,7 @@
 package dev.blockwright.agent.trace
 
 import dev.blockwright.agent.AgentStatus
+import dev.blockwright.protocol.AgentProperties
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Options
 import net.minecraft.client.player.LocalPlayer
@@ -73,7 +74,7 @@ class MovementTracer(private val out: Path, private val script: InputScript, pri
     private fun set(key: KeyMapping, down: Boolean) = key.setDown(down)
 
     companion object {
-        const val PROPERTY = "blockwright.trace.out"
+        const val PROPERTY = AgentProperties.TRACE_OUT
         const val HEADER = "tick dx dy dz vx vy vz onGround input"
 
         /** Doubles in full precision (Double.toString round-trips); input as `FBLRJSs` letters or `-`. */

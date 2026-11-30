@@ -12,6 +12,7 @@ val fabricRuntime: Configuration by configurations.creating {
 }
 
 dependencies {
+    implementation(project(":protocol"))
     fabricRuntime(libs.fabric.loader)
     fabricRuntime(libs.sponge.mixin)
     fabricRuntime(libs.asm)

@@ -1,5 +1,6 @@
 package dev.blockwright.launcher.launch
 
+import dev.blockwright.protocol.StatusLines
 import java.security.SecureRandom
 import java.util.HexFormat
 
@@ -13,12 +14,10 @@ data class AgentStatusLine(val state: String, val fields: Map<String, String>) {
     operator fun get(key: String): String? = fields[key]
 
     companion object {
-        const val PREFIX = "BLOCKWRIGHT_AGENT "
-        const val TOKEN_PROPERTY = "blockwright.statusToken"
-        const val JOINED = "joined"
-        const val FAILED = "failed"
-        const val DISCONNECTED = "disconnected"
-        const val TRACED = "traced"
+        const val JOINED = StatusLines.JOINED
+        const val FAILED = StatusLines.FAILED
+        const val DISCONNECTED = StatusLines.DISCONNECTED
+        const val TRACED = StatusLines.TRACED
         private const val TOKEN_BYTES = 16
         private val TOKEN = Regex("[0-9a-f]{${TOKEN_BYTES * 2}}")
         private val random = SecureRandom()
@@ -28,7 +27,7 @@ data class AgentStatusLine(val state: String, val fields: Map<String, String>) {
         /** Null unless [line] starts with the prefix and exactly this launch's [token]. */
         fun parse(line: String, token: String): AgentStatusLine? {
             require(TOKEN.matches(token)) { "invalid status token" }
-            val head = "$PREFIX$token "
+            val head = "${StatusLines.PREFIX} $token "
             if (!line.startsWith(head)) return null
             val fields = line.substring(head.length).trim().split(' ')
                 .mapNotNull { field -> field.indexOf('=').takeIf { it > 0 }?.let { field.substring(0, it) to field.substring(it + 1) } }

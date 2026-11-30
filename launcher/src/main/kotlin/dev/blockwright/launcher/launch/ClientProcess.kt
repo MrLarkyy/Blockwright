@@ -189,9 +189,10 @@ class ClientProcess private constructor(
             stopTimeout: Duration,
             keepRunDir: Boolean,
             statusToken: String,
+            environment: Map<String, String> = emptyMap(),
         ): ClientProcess {
             Files.createDirectories(artifactDir)
-            val process = starter.start(command, runDir)
+            val process = starter.start(command, runDir, environment)
             return try {
                 RunDirectory.recordClient(runDir, process.toHandle())
                 ClientProcess(process, runDir, artifactDir, stopTimeout, keepRunDir, statusToken)

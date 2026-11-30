@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.fail
+import dev.blockwright.protocol.TraceScripts
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.seconds
 
@@ -35,7 +36,7 @@ class MovementParityIntegrationTest {
                 val reference = trace(launcher, RealClients.config(version, agent, server, LaunchProfile.REFERENCE, "bwref", dir.resolve("reference"), TraceRequest(dir.resolve("reference.trace"))))
                 val logic = trace(launcher, RealClients.config(version, agent, server, LaunchProfile.LOGIC, "bwlogic", dir.resolve("logic"), TraceRequest(dir.resolve("logic.trace"))))
 
-                assertEquals(TraceRequest.WALK_JUMP_STRAFE_TICKS + 1, reference.size, "reference trace length")
+                assertEquals(TraceScripts.WALK_JUMP_STRAFE_TICKS + 1, reference.size, "reference trace length")
                 assertTrue(reference.drop(1).any { it.split(' ')[3].toDouble() != 0.0 }, "the reference player never moved")
                 val differences = TraceComparison.differences(reference, logic)
                 assertTrue(differences.isEmpty(), "movement differs:\n" + differences.take(10).joinToString("\n"))

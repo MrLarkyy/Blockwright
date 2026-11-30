@@ -7,6 +7,7 @@ plugins {
 // nothing from the client ends up in the agent jar (AgentJarContentTest).
 dependencies {
     minecraft("com.mojang:minecraft:${libs.versions.minecraft.get()}")
+    implementation(project(":protocol"))
     implementation(libs.fabric.loader)
     implementation(libs.fabric.language.kotlin)
     include(libs.fabric.language.kotlin)

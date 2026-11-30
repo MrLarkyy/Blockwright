@@ -10,14 +10,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.net.URI
 import java.nio.file.Path
 
 class ClientArgumentsTest {
     @TempDir lateinit var root: Path
 
-    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null): List<String> {
+    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null): List<String> {
         val version = LaunchFixtures.version(root)
-        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace)
+        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control)
         val inputs = ClientArguments.Inputs(config, listOf(root.resolve("fabric.jar")) + version.classpath, root.resolve("game"), root.resolve("assets"), root.resolve("libraries"), 4242, TOKEN)
         return ClientArguments(RuleEvaluator(Platform("linux", "x86_64", "6.8"))).build(inputs)
     }
@@ -65,6 +66,15 @@ class ClientArgumentsTest {
         assertTrue("-Dblockwright.trace.out=${root.resolve("t.txt").toAbsolutePath()}" in args)
         assertTrue("-Dblockwright.trace.script=walk-jump-strafe" in args)
         assertFalse(build().any { it.startsWith("-Dblockwright.trace") })
+    }
+
+    @Test
+    fun theControlUrlIsPassedOnlyWhenConfiguredAndNeverTheToken() {
+        val token = ControlEndpoint.newToken()
+        val args = build(control = ControlEndpoint(URI("ws://127.0.0.1:4711/agent"), token))
+        assertTrue("-Dblockwright.control.url=ws://127.0.0.1:4711/agent" in args)
+        assertTrue(args.none { token in it })
+        assertFalse(build().any { it.startsWith("-Dblockwright.control") })
     }
 
     @Test

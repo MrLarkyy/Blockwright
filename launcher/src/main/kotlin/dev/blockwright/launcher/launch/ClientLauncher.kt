@@ -5,6 +5,7 @@ import dev.blockwright.launcher.download.Downloader
 import dev.blockwright.launcher.launch.fabric.FabricRuntime
 import dev.blockwright.launcher.platform.Platform
 import dev.blockwright.launcher.platform.RuleEvaluator
+import dev.blockwright.protocol.AgentProperties
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -29,6 +30,9 @@ class ClientLauncher(
      */
     fun prepare(): List<Path> = fabric().ensure(downloader, cache)
 
+    private fun environment(config: ClientLaunchConfig): Map<String, String> =
+        config.control?.let { mapOf(AgentProperties.CONTROL_TOKEN_ENV to it.token) }.orEmpty()
+
     fun launch(config: ClientLaunchConfig): ClientProcess {
         OfflineUuid.validate(config.username)
         AgentJar.read(config.agentJar).requireMinecraft(config.version.id)
@@ -47,7 +51,7 @@ class ClientLauncher(
             val token = AgentStatusLine.newToken()
             val inputs = ClientArguments.Inputs(config, classpath, gameDir, assetsDir, cache.root.resolve("libraries"), ProcessHandle.current().pid(), token)
             val command = LaunchCommand.write(java.executable, runDir.resolve("client.args"), arguments.build(inputs))
-            return ClientProcess.start(starter, command, runDir, config.artifactDir, config.stopTimeout, config.keepRunDir, token)
+            return ClientProcess.start(starter, command, runDir, config.artifactDir, config.stopTimeout, config.keepRunDir, token, environment(config))
         } catch (e: Throwable) {
             RunDirectory.delete(runDir)
             throw e
