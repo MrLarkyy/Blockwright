@@ -155,7 +155,7 @@ class ActionApiTest {
     @Test
     fun aStartingSessionIs409AndAnEndedOneIs410() {
         fixture.run {
-            val starting = fixture.harness.create()
+            val starting = fixture.harness.create("bot_starting")
             val notReady = client.call(HttpMethod.Post, "/v0/sessions/${starting.id}/actions/use")
             assertEquals(HttpStatusCode.Conflict, notReady.status)
             assertTrue("\"session_not_ready\"" in notReady.bodyAsText())
