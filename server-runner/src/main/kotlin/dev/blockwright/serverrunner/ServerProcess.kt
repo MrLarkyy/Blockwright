@@ -61,7 +61,7 @@ class ServerProcess private constructor(
      * [ServerRunnerException] when the server cannot be reached, including after [stop].
      */
     fun console(command: String): ConsoleResult {
-        check(!stopping) { "the server is stopped" }
+        if (stopping) throw ServerRunnerException("the server is stopped")
         return serverConsole.run(command)
     }
 

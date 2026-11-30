@@ -171,7 +171,7 @@ class ServerProcessTest {
         assertThrows(IllegalArgumentException::class.java) { server.console("say hi\nstop") }
         assertThrows(IllegalArgumentException::class.java) { server.op("a b") }
         server.stop()
-        assertThrows(IllegalStateException::class.java) { server.console("say hi") }
+        assertThrows(ServerRunnerException::class.java) { server.console("say hi") }
     }
 
     @Test

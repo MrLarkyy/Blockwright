@@ -7,6 +7,8 @@ package dev.blockwright.serverrunner
  * the throwaway world.
  */
 internal class ServerConsole(private val rcon: RconClient) {
+    /** One command at a time: the three RCON calls share the status storage, so they must not interleave. */
+    @Synchronized
     fun run(command: String): ConsoleResult {
         requireValid(command)
         rcon.execute(RESET)
@@ -25,16 +27,17 @@ internal class ServerConsole(private val rcon: RconClient) {
 
     private fun requireValid(command: String) {
         require(command.isNotBlank()) { "a console command is not empty" }
-        require(command.length <= MAX_COMMAND) { "a console command has at most $MAX_COMMAND characters" }
+        require(command.toByteArray(Charsets.UTF_8).size <= MAX_COMMAND_BYTES) { "a console command has at most $MAX_COMMAND_BYTES bytes in UTF-8" }
         require(command.none { it.isISOControl() }) { "a console command is a single line without control characters" }
     }
 
     private companion object {
-        const val MAX_COMMAND = 1000
         const val STORAGE = "blockwright:console"
         const val RESET = "data merge storage $STORAGE {s:-1b,r:0}"
         const val WRAP = "execute store success storage $STORAGE s byte 1 store result storage $STORAGE r int 1 run "
         const val READ = "data get storage $STORAGE"
+        // Paper reads one packet of at most 1460 bytes: 4 length + 10 framing + the wrapped command.
+        val MAX_COMMAND_BYTES = 1460 - 14 - WRAP.length
         val SUCCESS = Regex("""\bs:\s*(-?\d+)b""")
         val RESULT = Regex("""\br:\s*(-?\d+)""")
     }

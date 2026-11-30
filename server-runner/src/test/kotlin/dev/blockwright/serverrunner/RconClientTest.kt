@@ -60,6 +60,14 @@ class RconClientTest {
     }
 
     @Test
+    fun acceptsTheLargestFramePaperSends() {
+        val body = "y".repeat(12_000)
+        val fake = server(chunkSize = 12_000) { body }.start()
+
+        assertEquals(body, client(fake.port).execute("big").output)
+    }
+
+    @Test
     fun capsALargeResponseAndStaysInSync() {
         val fake = server { if (it == "huge") "x".repeat(100_000) else "next" }.start()
         val rcon = client(fake.port)
@@ -134,7 +142,7 @@ class RconClientTest {
 
         rcon.close()
 
-        assertThrows(IllegalStateException::class.java) { rcon.execute("list") }
+        assertThrows(ServerRunnerException::class.java) { rcon.execute("list") }
         assertFalse(rcon.toString().contains(PASSWORD))
         assertFalse(RconEndpoint(fake.port, PASSWORD).toString().contains(PASSWORD))
     }

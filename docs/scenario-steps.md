@@ -12,7 +12,7 @@ against real Paper and a real client.
 | `suggest` | API `suggestCommand` | `text` (0-256 characters, no leading `/`) | `start`, `length`, `suggestions`, `truncated` |
 | `op` | runner `ServerProcess.op` | `name` (3-16 of `A-Za-z0-9_`) | `ConsoleResult` |
 | `deop` | runner `ServerProcess.deop` | `name` | `ConsoleResult` |
-| `console` | runner `ServerProcess.console` | `command`, one line, at most 1000 characters | `ConsoleResult`: `output`, `status` `OK`/`FAILED`/`INVALID`, `result` |
+| `console` | runner `ServerProcess.console` | `command`, one line, at most 1334 bytes in UTF-8 | `ConsoleResult`: `output`, `status` `OK`/`FAILED`/`INVALID`, `result` |
 | `setup` | runner `ServerProcess.setup` | `ServerSetup`: `time`, `weather`, `gameRules`, `gameModes`, `teleports` | one `ConsoleResult` per command; stops at the first non-`OK` |
 
 `setup` expands to these console commands, in this order:

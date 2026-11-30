@@ -52,10 +52,10 @@ is never logged, printed, put in a result or in a `toString`.
 ## Console, op, deop and setup
 
 `console(command)` runs one command over RCON and returns a `ConsoleResult(command, output, status, result, truncated)`.
-The command is a single line of at most 1000 characters without control characters (otherwise
-`IllegalArgumentException`). The first call connects lazily and retries for up to 10 s while Paper opens the port; a
-call reads for at most 10 s, the output keeps at most 64 KiB (`truncated`), calls are serialised. After `stop()` a call
-fails with `IllegalStateException`; one in flight fails with `ServerRunnerException`.
+The command is a single line of at most 1334 bytes in UTF-8 without control characters (otherwise
+`IllegalArgumentException`; Paper reads one RCON packet of at most 1460 bytes, and the status wrapper takes the rest). The first call connects lazily and retries for up to 10 s while Paper opens the port; a
+call reads for at most 10 s, the output keeps at most 64 KiB (`truncated`), calls are serialised. The end of a multi-packet reply is found by a marker request that goes out only after the first reply packet, because Paper reads one packet per read and drops the connection on a mismatch. After `stop()` a call
+fails with `ServerRunnerException`, as does one in flight.
 
 The status comes from vanilla itself: the command runs as `execute store success ... store result ... run <command>`
 into the command storage `blockwright:console`, read back afterwards. `OK` means the command succeeded (`result` is its

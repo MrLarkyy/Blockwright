@@ -21,7 +21,7 @@ internal class RconFrame(val id: Int, val type: Int, val body: ByteArray) {
         const val AUTH = 3
         const val EXEC = 2
         const val MARKER = 100
-        const val MAX_LENGTH = 4110
+        const val MAX_LENGTH = 16 * 1024
         private const val OVERHEAD = 10
 
         fun read(input: InputStream): RconFrame {

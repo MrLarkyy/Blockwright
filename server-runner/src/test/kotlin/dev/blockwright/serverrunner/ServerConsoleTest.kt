@@ -73,11 +73,28 @@ class ServerConsoleTest {
     fun badCommandsNeverReachTheServer() {
         val (console, fake) = console()
 
-        listOf("", "  ", "say a\nstop", "say a\rb", "say a\u0000b", "x".repeat(1001)).forEach { command ->
+        listOf("", "  ", "say a\nstop", "say a\rb", "say a\u0000b", "x".repeat(1400), "é".repeat(700)).forEach { command ->
             assertThrows(IllegalArgumentException::class.java) { console.run(command) }
         }
         assertTrue(fake.commands.isEmpty())
-        assertEquals(ConsoleStatus.OK, console.run("x".repeat(1000)).status)
+        assertEquals(ConsoleStatus.OK, console.run("x".repeat(1300)).status)
+        assertEquals(ConsoleStatus.OK, console.run("é".repeat(600)).status)
+    }
+
+    @Test
+    fun concurrentRunsNeverSeeEachOthersStatus() {
+        val handler = FakeConsoleHandler()
+        val (console, _) = console { command -> Thread.sleep(3); handler(command) }
+        val wrong = CopyOnWriteArrayList<String>()
+
+        val threads = listOf("fail please" to ConsoleStatus.FAILED, "time query daytime" to ConsoleStatus.OK).map { (command, expected) ->
+            kotlin.concurrent.thread {
+                repeat(15) { if (console.run(command).status != expected) wrong += command }
+            }
+        }
+        threads.forEach { it.join(30_000) }
+
+        assertEquals(emptyList<String>(), wrong.toList())
     }
 
     private companion object {

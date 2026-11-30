@@ -84,9 +84,11 @@ class PaperServerIntegrationTest {
         )
 
         runner.start(config).use { server ->
-            val ok = server.console("time query daytime")
+            val ok = server.console("time query gametime")
             assertEquals(ConsoleStatus.OK, ok.status, ok.toString())
             assertTrue(ok.output.contains("time is"), ok.output)
+            val bukkit = server.console("version")
+            assertEquals(ConsoleStatus.OK, bukkit.status, "a Bukkit command under execute: $bukkit")
             assertEquals(ConsoleStatus.INVALID, server.console("nonsense_cmd").status)
             assertEquals(ConsoleStatus.FAILED, server.console("tp NoSuchPlayer 0 64 0").status)
 
