@@ -122,6 +122,9 @@ jobs:
           cache-read-only: true
       - name: Headless client and parent death (no display)
         run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :launcher:integrationTest --tests '*HeadlessClient*' --tests '*ParentDeath*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+      - name: Control channel (orchestrator drives a logic client, no display)
+        if: ${{ !cancelled() }}
+        run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' -Pblockwright.acceptEula=true --console=plain --no-daemon
       # Xorg with the dummy driver and every GLX configuration as a visual (.github/xorg-dummy.conf), Mesa's llvmpipe
       # for software GL. It has no sRGB-capable visual: the agent's sRGB fallback reports an alert in the reference.
       - name: Start a virtual display with Mesa
@@ -167,5 +170,8 @@ jobs:
             launcher/build/test-results
             launcher/build/reports/tests
             launcher/build/blockwright-artifacts
+            orchestrator/build/test-results
+            orchestrator/build/reports/tests
+            orchestrator/build/blockwright-artifacts
             orchestrator/build/reports/bench
             xorg.log

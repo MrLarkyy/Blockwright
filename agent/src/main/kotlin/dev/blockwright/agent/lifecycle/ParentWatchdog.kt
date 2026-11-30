@@ -1,5 +1,7 @@
 package dev.blockwright.agent.lifecycle
 
+import dev.blockwright.protocol.AgentProperties
+
 /**
  * Calls [onExit] on the watchdog's own daemon thread when the process [parentPid] ends, or at once when it is already
  * gone. Covers a parent killed without hooks whose stdin pipe is inherited by another process and therefore never
@@ -32,7 +34,7 @@ class ParentWatchdog(
     }
 
     companion object {
-        const val PROPERTY = "blockwright.parentPid"
+        const val PROPERTY = AgentProperties.PARENT_PID
         const val THREAD_NAME = "blockwright-parent-watchdog"
         private const val DEFAULT_POLL_MILLIS = 500L
 

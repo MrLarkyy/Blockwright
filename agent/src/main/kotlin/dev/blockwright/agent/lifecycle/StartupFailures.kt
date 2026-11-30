@@ -1,5 +1,6 @@
 package dev.blockwright.agent.lifecycle
 
+import dev.blockwright.protocol.StatusLines
 import dev.blockwright.agent.AgentStatus
 
 /**
@@ -21,8 +22,8 @@ class StartupFailures(private val status: () -> AgentStatus?) {
     }
 
     companion object {
-        const val ALERT = "alert"
-        const val FAILED = "failed"
+        const val ALERT = StatusLines.ALERT
+        const val FAILED = StatusLines.FAILED
         private const val NO_MESSAGE = "no message"
     }
 }

@@ -83,6 +83,19 @@ unreachable loopback URL, so the client never contacts Mojang services with it. 
 asset objects: the run's assets directory is empty (Minecraft logs that the asset index is missing; the window icon
 is not set).
 
+### Agent properties
+
+| name | set by | meaning |
+|---|---|---|
+| `blockwright.profile` | launcher | `logic` or `reference` |
+| `blockwright.parentPid` | launcher | the owning JVM, watched by the agent |
+| `blockwright.statusToken` | launcher | prefix secret of the status lines |
+| `blockwright.trace.out`, `blockwright.trace.script` | launcher | the movement trace (only with `trace`) |
+| `blockwright.control.url` | launcher | `ws://127.0.0.1:<port>/agent` of the orchestrator's control endpoint (only with `ClientLaunchConfig.control`) |
+| `BLOCKWRIGHT_CONTROL_TOKEN` (environment) | launcher | single-use bearer token for that endpoint; never on the command line |
+
+Without `control` the agent opens no connection. The protocol is in `docs/control-protocol.md`.
+
 ## Fabric runtime
 
 The launcher build pins the Fabric loader and the libraries of its `fabric-loader-<version>.json` (sponge-mixin, ASM)
@@ -116,7 +129,8 @@ server's disconnect reason cannot forge a field either.
 | `disconnected` | disconnected screen after the join | `reason` |
 | `tracing` / `traced` | movement trace started / written | `script ticks` / `ticks file` |
 | `alert` | Minecraft wanted to show a blocking error box | `reason` (the box's text) |
-| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`) |
+| `control` | the agent could not set up or complete its control connection: the url or token is missing or not a loopback `ws` url, or the orchestrator refused the handshake (followed by `stopping` with `control-refused`) | `error` (the text) |
+| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`) |
 
 A logic client reports `video=dummy gpu=Blockwright_headless sound=off assetReads=0`.
 
@@ -141,6 +155,11 @@ When the owning JVM dies without hooks (Task Manager, `kill -9`, Gradle cancelli
 stops itself: its stdin reaches EOF and a watchdog on `-Dblockwright.parentPid` fires (its own thread polls the parent
 every 500 ms; never the JDK's process reaper thread, whose small stack overflows on Fabric class loading). Both go
 through one `ShutdownCoordinator`; if the client does not exit within 10 s it halts with code 70.
+
+A client launched with a control endpoint also stops when the channel fails, with the same graceful path:
+`control-closed` (an open channel was closed or lost), `control-unreachable` (the connection could not be made) and
+`control-refused` (the orchestrator refused the handshake, for instance a protocol version mismatch). On JVM shutdown
+the agent sends close 1000 over the channel, waiting at most 1 s.
 
 Its `blockwright-client-*` run directory in the temp folder is left behind at first. Each run directory records the
 owning JVM and the client process (pid and start time) in `blockwright-owners`; the next `ClientLauncher.launch` in any
@@ -176,7 +195,10 @@ client and the Fabric runtime into the cache next to the default one (`blockwrig
 `-Dblockwright.it.cacheDir=<dir>`) and build the agent jar first. `HeadlessClientIntegrationTest` (join without
 display, 30 s in the world, graceful stop, a refused join failing fast), `ClientParentDeathIntegrationTest` (the client
 exits within 20 s after its parent is killed) and `MovementParityIntegrationTest` (needs a display for the reference:
-skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure). Without the EULA flag every one
+skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure). The control channel is covered
+by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
+it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
+expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows and Linux only on a manual
 `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg display (dummy driver, every
 GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software renderer, using the sRGB

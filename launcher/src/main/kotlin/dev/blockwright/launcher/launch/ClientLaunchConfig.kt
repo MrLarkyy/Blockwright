@@ -20,6 +20,7 @@ data class ClientLaunchConfig(
     val artifactDir: Path,
     val javaExecutable: Path? = null,
     val trace: TraceRequest? = null,
+    val control: ControlEndpoint? = null,
     val stopTimeout: Duration = 30.seconds,
     val keepRunDir: Boolean = false,
 ) {

@@ -2,6 +2,7 @@ package dev.blockwright.launcher.launch
 
 import dev.blockwright.launcher.launch.fabric.FabricRuntime
 import dev.blockwright.launcher.platform.RuleEvaluator
+import dev.blockwright.protocol.AgentProperties
 import java.io.File
 import java.nio.file.Path
 
@@ -54,14 +55,15 @@ class ClientArguments(private val rules: RuleEvaluator) {
         val template = ArgumentTemplate(rules)
         return buildList {
             addAll(config.profile.jvmFlags)
-            add("-D$PROFILE_PROPERTY=${config.profile.agentProfile}")
-            add("-D$PARENT_PID_PROPERTY=${inputs.parentPid}")
-            add("-D${AgentStatusLine.TOKEN_PROPERTY}=${inputs.statusToken}")
+            add("-D${AgentProperties.PROFILE}=${config.profile.agentProfile}")
+            add("-D${AgentProperties.PARENT_PID}=${inputs.parentPid}")
+            add("-D${AgentProperties.STATUS_TOKEN}=${inputs.statusToken}")
             add("-D$FABRIC_ADD_MODS=${config.agentJar.toAbsolutePath()}")
             add("-D$DISCOVERY_PROPERTY=$UNREACHABLE_SERVICES")
+            config.control?.let { add("-D${AgentProperties.CONTROL_URL}=${it.url}") }
             config.trace?.let {
-                add("-D$TRACE_PROPERTY=${it.output.toAbsolutePath()}")
-                add("-D$TRACE_SCRIPT_PROPERTY=${it.script}")
+                add("-D${AgentProperties.TRACE_OUT}=${it.output.toAbsolutePath()}")
+                add("-D${AgentProperties.TRACE_SCRIPT}=${it.script}")
             }
             addAll(template.expand(version.details, ArgumentTemplate.Section.JVM, values, FEATURES))
             add(FabricRuntime.MAIN_CLASS)
@@ -74,10 +76,6 @@ class ClientArguments(private val rules: RuleEvaluator) {
         const val LAUNCHER_NAME = "blockwright"
         const val LAUNCHER_VERSION = "0.1.0"
         const val OFFLINE_TOKEN = "0"
-        const val PROFILE_PROPERTY = "blockwright.profile"
-        const val PARENT_PID_PROPERTY = "blockwright.parentPid"
-        const val TRACE_PROPERTY = "blockwright.trace.out"
-        const val TRACE_SCRIPT_PROPERTY = "blockwright.trace.script"
         const val FABRIC_ADD_MODS = "fabric.addMods"
         const val DISCOVERY_PROPERTY = "minecraft.api.discovery.host"
 

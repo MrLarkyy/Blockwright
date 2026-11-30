@@ -12,6 +12,7 @@
     "LoadingOverlayAccessor",
     "LocalPlayerMixin",
     "MessageBoxMixin",
+    "MinecraftAccessor",
     "MinecraftMixin",
     "MultiPackResourceManagerMixin",
     "ParticleEngineMixin",

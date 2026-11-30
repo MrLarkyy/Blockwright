@@ -1,3 +1,7 @@
 plugins {
-    id("blockwright.kotlin-module")
+    id("blockwright.kotlin-serialization")
+}
+
+dependencies {
+    api(libs.kotlinx.serialization.json)
 }

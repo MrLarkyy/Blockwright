@@ -1,5 +1,6 @@
 package dev.blockwright.agent.trace
 
+import dev.blockwright.protocol.TraceScripts
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -12,7 +13,8 @@ class InputScriptTest {
 
     @Test
     fun hasAFixedLengthAndEndsAfterIt() {
-        assertEquals(110, script.length)
+        assertEquals(TraceScripts.WALK_JUMP_STRAFE_TICKS, script.length)
+        assertEquals(TraceScripts.WALK_JUMP_STRAFE, script.name)
         assertNull(script.at(110))
         assertNull(script.at(-1))
     }

@@ -1,0 +1,12 @@
+package dev.blockwright.protocol
+
+/** The system properties and environment variables the launcher passes to the agent. */
+object AgentProperties {
+    const val PROFILE = "blockwright.profile"
+    const val PARENT_PID = "blockwright.parentPid"
+    const val STATUS_TOKEN = "blockwright.statusToken"
+    const val TRACE_OUT = "blockwright.trace.out"
+    const val TRACE_SCRIPT = "blockwright.trace.script"
+    const val CONTROL_URL = "blockwright.control.url"
+    const val CONTROL_TOKEN_ENV = "BLOCKWRIGHT_CONTROL_TOKEN"
+}

@@ -1,5 +1,8 @@
 package dev.blockwright.agent.trace
 
+import dev.blockwright.protocol.AgentProperties
+import dev.blockwright.protocol.TraceScripts
+
 /**
  * A fixed, per-tick sequence of held movement keys, identical for every client that runs it. The built-in
  * `walk-jump-strafe` settles, walks, jumps, strafes, sprints and stops within 110 ticks and stays well inside
@@ -11,10 +14,10 @@ class InputScript(val name: String, private val ticks: List<ScriptedInput>) {
     fun at(tick: Int): ScriptedInput? = ticks.getOrNull(tick)
 
     companion object {
-        const val PROPERTY = "blockwright.trace.script"
+        const val PROPERTY = AgentProperties.TRACE_SCRIPT
 
         val WALK_JUMP_STRAFE = InputScript(
-            "walk-jump-strafe",
+            TraceScripts.WALK_JUMP_STRAFE,
             buildList {
                 repeat(20) { add(ScriptedInput()) }
                 repeat(30) { add(ScriptedInput(forward = true)) }

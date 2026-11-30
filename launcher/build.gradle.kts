@@ -2,6 +2,7 @@ import java.security.MessageDigest
 
 plugins {
     id("blockwright.kotlin-serialization")
+    `java-test-fixtures`
 }
 
 // The Fabric loader runtime a client launches with: the loader and the libraries of its fabric-loader-<v>.json
@@ -12,6 +13,7 @@ val fabricRuntime: Configuration by configurations.creating {
 }
 
 dependencies {
+    implementation(project(":protocol"))
     fabricRuntime(libs.fabric.loader)
     fabricRuntime(libs.sponge.mixin)
     fabricRuntime(libs.asm)
@@ -20,6 +22,10 @@ dependencies {
     fabricRuntime(libs.asm.tree)
     fabricRuntime(libs.asm.util)
     testImplementation(project(":server-runner"))
+    // The real-client integration setup (RealClients) is shared with the orchestrator's integration tests.
+    testFixturesApi(project(":server-runner"))
+    testFixturesImplementation(platform(libs.junit.bom))
+    testFixturesImplementation(libs.junit.jupiter)
 }
 
 abstract class GenerateFabricRuntime : DefaultTask() {

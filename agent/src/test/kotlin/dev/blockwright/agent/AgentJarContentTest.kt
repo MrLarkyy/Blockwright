@@ -41,6 +41,24 @@ class AgentJarContentTest {
         }
     }
 
+    @Test
+    fun nestsTheProtocolAndSerializationJarsWithoutMojangClasses() {
+        ZipFile(jar.toFile()).use { zip ->
+            val manifest = zip.getInputStream(zip.getEntry("fabric.mod.json")).readBytes().toString(Charsets.UTF_8)
+            val nested = zip.entries().asSequence().map { it.name }.filter { it.startsWith("META-INF/jars/") && it.endsWith(".jar") }.toList()
+            listOf("protocol", "kotlinx-serialization-core-jvm", "kotlinx-serialization-json-jvm").forEach { artifact ->
+                val entry = nested.singleOrNull { it.substringAfterLast('/').startsWith(artifact) }
+                assertTrue(entry != null, "no nested $artifact jar in $nested")
+                assertTrue("\"$entry\"" in manifest, "fabric.mod.json does not list $entry")
+                val classes = java.util.zip.ZipInputStream(zip.getInputStream(zip.getEntry(entry))).use { inner ->
+                    generateSequence { inner.nextEntry }.map { it.name }.toList()
+                }
+                assertTrue(classes.any { it.endsWith(".class") }, "$entry has no classes")
+                assertEquals(emptyList<String>(), classes.filter { it.startsWith("net/minecraft/") || it.startsWith("com/mojang/") })
+            }
+        }
+    }
+
     private companion object {
         const val MAX_MIXIN_BYTES = 4096
     }

@@ -7,9 +7,15 @@ plugins {
 // nothing from the client ends up in the agent jar (AgentJarContentTest).
 dependencies {
     minecraft("com.mojang:minecraft:${libs.versions.minecraft.get()}")
+    implementation(project(":protocol"))
     implementation(libs.fabric.loader)
     implementation(libs.fabric.language.kotlin)
     include(libs.fabric.language.kotlin)
+    // Fabric Language Kotlin bundles kotlinx.serialization 1.11; the jar-in-jar copy at the catalog version is
+    // the higher one, which the loader prefers (AgentJarContentTest, the control integration test).
+    include(project(":protocol"))
+    include(libs.kotlinx.serialization.core.jvm)
+    include(libs.kotlinx.serialization.json.jvm)
 }
 
 tasks.processResources {

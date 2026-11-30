@@ -1,11 +1,16 @@
 package dev.blockwright.agent
 
+import dev.blockwright.agent.control.ControlClient
+import dev.blockwright.agent.control.ControlSetup
+import dev.blockwright.agent.control.MinecraftGameControl
+import dev.blockwright.agent.control.MoveToController
 import dev.blockwright.agent.lifecycle.ParentWatchdog
 import dev.blockwright.agent.lifecycle.ShutdownCoordinator
 import dev.blockwright.agent.lifecycle.StartupFailures
 import dev.blockwright.agent.lifecycle.StdinEofWatcher
 import dev.blockwright.agent.trace.InputScript
 import dev.blockwright.agent.trace.MovementTracer
+import dev.blockwright.protocol.StatusLines
 import net.minecraft.client.Minecraft
 import java.io.InputStream
 import java.io.PrintStream
@@ -22,13 +27,23 @@ object Agent {
 
     val shutdown = ShutdownCoordinator(
         stopClient = ::stopClient,
-        onRequest = { reason -> status.emit("stopping", mapOf("reason" to reason)) },
+        onRequest = { reason ->
+            status.emit(StatusLines.STOPPING, mapOf("reason" to reason))
+            control?.stopping(reason)
+        },
     )
 
     val startupFailures = StartupFailures { status.takeIf { profile != AgentProfile.NONE } }
 
     /** Set when the launcher asked for a movement trace (`blockwright.trace.out`). */
     @Volatile var tracer: MovementTracer? = null
+        private set
+
+    /** The walk a `move_to` request runs; it only holds keys, see [MoveToController]. */
+    val mover = MoveToController()
+
+    /** Set when the launcher gave the client a control endpoint (`blockwright.control.url`). */
+    @Volatile var control: ControlClient? = null
         private set
 
     /** Called once from the pre-launch entrypoint, before Minecraft's main method runs. */
@@ -40,14 +55,23 @@ object Agent {
         statusToken: String?,
         trace: Path? = null,
         script: InputScript? = null,
+        controlUrl: String? = null,
+        controlToken: String? = null,
     ) {
         this.profile = profile
         statusWriter = AgentStatus(out, statusToken)
         if (profile == AgentProfile.NONE) return
         tracer = trace?.let { MovementTracer(it, script ?: InputScript.WALK_JUMP_STRAFE, status) }
-        status.emit("starting", mapOf("profile" to profile.property))
+        status.emit(StatusLines.STARTING, mapOf("profile" to profile.property))
         StdinEofWatcher(stdin) { shutdown.request("stdin-closed") }.start()
         parentPid?.let { ParentWatchdog(it) { shutdown.request("parent-exited") }.start() }
+        val game = lazy { MinecraftGameControl({ client }, mover, { tracer?.isActive == true }) }
+        control = ControlSetup.create(
+            controlUrl, controlToken, profile.property.orEmpty(), game,
+            { shutdown.request(it) },
+            { status.emit(StatusLines.CONTROL, mapOf("error" to it)) },
+        )
+        control?.start()
     }
 
     /** The client once its first tick ran; a stop requested before that halts the still-starting JVM. */
