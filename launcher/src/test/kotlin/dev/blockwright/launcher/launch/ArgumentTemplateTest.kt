@@ -14,7 +14,7 @@ class ArgumentTemplateTest {
     private val values = mapOf(
         "auth_player_name" to "bwlogic", "version_name" to "1.0-launch", "game_directory" to "/run/game",
         "assets_root" to "/run/assets", "assets_index_name" to "7", "auth_uuid" to "u", "auth_access_token" to "0",
-        "clientid" to "0", "auth_xuid" to "0", "version_type" to "blockwright", "quickPlayMultiplayer" to "127.0.0.1:25565",
+        "clientid" to "0", "auth_xuid" to "0", "user_type" to "legacy", "version_type" to "blockwright", "quickPlayMultiplayer" to "127.0.0.1:25565",
         "natives_directory" to "/natives", "launcher_name" to "blockwright", "launcher_version" to "0.1.0", "classpath" to "a.jar:b.jar",
     )
     private val quickPlay = mapOf("is_quick_play_multiplayer" to true)
