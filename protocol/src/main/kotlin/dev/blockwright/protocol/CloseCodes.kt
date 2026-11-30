@@ -1,4 +1,4 @@
-package dev.blockwright.orchestrator.control
+package dev.blockwright.protocol
 
 /** WebSocket close codes of the control channel; 4000-4999 are ours. */
 object CloseCodes {

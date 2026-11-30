@@ -5,7 +5,9 @@ import dev.blockwright.protocol.ProtocolCodec
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
+import dev.blockwright.protocol.message.EntityInfo
 import dev.blockwright.protocol.message.GetCurrentScreen
+import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.Welcome
@@ -97,6 +99,31 @@ class ControlSessionTest {
         assertEquals(ErrorCode.TOO_LARGE, (transport.messages().last() as ErrorMessage).code)
         assertEquals(listOf(1009), transport.closes)
         assertEquals(listOf("control-closed"), shutdowns)
+    }
+
+    @Test
+    fun `an oversized reply becomes too_large with its id and the session stays open`(): Unit {
+        ready()
+        game.entities = (1..256).map { EntityInfo(it, "minecraft:cow", "u-$it", "n".repeat(1000), 0.0, 0.0, 0.0) }
+        val sending = ControlDispatcher(lazy { game }, { session.send(it) })
+        sending.submit(GetVisibleEntities(7))
+        sending.drain()
+        val error = transport.messages().last() as ErrorMessage
+        assertEquals(ErrorMessage(ErrorCode.TOO_LARGE, "reply exceeds 65536 bytes", 7), error)
+        assertTrue(transport.sent.all { it.toByteArray().size <= ProtocolCodec.MAX_FRAME_BYTES })
+        assertTrue(transport.closes.isEmpty())
+        assertTrue(session.isReady)
+        assertTrue(shutdowns.isEmpty())
+        session.sendEvent(Joined("Bot"))
+        assertEquals(Joined("Bot"), transport.messages().last())
+    }
+
+    @Test
+    fun `an oversized event is dropped instead of breaking the frame cap`(): Unit {
+        ready()
+        val before = transport.sent.size
+        session.sendEvent(Joined("x".repeat(70_000)))
+        assertEquals(before, transport.sent.size)
     }
 
     @Test

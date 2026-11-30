@@ -20,12 +20,16 @@ class RawWebSocketServer : Closeable {
 
     val port: Int get() = server.localPort
     val headers = LinkedBlockingQueue<Map<String, String>>()
+    private val closes = LinkedBlockingQueue<Int>()
 
     init {
         Thread({ serve() }, "raw-websocket-server").apply { isDaemon = true }.start()
     }
 
     fun received(): String? = frames.poll(WAIT_SECONDS, TimeUnit.SECONDS)
+
+    /** The status code of the close frame the client sent. */
+    fun closeCode(): Int? = closes.poll(WAIT_SECONDS, TimeUnit.SECONDS)
 
     fun sendText(text: String, fragments: Int = 1) {
         val bytes = text.toByteArray(Charsets.UTF_8)
@@ -91,7 +95,11 @@ class RawWebSocketServer : Closeable {
         val mask = ByteArray(MASK_BYTES).also(input::readFully)
         val payload = ByteArray(length.toInt()).also(input::readFully)
         for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i % MASK_BYTES].toInt()).toByte()
-        return if (opcode == TEXT) String(payload, Charsets.UTF_8) else if (opcode == CLOSE) null else ""
+        if (opcode == CLOSE) {
+            closes.add(if (payload.size >= 2) ((payload[0].toInt() and 0xff) shl 8) or (payload[1].toInt() and 0xff) else NO_STATUS)
+            return null
+        }
+        return if (opcode == TEXT) String(payload, Charsets.UTF_8) else ""
     }
 
     private fun writeFrame(stream: OutputStream, header: Int, payload: ByteArray) {
@@ -116,5 +124,6 @@ class RawWebSocketServer : Closeable {
         const val LEN_MASK = 0x7f
         const val MASK_BYTES = 4
         const val WAIT_SECONDS = 10L
+        const val NO_STATUS = 1005
     }
 }

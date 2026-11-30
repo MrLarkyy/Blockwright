@@ -1,5 +1,6 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.protocol.LoopbackHosts
 import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.Hello
 import net.fabricmc.loader.api.FabricLoader
@@ -8,8 +9,6 @@ import java.net.URISyntaxException
 
 /** Builds the [ControlClient] from the launcher's `blockwright.control.url` and the token in the environment. */
 object ControlSetup {
-    private val LOOPBACK = setOf("127.0.0.1", "[::1]", "localhost")
-
     /** Null without a url (no control: the client runs as it always did) or with one that cannot be trusted. */
     fun create(
         url: String?,
@@ -30,7 +29,7 @@ object ControlSetup {
     }
 
     internal fun parse(url: String): URI? = try {
-        URI(url).takeIf { it.scheme == "ws" && it.host in LOOPBACK && it.port in 1..MAX_PORT && it.userInfo == null }
+        URI(url).takeIf(LoopbackHosts::isControlUrl)
     } catch (_: URISyntaxException) {
         null
     }
@@ -43,5 +42,4 @@ object ControlSetup {
     private const val AGENT_ID = "blockwright-agent"
     private const val MINECRAFT_ID = "minecraft"
     private const val UNKNOWN = "unknown"
-    private const val MAX_PORT = 65535
 }

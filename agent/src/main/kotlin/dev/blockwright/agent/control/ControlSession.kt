@@ -1,9 +1,11 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.Decoded
 import dev.blockwright.protocol.ProtocolCodec
 import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.AgentEvent
+import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.ErrorCode
@@ -31,7 +33,15 @@ class ControlSession(
     val isReady: Boolean get() = state == State.READY
 
     fun send(message: ControlMessage) {
-        if (state == State.READY) transport.send(ProtocolCodec.encode(message))
+        if (state != State.READY) return
+        val text = ProtocolCodec.encode(message)
+        if (text.toByteArray(Charsets.UTF_8).size <= ProtocolCodec.MAX_FRAME_BYTES) {
+            transport.send(text)
+            return
+        }
+        // Events carry capped texts; an oversized reply is answered with an error the orchestrator can match by id.
+        val id = (message as? AgentReply)?.id ?: return
+        transport.send(ProtocolCodec.encode(ErrorMessage(ErrorCode.TOO_LARGE, "reply exceeds ${ProtocolCodec.MAX_FRAME_BYTES} bytes", id)))
     }
 
     fun sendEvent(event: AgentEvent) = send(event)
@@ -54,13 +64,13 @@ class ControlSession(
     override fun onTooLarge() {
         if (state == State.CLOSED) return
         transport.send(ProtocolCodec.encode(ErrorMessage(ErrorCode.TOO_LARGE, "frame exceeds ${ProtocolCodec.MAX_FRAME_BYTES} bytes")))
-        transport.close(CLOSE_TOO_BIG, "frame too large")
+        transport.close(CloseCodes.TOO_BIG, "frame too large")
         lose()
     }
 
     override fun onBinary() {
         if (state == State.CLOSED) return
-        transport.close(CLOSE_UNSUPPORTED, "text frames only")
+        transport.close(CloseCodes.UNSUPPORTED, "text frames only")
         lose()
     }
 
@@ -87,7 +97,7 @@ class ControlSession(
     private fun refuse(text: String) {
         state = State.CLOSED
         report(text)
-        transport.close(CLOSE_NORMAL, "refused")
+        transport.close(CloseCodes.NORMAL, "refused")
         shutdown("control-refused")
     }
 
@@ -104,10 +114,4 @@ class ControlSession(
     }
 
     private fun error(code: ErrorCode, message: String, id: Long?) = send(ErrorMessage(code, message, id))
-
-    companion object {
-        const val CLOSE_NORMAL = 1000
-        const val CLOSE_UNSUPPORTED = 1003
-        const val CLOSE_TOO_BIG = 1009
-    }
 }

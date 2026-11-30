@@ -46,17 +46,17 @@ Each carries a number `id`; the reply carries the same `id`.
 
 | request | effect | reply |
 |---|---|---|
-| `move_to` | walks to the point: holds forward (and jump), turns the yaw towards it; `tolerance` blocks (0.1-16.0, default 0.5), `timeoutTicks` (1-12000, default 200) | `done` on arrival, `move_failed` on timeout or after 40 ticks without progress |
+| `move_to` | walks in a straight line: holds forward (and jump when blocked) and turns the yaw towards the point; arrival is within `tolerance` blocks (0.1-16.0, default 0.5) measured horizontally only, `y` is not checked; `timeoutTicks` 1-12000, default 200 | `done` on arrival; `move_failed` after `timeoutTicks`, after 40 ticks in which the distance did not shrink, or when the player leaves the world |
 | `look_at` | turns the player's view to the point | `done` |
 | `use` / `attack` | one use / attack press, as the key would | `done` |
 | `chat` | sends a chat message: 1-256 characters, no control characters, no leading `/` | `done` |
 | `command` | runs a command without the leading `/`, same limits | `done` |
 | `get_player_state` | | `player_state` |
-| `get_loaded_chunks` | chunks around the player, radius at most 24, as the client holds them | `loaded_chunks` |
-| `get_visible_entities` | entities within `radius` (1-128, default 64), at most 256, nearest first | `visible_entities` |
-| `get_current_screen` | | `current_screen` |
+| `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
+| `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
+| `get_current_screen` | the open screen's class name and title (cut at 256 characters); answered also outside a world | `current_screen` |
 
-Coordinates must be finite and within ±30,000,000. A request that breaks a limit gets `invalid_message`.
+Coordinates must be finite and within Â±30,000,000. A request that breaks a limit gets `invalid_message` with its `id`.
 
 ## Replies (agent to orchestrator)
 
@@ -93,37 +93,40 @@ omits `screen` when the screen was closed; `stopping` says why the client is abo
 
 | code | meaning |
 |---|---|
-| `unknown_message` | the `type` is not a request this version knows (echoes the `id` when it has one) |
-| `malformed` | not valid JSON for that type (missing, extra or mistyped field) |
-| `invalid_message` | valid JSON that breaks a limit above |
-| `not_in_world` | the request needs a level and a player and there is none yet (or any more) |
-| `busy` | 64 requests are already queued, or `move_to` while a movement trace or another walk runs |
-| `move_failed` | the walk timed out or made no progress |
+| `unknown_message` | the `type` is not one this version knows (carries the `id` when the frame has one) |
+| `malformed` | not valid JSON for that type: missing, extra or mistyped field |
+| `invalid_message` | valid JSON that breaks a limit above, or a message the agent does not accept (a reply or an event sent to it) |
+| `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
+| `busy` | 64 requests are already waiting, or `move_to` while a movement trace or another walk runs |
+| `move_failed` | the walk timed out, made no progress or lost the player |
+| `internal_error` | the agent failed while serving the request; the message names only the exception class |
 | `version_mismatch` | handshake: the protocol versions differ |
-| `handshake_required` | the first message was not `hello` |
-| `too_large` | a frame over 64 KiB |
+| `handshake_required` | handshake: the first message was not `hello` |
+| `too_large` | a frame over 64 KiB was received, or the agent's reply would exceed 64 KiB (the error then carries the request's `id`) |
 
-An error never closes the channel unless it belongs to the handshake.
+Errors do not close the channel, except in the handshake and for an oversized or binary frame (below).
 
 ## Close codes
 
-| code | meaning |
-|---|---|
-| 1000 | normal: the orchestrator closed the link, or the agent's JVM shutdown hook (sent within 1 s) |
-| 1003 | a binary frame |
-| 1009 | a frame over 64 KiB |
-| 4000 | handshake required: the first message was not `hello` |
-| 4001 | version mismatch |
+| code | sent by | meaning |
+|---|---|---|
+| 1000 | both | normal: the orchestrator's `link.close()`, the agent's shutdown hook (`client stopping`, waits at most 1 s for the frame) or the agent refusing the handshake (`refused`) |
+| 1003 | both | a binary frame was received |
+| 1009 | both | a frame over 64 KiB was received |
+| 4000 | orchestrator | the first message was not `hello` |
+| 4001 | orchestrator | version mismatch |
 
-The orchestrator tells a clean close (1000, 1001) from an aborted one (anything else, or no close frame).
+The orchestrator reports a link as closed cleanly for 1000 and 1001 and as aborted for any other code or a lost
+connection. The agent stops its client (`control-closed`) when an open channel is closed or lost, whatever the code.
 
 ## Threading
 
-Requests are queued on the agent (at most 64, beyond that `busy`) and run only at the end of a client tick, on the
-client thread, in the order they arrived. Replies for requests that finish at once go out in that order; `move_to`
-answers when it ends and other requests may be answered meanwhile. Sends are serialised on both sides. Actions use the
-input layer (the key mappings and the player's view), never the player or the network directly, so the server sees what a
-person would send. The agent opens no socket for the orchestrator to reach: only the one connection it makes.
+On the agent a request is queued (at most 64; beyond that `busy` is sent at once) and runs on the client thread at the
+end of a client tick, in arrival order, so a reply to a request that finishes at once is sent in that order. `move_to`
+is answered when the walk ends, meanwhile other requests are served. Sends are serialised on both sides, so frames never
+interleave. Actions go through the input layer (the key mappings, the player's view, chat and commands through the player's connection as the chat screen does),
+never by writing the player's position, so the server sees what a person's client would send. A reply over 64 KiB is replaced by `too_large`; texts a server controls (entity
+names, screen titles, kick reasons) are cut before they are sent. Events sent before the welcome are not sent at all.
 
 ## Versioning
 

@@ -9,4 +9,7 @@ object StatusLines {
     const val DISCONNECTED = "disconnected"
     const val TRACED = "traced"
     const val STOPPING = "stopping"
+    const val TRACING = "tracing"
+    const val ALERT = "alert"
+    const val CONTROL = "control"
 }

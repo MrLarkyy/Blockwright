@@ -32,14 +32,14 @@ class MinecraftGameControl(
 
     override fun currentScreen(id: Long): CurrentScreen {
         val screen = client()?.gui?.screen() ?: return CurrentScreen(id)
-        return CurrentScreen(id, screen.javaClass.simpleName, screen.title.string)
+        return CurrentScreen(id, ControlText.cap(screen.javaClass.simpleName), ControlText.cap(screen.title.string))
     }
 
     override fun playerState(id: Long): PlayerState {
         val (minecraft, player) = world()
         val velocity = player.deltaMovement
         return PlayerState(
-            id, player.name.string, player.getUUID().toString(), player.x, player.y, player.z,
+            id, ControlText.cap(player.name.string, MAX_NAME), player.getUUID().toString(), player.x, player.y, player.z,
             player.yRot.toDouble(), player.xRot.toDouble(), velocity.x, velocity.y, velocity.z, player.onGround(),
             player.health.toDouble(), player.foodData.foodLevel, minecraft.gameMode?.playerMode?.serializedName ?: UNKNOWN,
             minecraft.level!!.dimension().identifier().toString(),
@@ -111,13 +111,14 @@ class MinecraftGameControl(
 
     private fun info(entity: Entity) = EntityInfo(
         entity.id, BuiltInRegistries.ENTITY_TYPE.getKey(entity.type).toString(), entity.getUUID().toString(),
-        entity.name.string, entity.x, entity.y, entity.z,
+        ControlText.cap(entity.name.string, MAX_NAME), entity.x, entity.y, entity.z,
     )
 
     private companion object {
         const val CHUNK_SHIFT = 4
         const val MAX_CHUNK_RADIUS = 24
         const val MAX_ENTITIES = 256
+        const val MAX_NAME = 64
         const val UNKNOWN = "unknown"
     }
 }

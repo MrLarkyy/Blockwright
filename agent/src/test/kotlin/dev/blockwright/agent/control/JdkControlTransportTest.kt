@@ -93,6 +93,37 @@ class JdkControlTransportTest {
     }
 
     @Test
+    fun `closeAndFlush delivers what was queued in order and then the close frame`(): Unit {
+        val transport = connect()
+        assertEquals("open", next())
+        transport.send("first")
+        transport.send("second")
+        transport.closeAndFlush(1000, "client stopping", 5_000)
+        assertEquals("first", server.received())
+        assertEquals("second", server.received())
+        assertEquals(1000, server.closeCode())
+    }
+
+    @Test
+    fun `sends from several threads arrive whole and each once`(): Unit {
+        val transport = connect()
+        assertEquals("open", next())
+        val threads = (1..4).map { t -> Thread { repeat(25) { transport.send("t$t-$it") } } }
+        threads.forEach(Thread::start)
+        threads.forEach(Thread::join)
+        transport.closeAndFlush(1000, "done", 5_000)
+        val got = generateSequence { server.received()?.takeIf { it.isNotEmpty() } }.take(100).toList()
+        assertEquals((1..4).flatMap { t -> (0 until 25).map { "t$t-$it" } }.toSet(), got.toSet())
+        assertEquals(100, got.size)
+    }
+
+    @Test
+    fun `closeAndFlush before the socket opened does nothing`(): Unit {
+        JdkControlTransport(URI("ws://127.0.0.1:${server.port}/agent"), "t").closeAndFlush(1000, "x", 100)
+        assertNull(server.headers.poll(300, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
     fun `send before the socket opens is ignored`(): Unit {
         val transport = JdkControlTransport(URI("ws://127.0.0.1:${server.port}/agent"), "t")
         transport.send("lost")

@@ -74,6 +74,7 @@ class ControlDispatcherTest {
         dispatcher.drain()
         val errors = replies.filterIsInstance<ErrorMessage>()
         assertEquals(listOf(1L, 2L), errors.map { it.id })
+        assertEquals(listOf(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR), errors.map { it.code })
         assertTrue(errors.none { "secret" in it.message })
     }
 

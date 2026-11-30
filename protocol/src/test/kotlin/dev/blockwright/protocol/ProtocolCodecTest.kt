@@ -38,6 +38,7 @@ class ProtocolCodecTest {
         Welcome(0) to """{"type":"welcome","version":0}""",
         ErrorMessage(ErrorCode.NOT_IN_WORLD, "no world", 7) to """{"type":"error","code":"not_in_world","message":"no world","id":7}""",
         ErrorMessage(ErrorCode.VERSION_MISMATCH, "x") to """{"type":"error","code":"version_mismatch","message":"x"}""",
+        ErrorMessage(ErrorCode.INTERNAL_ERROR, "request failed: IllegalStateException", 17) to """{"type":"error","code":"internal_error","message":"request failed: IllegalStateException","id":17}""",
         MoveTo(1, 1.5, 64.0, -2.0) to """{"type":"move_to","id":1,"x":1.5,"y":64.0,"z":-2.0,"tolerance":0.5,"timeoutTicks":200}""",
         LookAt(2, 0.0, 70.0, 5.0) to """{"type":"look_at","id":2,"x":0.0,"y":70.0,"z":5.0}""",
         Use(3) to """{"type":"use","id":3}""",

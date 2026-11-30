@@ -5,6 +5,8 @@ import dev.blockwright.launcher.download.JdkHttpTransport
 import dev.blockwright.launcher.launch.ClientProcess
 import dev.blockwright.launcher.launch.LaunchProfile
 import dev.blockwright.launcher.launch.RealClients
+import dev.blockwright.protocol.CloseCodes
+import dev.blockwright.protocol.StatusLines
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Attack
 import dev.blockwright.protocol.message.Chat
@@ -23,6 +25,7 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Stopping
 import dev.blockwright.protocol.message.Use
 import dev.blockwright.protocol.message.VisibleEntities
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -173,6 +176,35 @@ class AgentControlIntegrationTest {
     }
 
     @Test
+    fun stoppingTheClientReportsStoppingAndClosesTheLinkCleanly() {
+        val agent = RealClients.requireEulaAndAgent()
+        val version = RealClients.resolve()
+        val dir = RealClients.artefacts.resolve("control-client-stop")
+        RealClients.startServer("control-client-stop").use { server ->
+            AgentEndpoint().use { endpoint ->
+                val (control, future) = endpoint.expect()
+                JdkHttpTransport(policy).use { transport ->
+                    val client = RealClients.launcher(transport)
+                        .launch(RealClients.config(version, agent, server, LaunchProfile.LOGIC, USER, dir.resolve("client"), control = control))
+                    try {
+                        val link = future.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
+                        client.awaitJoined(RealClients.JOIN_TIMEOUT)
+                        val stopping = CompletableFuture<Stopping>()
+                        link.onEvent { if (it is Stopping) stopping.complete(it) }
+                        val result = client.stop()
+                        assertFalse(result.forcedKill, "the client had to be killed")
+                        assertEquals(Stopping("stdin-closed"), stopping.get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS))
+                        assertEquals(LinkClosed.Clean(CloseCodes.NORMAL, "client stopping"), link.closed.get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS))
+                        consoleIsClean(Files.readString(result.consoleLog))
+                    } finally {
+                        client.stop()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun aProtocolVersionTheOrchestratorDoesNotSpeakIsRefusedAndStopsTheClient() {
         val agent = RealClients.requireEulaAndAgent()
         val version = RealClients.resolve()
@@ -186,7 +218,7 @@ class AgentControlIntegrationTest {
                     try {
                         val refusal = assertInstanceOf(ExecutionException::class.java, runCatching { future.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS) }.exceptionOrNull())
                         assertEquals("agent speaks protocol 0, orchestrator 1", refusal.cause?.message)
-                        val stopping = client.awaitState("stopping", STOP_WITHIN)
+                        val stopping = client.awaitState(StatusLines.STOPPING, STOP_WITHIN)
                         assertEquals("control-refused", stopping["reason"], stopping.toString())
                         val started = TimeSource.Monotonic.markNow()
                         val result = client.stop()

@@ -2,6 +2,7 @@ package dev.blockwright.agent.control
 
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.CurrentScreen
+import dev.blockwright.protocol.message.EntityInfo
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
@@ -12,6 +13,7 @@ import dev.blockwright.protocol.message.VisibleEntities
 class FakeGame(override var inWorld: Boolean = true) : GameControl {
     val calls = mutableListOf<String>()
     var failure: RuntimeException? = null
+    var entities: List<EntityInfo> = emptyList()
     var finish: ((ControlMessage) -> Unit)? = null
 
     private fun record(call: String) {
@@ -25,7 +27,7 @@ class FakeGame(override var inWorld: Boolean = true) : GameControl {
 
     override fun loadedChunks(id: Long) = LoadedChunks(id, emptyList()).also { record("chunks") }
 
-    override fun visibleEntities(request: GetVisibleEntities) = VisibleEntities(request.id, emptyList()).also { record("entities") }
+    override fun visibleEntities(request: GetVisibleEntities) = VisibleEntities(request.id, entities).also { record("entities") }
 
     override fun lookAt(request: LookAt) = record("look")
 

@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.control
 
+import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.Decoded
 import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.ControlMessage

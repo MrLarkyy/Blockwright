@@ -129,6 +129,7 @@ server's disconnect reason cannot forge a field either.
 | `disconnected` | disconnected screen after the join | `reason` |
 | `tracing` / `traced` | movement trace started / written | `script ticks` / `ticks file` |
 | `alert` | Minecraft wanted to show a blocking error box | `reason` (the box's text) |
+| `control` | the agent could not set up or complete its control connection: the url or token is missing or not a loopback `ws` url, or the orchestrator refused the handshake (followed by `stopping` with `control-refused`) | `error` (the text) |
 | `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`) |
 
 A logic client reports `video=dummy gpu=Blockwright_headless sound=off assetReads=0`.
@@ -196,8 +197,8 @@ display, 30 s in the world, graceful stop, a refused join failing fast), `Client
 exits within 20 s after its parent is killed) and `MovementParityIntegrationTest` (needs a display for the reference:
 skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure). The control channel is covered
 by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
-it drives a logic client through every request, closes the link and expects a graceful stop, and expects a refused
-protocol version to stop the client. Without the EULA flag every one
+it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
+expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows and Linux only on a manual
 `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg display (dummy driver, every
 GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software renderer, using the sRGB

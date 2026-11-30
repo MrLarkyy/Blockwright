@@ -1,5 +1,6 @@
 package dev.blockwright.launcher.launch
 
+import dev.blockwright.protocol.LoopbackHosts
 import java.net.URI
 import java.security.SecureRandom
 import java.util.HexFormat
@@ -11,10 +12,8 @@ import java.util.HexFormat
  */
 class ControlEndpoint(val url: URI, val token: String) {
     init {
-        require(url.scheme == "ws") { "control url must use ws" }
-        require(url.host in LOOPBACK_HOSTS) { "control url must point at this machine (127.0.0.1, ::1 or localhost)" }
-        require(url.port in 1..MAX_PORT) { "control url needs a port" }
-        require(url.userInfo == null && url.rawQuery == null && url.rawFragment == null) { "control url must not carry credentials, a query or a fragment" }
+        require(LoopbackHosts.isControlUrl(url)) { "control url must be ws://127.0.0.1, [::1] or localhost with a port and no credentials" }
+        require(url.rawQuery == null && url.rawFragment == null) { "control url must not carry a query or a fragment" }
         require(TOKEN.matches(token)) { "control token must be $TOKEN_BYTES random bytes in lower-case hex" }
     }
 
@@ -22,8 +21,6 @@ class ControlEndpoint(val url: URI, val token: String) {
 
     companion object {
         private const val TOKEN_BYTES = 16
-        private const val MAX_PORT = 65535
-        private val LOOPBACK_HOSTS = setOf("127.0.0.1", "[::1]", "localhost")
         private val TOKEN = Regex("[0-9a-f]{${TOKEN_BYTES * 2}}")
         private val random = SecureRandom()
 

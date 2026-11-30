@@ -14,4 +14,5 @@ enum class ErrorCode {
     @SerialName("version_mismatch") VERSION_MISMATCH,
     @SerialName("handshake_required") HANDSHAKE_REQUIRED,
     @SerialName("too_large") TOO_LARGE,
+    @SerialName("internal_error") INTERNAL_ERROR,
 }

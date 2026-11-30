@@ -1,5 +1,6 @@
 package dev.blockwright.agent.display
 
+import dev.blockwright.protocol.StatusLines
 import dev.blockwright.agent.AgentStatus
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -25,7 +26,7 @@ class SrgbFallback(
         setAttribute(srgbAttribute, 0)
         val window = createWindow(title, width, height, flags or openGlWindowFlag)
         if (window != NO_WINDOW && reported.compareAndSet(false, true)) {
-            out.emit("alert", mapOf("reason" to "no sRGB-capable OpenGL framebuffer; the window renders without one"))
+            out.emit(StatusLines.ALERT, mapOf("reason" to "no sRGB-capable OpenGL framebuffer; the window renders without one"))
         }
         return window
     }

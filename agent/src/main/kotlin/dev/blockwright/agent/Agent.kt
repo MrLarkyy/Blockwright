@@ -10,6 +10,7 @@ import dev.blockwright.agent.lifecycle.StartupFailures
 import dev.blockwright.agent.lifecycle.StdinEofWatcher
 import dev.blockwright.agent.trace.InputScript
 import dev.blockwright.agent.trace.MovementTracer
+import dev.blockwright.protocol.StatusLines
 import net.minecraft.client.Minecraft
 import java.io.InputStream
 import java.io.PrintStream
@@ -27,7 +28,7 @@ object Agent {
     val shutdown = ShutdownCoordinator(
         stopClient = ::stopClient,
         onRequest = { reason ->
-            status.emit("stopping", mapOf("reason" to reason))
+            status.emit(StatusLines.STOPPING, mapOf("reason" to reason))
             control?.stopping(reason)
         },
     )
@@ -61,14 +62,14 @@ object Agent {
         statusWriter = AgentStatus(out, statusToken)
         if (profile == AgentProfile.NONE) return
         tracer = trace?.let { MovementTracer(it, script ?: InputScript.WALK_JUMP_STRAFE, status) }
-        status.emit("starting", mapOf("profile" to profile.property))
+        status.emit(StatusLines.STARTING, mapOf("profile" to profile.property))
         StdinEofWatcher(stdin) { shutdown.request("stdin-closed") }.start()
         parentPid?.let { ParentWatchdog(it) { shutdown.request("parent-exited") }.start() }
         val game = lazy { MinecraftGameControl({ client }, mover, { tracer?.isActive == true }) }
         control = ControlSetup.create(
             controlUrl, controlToken, profile.property.orEmpty(), game,
             { shutdown.request(it) },
-            { status.emit("control", mapOf("error" to it)) },
+            { status.emit(StatusLines.CONTROL, mapOf("error" to it)) },
         )
         control?.start()
     }

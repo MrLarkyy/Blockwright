@@ -1,5 +1,6 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Joined
@@ -32,7 +33,7 @@ class ControlClient(
 
     fun start() {
         transport.connect(session)
-        Runtime.getRuntime().addShutdownHook(Thread({ transport.closeAndFlush(ControlSession.CLOSE_NORMAL, "client stopping", HOOK_WAIT_MILLIS) }, "blockwright-control-close"))
+        Runtime.getRuntime().addShutdownHook(Thread({ transport.closeAndFlush(CloseCodes.NORMAL, "client stopping", HOOK_WAIT_MILLIS) }, "blockwright-control-close"))
     }
 
     /** End of a client tick: runs the waiting requests, then reports a changed screen. */
@@ -41,15 +42,15 @@ class ControlClient(
         val current = minecraft.gui.screen()?.javaClass?.simpleName
         if (current != screen) {
             screen = current
-            session.sendEvent(ScreenChanged(current))
+            session.sendEvent(ScreenChanged(current?.let(ControlText::cap)))
         }
     }
 
-    fun joined(player: String) = session.sendEvent(Joined(player))
+    fun joined(player: String) = session.sendEvent(Joined(ControlText.cap(player)))
 
-    fun disconnected(reason: String) = session.sendEvent(Disconnected(reason))
+    fun disconnected(reason: String) = session.sendEvent(Disconnected(ControlText.cap(reason)))
 
-    fun stopping(reason: String) = session.sendEvent(Stopping(reason))
+    fun stopping(reason: String) = session.sendEvent(Stopping(ControlText.cap(reason)))
 
     private companion object {
         const val HOOK_WAIT_MILLIS = 1000L

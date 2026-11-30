@@ -1,5 +1,6 @@
 package dev.blockwright.agent.trace
 
+import dev.blockwright.protocol.StatusLines
 import dev.blockwright.agent.AgentStatus
 import dev.blockwright.protocol.AgentProperties
 import net.minecraft.client.KeyMapping
@@ -31,7 +32,7 @@ class MovementTracer(private val out: Path, private val script: InputScript, pri
         startX = player.x
         startY = player.y
         startZ = player.z
-        status.emit("tracing", mapOf("script" to script.name, "ticks" to script.length))
+        status.emit(StatusLines.TRACING, mapOf("script" to script.name, "ticks" to script.length))
     }
 
     /** Called right before vanilla reads the movement keys of this tick. */
@@ -58,7 +59,7 @@ class MovementTracer(private val out: Path, private val script: InputScript, pri
         writer?.close()
         writer = null
         finished = true
-        status.emit("traced", mapOf("ticks" to tick, "file" to out.fileName))
+        status.emit(StatusLines.TRACED, mapOf("ticks" to tick, "file" to out.fileName))
     }
 
     private fun press(options: Options, input: ScriptedInput) {

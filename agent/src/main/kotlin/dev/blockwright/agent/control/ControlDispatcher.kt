@@ -55,7 +55,7 @@ class ControlDispatcher(
         } catch (e: ControlFailure) {
             reply(ErrorMessage(e.code, e.message.orEmpty(), request.id))
         } catch (e: RuntimeException) {
-            reply(ErrorMessage(ErrorCode.INVALID_MESSAGE, "request failed: ${e.javaClass.simpleName}", request.id))
+            reply(ErrorMessage(ErrorCode.INTERNAL_ERROR, "request failed: ${e.javaClass.simpleName}", request.id))
         }
     }
 

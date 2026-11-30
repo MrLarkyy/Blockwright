@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.control
 
+import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.Decoded
 import dev.blockwright.protocol.ProtocolCodec
 import io.ktor.websocket.CloseReason
