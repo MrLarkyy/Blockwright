@@ -21,7 +21,7 @@ import kotlin.time.TimeSource
 
 /**
  * The command scenario of `docs/scenario-steps.md` against real Paper and a real client: a non-op is told it lacks
- * permission, an op's command runs and shows in the player state, the signed path answers, suggestions come from the
+ * permission, an op's command runs and shows in the player state, a command with a system message answers, suggestions come from the
  * client's command tree, and system messages arrive as events. Runs only in `integrationTest` with the user's
  * `-Pblockwright.acceptEula=true`.
  */
@@ -101,8 +101,8 @@ class CommandScenarioIntegrationTest {
                 }
                 eventually("the player in creative mode") { field(call(server, "GET", "/v0/sessions/$id/state/player").body(), "gameMode") == "creative" }
 
-                val signed = call(server, "POST", command, """{"command":"list","feedbackTicks":100}""")
-                assertEquals("ok", field(signed.body(), "status"), signed.body())
+                val listed = call(server, "POST", command, """{"command":"list","feedbackTicks":100}""")
+                assertEquals("ok", field(listed.body(), "status"), listed.body())
 
                 val suggested = call(server, "POST", "/v0/sessions/$id/actions/suggest", """{"text":"gamemode "}""")
                 assertEquals(200, suggested.statusCode(), suggested.body())

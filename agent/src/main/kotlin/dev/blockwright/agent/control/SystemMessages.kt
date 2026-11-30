@@ -8,7 +8,11 @@ import net.minecraft.network.chat.contents.TranslatableContents
 
 /** Entry of the chat-listener mixin: a system message the server sent, on the client thread. */
 object SystemMessages {
-    /** [chat] is true for a message that goes to the chat history; the action bar takes another path in the client. */
+    /**
+     * [chat] is true for a server system message (`ClientPacketListener.handleSystemChat`, `LocalPlayer.sendSystemMessage`
+     * -> `addServerSystemMessage`) and false for `addClientSystemMessage`, which also lands in the chat history but
+     * is unused in 26.3. The action bar goes through `handleOverlay` and never reaches this hook.
+     */
     @JvmStatic
     fun received(message: Component, chat: Boolean) {
         if (!chat) return
