@@ -1,5 +1,6 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.protocol.message.Command
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.EntityInfo
@@ -8,13 +9,20 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Suggest
+import dev.blockwright.protocol.message.Suggestions
 import dev.blockwright.protocol.message.VisibleEntities
+import java.util.concurrent.CompletableFuture
 
 class FakeGame(override var inWorld: Boolean = true) : GameControl {
     val calls = mutableListOf<String>()
     var failure: RuntimeException? = null
     var entities: List<EntityInfo> = emptyList()
     var finish: ((ControlMessage) -> Unit)? = null
+    var rootInTree = true
+    var suggestions = CompletableFuture<Suggestions>()
+    private val window = CommandWindow()
+    private val poll = SuggestionPoll()
 
     private fun record(call: String) {
         calls += call
@@ -37,7 +45,21 @@ class FakeGame(override var inWorld: Boolean = true) : GameControl {
 
     override fun chat(message: String) = record("chat:$message")
 
-    override fun command(command: String) = record("command:$command")
+    override fun command(request: Command, finished: (ControlMessage) -> Unit) {
+        window.run(request, rootInTree, { record("command:${request.command}") }, finished)
+    }
+
+    override fun suggest(request: Suggest, finished: (ControlMessage) -> Unit) {
+        record("suggest:${request.text}")
+        poll.start(request.id, suggestions, finished)
+    }
+
+    override fun systemMessage(line: SystemLine) = window.onMessage(line)
+
+    override fun tick() {
+        window.tick(inWorld)
+        poll.tick(inWorld)
+    }
 
     override fun moveTo(request: MoveTo, finished: (ControlMessage) -> Unit) {
         record("move")

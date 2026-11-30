@@ -11,8 +11,18 @@ class ProtocolVersionTest {
     }
 
     @Test
+    fun `the current version is 1`() {
+        assertEquals(1, ProtocolVersion.CURRENT)
+    }
+
+    @Test
+    fun `version 0 is refused`() {
+        assertEquals("agent speaks protocol 0, orchestrator 1", ProtocolVersion.check(0))
+    }
+
+    @Test
     fun `a mismatch names both versions`() {
-        assertEquals("agent speaks protocol 1, orchestrator 0", ProtocolVersion.check(1))
-        assertEquals("agent speaks protocol 0, orchestrator 1", ProtocolVersion.check(0, supported = 1))
+        assertEquals("agent speaks protocol 1, orchestrator 0", ProtocolVersion.check(1, supported = 0))
+        assertEquals("agent speaks protocol 0, orchestrator 2", ProtocolVersion.check(0, supported = 2))
     }
 }

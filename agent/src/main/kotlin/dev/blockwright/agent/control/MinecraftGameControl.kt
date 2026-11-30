@@ -3,6 +3,7 @@ package dev.blockwright.agent.control
 import dev.blockwright.agent.mixin.MinecraftAccessor
 import dev.blockwright.agent.trace.MovementTracer
 import dev.blockwright.protocol.message.ChunkCoord
+import dev.blockwright.protocol.message.Command
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.EntityInfo
@@ -12,6 +13,7 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.VisibleEntities
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
@@ -28,6 +30,9 @@ class MinecraftGameControl(
     private val mover: MoveToController,
     private val tracing: () -> Boolean,
 ) : GameControl {
+    private val window = CommandWindow()
+    private val poll = SuggestionPoll()
+
     override val inWorld: Boolean get() = client()?.let { it.player != null && it.level != null } == true
 
     override fun currentScreen(id: Long): CurrentScreen {
@@ -91,7 +96,25 @@ class MinecraftGameControl(
 
     override fun chat(message: String) = world().second.connection.sendChat(message)
 
-    override fun command(command: String) = world().second.connection.sendCommand(command)
+    override fun command(request: Command, finished: (ControlMessage) -> Unit) {
+        val connection = world().second.connection
+        val rootInTree = connection.commands.root.getChild(CommandFeedback.root(request.command)) != null
+        window.run(request, rootInTree, { connection.sendCommand(request.command) }, finished)
+    }
+
+    override fun suggest(request: Suggest, finished: (ControlMessage) -> Unit) {
+        val connection = world().second.connection
+        val parse = connection.commands.parse(request.text, connection.suggestionsProvider)
+        val answer = connection.commands.getCompletionSuggestions(parse).thenApply { SuggestionMapping.toMessage(request.id, it) }
+        poll.start(request.id, answer, finished)
+    }
+
+    override fun systemMessage(line: SystemLine) = window.onMessage(line)
+
+    override fun tick() {
+        window.tick(inWorld)
+        poll.tick(inWorld)
+    }
 
     override fun moveTo(request: MoveTo, finished: (ControlMessage) -> Unit) {
         val (_, player) = world()

@@ -4,7 +4,14 @@ import dev.blockwright.protocol.message.Attack
 import dev.blockwright.protocol.message.Chat
 import dev.blockwright.protocol.message.ChunkCoord
 import dev.blockwright.protocol.message.Command
+import dev.blockwright.protocol.message.CommandResult
+import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.ControlMessage
+import dev.blockwright.protocol.message.FeedbackLine
+import dev.blockwright.protocol.message.Suggest
+import dev.blockwright.protocol.message.SuggestionEntry
+import dev.blockwright.protocol.message.Suggestions
+import dev.blockwright.protocol.message.SystemMessage
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
@@ -44,7 +51,17 @@ class ProtocolCodecTest {
         Use(3) to """{"type":"use","id":3}""",
         Attack(4) to """{"type":"attack","id":4}""",
         Chat(5, "bw-hello") to """{"type":"chat","id":5,"message":"bw-hello"}""",
-        Command(6, "me waves") to """{"type":"command","id":6,"command":"me waves"}""",
+        Command(6, "me waves") to """{"type":"command","id":6,"command":"me waves","feedbackTicks":20}""",
+        Command(6, "me waves", 0) to """{"type":"command","id":6,"command":"me waves","feedbackTicks":0}""",
+        Suggest(30, "gamemode ") to """{"type":"suggest","id":30,"text":"gamemode "}""",
+        CommandResult(31, CommandStatus.OK, listOf(FeedbackLine("Set own game mode", "commands.gamemode.success.self"), FeedbackLine("x"))) to
+            """{"type":"command_result","id":31,"status":"ok","feedback":[{"text":"Set own game mode","key":"commands.gamemode.success.self"},{"text":"x"}]}""",
+        CommandResult(32, CommandStatus.NO_FEEDBACK) to """{"type":"command_result","id":32,"status":"no_feedback","feedback":[]}""",
+        Suggestions(33, 9, 0, listOf(SuggestionEntry("creative", "Creative mode"), SuggestionEntry("spectator"))) to
+            """{"type":"suggestions","id":33,"start":9,"length":0,"suggestions":[{"text":"creative","tooltip":"Creative mode"},{"text":"spectator"}],"truncated":false}""",
+        SystemMessage("hi", "chat.type.text") to """{"type":"system_message","text":"hi","key":"chat.type.text"}""",
+        SystemMessage("hi") to """{"type":"system_message","text":"hi"}""",
+        ErrorMessage(ErrorCode.NO_ANSWER, "no suggestions", 34) to """{"type":"error","code":"no_answer","message":"no suggestions","id":34}""",
         GetPlayerState(7) to """{"type":"get_player_state","id":7}""",
         GetLoadedChunks(8) to """{"type":"get_loaded_chunks","id":8}""",
         GetVisibleEntities(9) to """{"type":"get_visible_entities","id":9,"radius":64}""",
@@ -102,6 +119,12 @@ class ProtocolCodecTest {
             """{"type":"chat","id":1,"message":"/op me"}""",
             """{"type":"chat","id":1,"message":"a\nb"}""",
             """{"type":"command","id":1,"command":"/me x"}""",
+            """{"type":"command","id":1,"command":"me x","feedbackTicks":-1}""",
+            """{"type":"command","id":1,"command":"me x","feedbackTicks":201}""",
+            """{"type":"suggest","id":1,"text":"${"x".repeat(257)}"}""",
+            """{"type":"suggest","id":1,"text":"/gamemode"}""",
+            """{"type":"suggest","id":1,"text":"a\u0007b"}""",
+            """{"type":"suggestions","id":1,"start":-1,"length":0,"suggestions":[]}""",
             """{"type":"get_visible_entities","id":1,"radius":0}""",
             """{"type":"get_visible_entities","id":1,"radius":129}""",
             """{"type":"move_to","id":1,"x":1e9,"y":0,"z":0}""",
@@ -118,6 +141,17 @@ class ProtocolCodecTest {
     fun `a message longer than the limit cannot be built`() {
         assertThrows<IllegalArgumentException> { Chat(1, "x".repeat(257)) }
         Chat(1, "x".repeat(256))
+    }
+
+    @Test
+    fun `feedback and suggestions are bounded`() {
+        assertThrows<IllegalArgumentException> { CommandResult(1, CommandStatus.OK, List(33) { FeedbackLine("l") }) }
+        CommandResult(1, CommandStatus.OK, List(32) { FeedbackLine("l") })
+        assertThrows<IllegalArgumentException> { FeedbackLine("x".repeat(257)) }
+        assertThrows<IllegalArgumentException> { SuggestionEntry("x".repeat(129)) }
+        assertThrows<IllegalArgumentException> { Suggestions(1, 0, 0, List(129) { SuggestionEntry("s") }) }
+        assertThrows<IllegalArgumentException> { Command(1, "me x", 201) }
+        Suggest(1, "")
     }
 
     @Test

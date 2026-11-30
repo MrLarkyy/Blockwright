@@ -3,7 +3,13 @@ package dev.blockwright.agent.control
 import dev.blockwright.protocol.message.Attack
 import dev.blockwright.protocol.message.Chat
 import dev.blockwright.protocol.message.Command
+import dev.blockwright.protocol.message.CommandResult
+import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.ControlMessage
+import dev.blockwright.protocol.message.FeedbackLine
+import dev.blockwright.protocol.message.Suggest
+import dev.blockwright.protocol.message.SuggestionEntry
+import dev.blockwright.protocol.message.Suggestions
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.ErrorCode
@@ -40,10 +46,117 @@ class ControlDispatcherTest {
             GetCurrentScreen(1), GetLoadedChunks(2), GetVisibleEntities(3), LookAt(4, 1.0, 2.0, 3.0), Use(5),
         ).forEach(dispatcher::submit)
         dispatcher.drain()
-        listOf(Attack(6), Chat(7, "hi"), Command(8, "time set day")).forEach(dispatcher::submit)
+        listOf(Attack(6), Chat(7, "hi"), Command(8, "time set day", 0)).forEach(dispatcher::submit)
         dispatcher.drain()
         assertEquals(listOf("screen", "chunks", "entities", "look", "use", "attack", "chat:hi", "command:time set day"), game.calls)
-        assertEquals(listOf(4L, 5L, 6L, 7L, 8L), replies.filterIsInstance<Done>().map { it.id })
+        assertEquals(listOf(4L, 5L, 6L, 7L), replies.filterIsInstance<Done>().map { it.id })
+        assertEquals(CommandResult(8, CommandStatus.SENT), replies.filterIsInstance<CommandResult>().single())
+    }
+
+    private fun command(ticks: Int = 20, id: Long = 1) {
+        dispatcher.submit(Command(id, "gamemode creative", ticks))
+        dispatcher.drain()
+    }
+
+    private fun say(text: String, key: String? = null, failure: Boolean = false) = game.systemMessage(SystemLine(text, key, failure))
+
+    private fun ticks(count: Int) = repeat(count) { dispatcher.drain() }
+
+    @Test
+    fun `a command is answered five quiet ticks after its first feedback`(): Unit {
+        command()
+        ticks(2)
+        say("Set own game mode to Creative", "commands.gamemode.success.self")
+        ticks(4)
+        assertTrue(replies.isEmpty())
+        ticks(1)
+        assertEquals(
+            CommandResult(1, CommandStatus.OK, listOf(FeedbackLine("Set own game mode to Creative", "commands.gamemode.success.self"))),
+            replies.single(),
+        )
+    }
+
+    @Test
+    fun `a later message restarts the settle time`(): Unit {
+        command()
+        say("a")
+        ticks(4)
+        say("b")
+        ticks(4)
+        assertTrue(replies.isEmpty())
+        ticks(1)
+        assertEquals(listOf(FeedbackLine("a"), FeedbackLine("b")), (replies.single() as CommandResult).feedback)
+    }
+
+    @Test
+    fun `a silent command gets no_feedback after its feedbackTicks`(): Unit {
+        command(ticks = 10)
+        ticks(9)
+        assertTrue(replies.isEmpty())
+        ticks(1)
+        assertEquals(CommandResult(1, CommandStatus.NO_FEEDBACK), replies.single())
+    }
+
+    @Test
+    fun `a second command while a window is open is busy and the first still completes`(): Unit {
+        command()
+        command(id = 2)
+        assertEquals(ErrorMessage(ErrorCode.BUSY, "another command is waiting for its feedback", 2), replies.single())
+        ticks(20)
+        assertEquals(CommandStatus.NO_FEEDBACK, (replies.last() as CommandResult).status)
+        assertEquals(listOf("command:gamemode creative"), game.calls)
+    }
+
+    @Test
+    fun `leaving the world ends the window with not_in_world`(): Unit {
+        command()
+        ticks(2)
+        game.inWorld = false
+        ticks(1)
+        assertEquals(ErrorMessage(ErrorCode.NOT_IN_WORLD, "the player left the world", 1), replies.single())
+        game.inWorld = true
+        ticks(30)
+        assertEquals(1, replies.size)
+    }
+
+    @Test
+    fun `a command missing from the tree answers no_permission`(): Unit {
+        game.rootInTree = false
+        command()
+        say("Unknown or incomplete command", "command.unknown.command", failure = true)
+        ticks(5)
+        assertEquals(CommandStatus.NO_PERMISSION, (replies.single() as CommandResult).status)
+    }
+
+    @Test
+    fun `a suggest is answered when its future completes`(): Unit {
+        dispatcher.submit(Suggest(1, "gamemode "))
+        dispatcher.drain()
+        ticks(3)
+        assertTrue(replies.isEmpty())
+        val answer = Suggestions(1, 9, 0, listOf(SuggestionEntry("creative")))
+        game.suggestions.complete(answer)
+        ticks(1)
+        assertEquals(answer, replies.single())
+    }
+
+    @Test
+    fun `a suggest nobody answers gives no_answer after 100 ticks`(): Unit {
+        dispatcher.submit(Suggest(1, "gamemode "))
+        dispatcher.drain()
+        ticks(99)
+        assertTrue(replies.isEmpty())
+        ticks(1)
+        assertEquals(ErrorCode.NO_ANSWER, (replies.single() as ErrorMessage).code)
+        assertTrue(game.suggestions.isCancelled)
+    }
+
+    @Test
+    fun `a second suggest while one waits is busy`(): Unit {
+        dispatcher.submit(Suggest(1, "a"))
+        dispatcher.submit(Suggest(2, "b"))
+        dispatcher.drain()
+        assertEquals(ErrorMessage(ErrorCode.BUSY, "another suggest is waiting for its answer", 2), replies.single())
     }
 
     @Test

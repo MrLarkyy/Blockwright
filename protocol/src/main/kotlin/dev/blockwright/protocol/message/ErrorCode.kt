@@ -11,6 +11,7 @@ enum class ErrorCode {
     @SerialName("not_in_world") NOT_IN_WORLD,
     @SerialName("busy") BUSY,
     @SerialName("move_failed") MOVE_FAILED,
+    @SerialName("no_answer") NO_ANSWER,
     @SerialName("version_mismatch") VERSION_MISMATCH,
     @SerialName("handshake_required") HANDSHAKE_REQUIRED,
     @SerialName("too_large") TOO_LARGE,
