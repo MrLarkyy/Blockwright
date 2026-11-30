@@ -13,6 +13,11 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.serialization.kotlinx.json)
+    // The fake client, its spawner and the stand-in agent, shared with the mcp module's tests.
+    testFixturesImplementation(project(":launcher"))
+    testFixturesImplementation(project(":protocol"))
+    testFixturesImplementation(platform(libs.junit.bom))
+    testFixturesImplementation(libs.junit.jupiter)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.websockets)
     testImplementation(libs.swagger.parser)
