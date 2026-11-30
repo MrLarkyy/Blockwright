@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     implementation(project(":protocol"))
-    implementation(libs.kotlin.sdk.server)
+    api(libs.kotlin.sdk.server)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     testImplementation(project(":orchestrator"))
