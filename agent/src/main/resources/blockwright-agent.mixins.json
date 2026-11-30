@@ -19,6 +19,7 @@
     "MultiPackResourceManagerMixin",
     "ParticleEngineMixin",
     "PreferredGraphicsApiMixin",
+    "RealmsClientMixin",
     "ReloadableResourceManagerMixin",
     "RenderSystemMixin",
     "SkinManagerMixin",

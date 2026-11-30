@@ -138,13 +138,13 @@ server's disconnect reason cannot forge a field either.
 | `tracing` / `traced` | movement trace started / written | `script ticks` / `ticks file` |
 | `alert` | Minecraft wanted to show a blocking error box | `reason` (the box's text) |
 | `control` | the agent could not set up or complete its control connection: the url or token is missing or not a loopback `ws` url, or the orchestrator refused the handshake (followed by `stopping` with `control-refused`) | `error` (the text) |
-| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`) |
+| `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`), `skinLookupsBlocked` (the final count) |
 
 `-Dblockwright.identity=offline|microsoft` tells the agent which identity the client runs with. With `offline` the
 agent answers every skin lookup (`SkinManager.get`) with the default skin instead of asking the session service and
-counts them in `skinLookupsBlocked`; only texture I/O is cut. With `microsoft` the launcher keeps `--accessToken 0` in the
+counts them in `skinLookupsBlocked` (a `joined` line may still show 0: the count is final in the `stopping` line, and a `logic` client never renders, so it never looks a skin up); only texture I/O is cut. With `microsoft` the launcher keeps `--accessToken 0` in the
 arguments and the token reaches the client only in `BLOCKWRIGHT_ACCESS_TOKEN`, which a mixin on `Main.main` swaps into
-the arguments in memory.
+the arguments in memory. In the `logic` profile the agent also answers the Realms feature-flag request (`RealmsClient.fetchFeatureFlags`) with an empty set, so the token never leaves for Realms.
 
 A logic client reports `video=dummy gpu=Blockwright_headless sound=off assetReads=0`.
 

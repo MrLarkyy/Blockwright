@@ -28,7 +28,7 @@ object Agent {
     val shutdown = ShutdownCoordinator(
         stopClient = ::stopClient,
         onRequest = { reason ->
-            status.emit(StatusLines.STOPPING, mapOf("reason" to reason))
+            status.emit(StatusLines.STOPPING, mapOf("reason" to reason, "skinLookupsBlocked" to SkinLookups.blockedCount))
             control?.stopping(reason)
         },
     )

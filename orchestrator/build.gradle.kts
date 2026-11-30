@@ -61,4 +61,6 @@ tasks.named<Test>("integrationTest") {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
     providers.gradleProperty("blockwright.it.keepRunDir").orNull?.let { systemProperty("blockwright.it.keepRunDir", it) }
     systemProperty("blockwright.minecraftVersion", libs.versions.minecraft.get())
+    // Sizing of OfflineIdentitiesIntegrationTest: pool limit and number of sessions.
+    for (name in listOf("blockwright.it.clients", "blockwright.it.sessions")) providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
 }

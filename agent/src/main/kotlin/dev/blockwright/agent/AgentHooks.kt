@@ -65,6 +65,10 @@ object AgentHooks {
     @JvmStatic
     fun blocksSkinLookup(): Boolean = SkinLookups.onLookup()
 
+    /** True when the Realms feature-flag call must not be made: a bot has no use for it, and it would carry the access token to Mojang. */
+    @JvmStatic
+    fun blocksRealms(): Boolean = cutsActive
+
     @JvmStatic
     fun withAccessToken(args: Array<String>): Array<String> =
         AccessTokenArgs.apply(args, System.getenv(AgentProperties.ACCESS_TOKEN_ENV))
