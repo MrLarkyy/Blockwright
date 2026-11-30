@@ -1,0 +1,1451 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Blockwright API",
+    "version": "0.0.1",
+    "description": "Sessions on pooled game clients: actions, state and an event stream. Every operation needs `Authorization: Bearer <token>`."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "8080",
+          "description": "The port the API reports at startup."
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "meta"
+    },
+    {
+      "name": "sessions"
+    },
+    {
+      "name": "actions"
+    },
+    {
+      "name": "state"
+    },
+    {
+      "name": "events"
+    }
+  ],
+  "paths": {
+    "/v0/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This document",
+        "tags": [
+          "meta"
+        ],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v0/clients": {
+      "get": {
+        "operationId": "listClients",
+        "summary": "The pooled clients",
+        "tags": [
+          "sessions"
+        ],
+        "responses": {
+          "200": {
+            "description": "Every client the pool runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Client"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v0/sessions": {
+      "get": {
+        "operationId": "listSessions",
+        "summary": "The sessions, oldest first (ended ones stay listed for a while)",
+        "tags": [
+          "sessions"
+        ],
+        "responses": {
+          "200": {
+            "description": "The sessions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Session"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSession",
+        "summary": "Starts a client that joins the server",
+        "tags": [
+          "sessions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSession"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The session, state `starting`; it turns `ready` when the client joined (events `session_ready`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "503": {
+            "$ref": "#/components/responses/PoolFull"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "One session",
+        "tags": [
+          "sessions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endSession",
+        "summary": "Ends the session; its client is stopped in the background",
+        "tags": [
+          "sessions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The session, ended with reason `released`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/move-to": {
+      "post": {
+        "operationId": "moveTo",
+        "summary": "Walks in a straight line to a position",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/MoveFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/look-at": {
+      "post": {
+        "operationId": "lookAt",
+        "summary": "Turns the head towards a position",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookAt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/use": {
+      "post": {
+        "operationId": "use",
+        "summary": "Uses the item in hand or the block in view",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/attack": {
+      "post": {
+        "operationId": "attack",
+        "summary": "Attacks the entity in view",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/chat": {
+      "post": {
+        "operationId": "sendChat",
+        "summary": "Sends a chat line",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/actions/command": {
+      "post": {
+        "operationId": "runCommand",
+        "summary": "Runs a server command",
+        "tags": [
+          "actions"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The client carried the action out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/state/player": {
+      "get": {
+        "operationId": "getPlayerState",
+        "summary": "Position, motion, health and mode of the player",
+        "tags": [
+          "state"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/state/chunks": {
+      "get": {
+        "operationId": "getLoadedChunks",
+        "summary": "The chunks the client has loaded",
+        "tags": [
+          "state"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chunks"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/state/entities": {
+      "get": {
+        "operationId": "getVisibleEntities",
+        "summary": "The entities the client tracks within a radius, the player excluded",
+        "tags": [
+          "state"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128,
+              "default": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entities"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/sessions/{sessionId}/state/screen": {
+      "get": {
+        "operationId": "getCurrentScreen",
+        "summary": "The screen that is open, if any",
+        "tags": [
+          "state"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
+    "/v0/events": {
+      "get": {
+        "operationId": "streamEvents",
+        "tags": [
+          "events"
+        ],
+        "summary": "WebSocket event stream",
+        "description": "Upgrade to a WebSocket (the `Authorization: Bearer` header is required on the upgrade request; a token in the query string is not accepted). Every event is one JSON text frame of the `ApiEvent` schema; frames the client sends are ignored. A client that falls too far behind is closed with code 1013 (try again later).",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "description": "Only the events of this session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Switching protocols; the events follow as text frames."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ServerRef": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "Host name or IP address of the server to join."
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "host",
+          "port"
+        ],
+        "additionalProperties": false
+      },
+      "CreateSession": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "$ref": "#/components/schemas/ServerRef"
+          },
+          "username": {
+            "type": "string",
+            "description": "Offline-mode player name; generated when absent."
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "logic",
+              "reference"
+            ],
+            "description": "Client launch profile; `logic` when absent."
+          }
+        },
+        "required": [
+          "server"
+        ],
+        "additionalProperties": false
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerRef"
+          },
+          "username": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "ready",
+              "ended"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "client": {
+            "type": "string",
+            "description": "Id of the pooled client serving the session."
+          },
+          "endReason": {
+            "type": "string",
+            "enum": [
+              "released",
+              "client_crashed",
+              "client_stopped",
+              "client_unresponsive",
+              "start_failed"
+            ]
+          },
+          "endDetail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "server",
+          "username",
+          "profile",
+          "state",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "Client": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "healthy",
+              "unhealthy",
+              "stopping"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "health"
+        ],
+        "additionalProperties": false
+      },
+      "MoveTo": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          },
+          "tolerance": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 16,
+            "default": 0.5
+          },
+          "timeoutTicks": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12000,
+            "default": 200
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "additionalProperties": false
+      },
+      "LookAt": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "additionalProperties": false
+      },
+      "Chat": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "A chat line; a leading `/` is refused."
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "Command": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "A server command without the leading `/`."
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "ActionResult": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "PlayerState": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          },
+          "yaw": {
+            "type": "number"
+          },
+          "pitch": {
+            "type": "number"
+          },
+          "vx": {
+            "type": "number"
+          },
+          "vy": {
+            "type": "number"
+          },
+          "vz": {
+            "type": "number"
+          },
+          "onGround": {
+            "type": "boolean"
+          },
+          "health": {
+            "type": "number"
+          },
+          "food": {
+            "type": "integer"
+          },
+          "gameMode": {
+            "type": "string"
+          },
+          "dimension": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uuid",
+          "x",
+          "y",
+          "z",
+          "yaw",
+          "pitch",
+          "vx",
+          "vy",
+          "vz",
+          "onGround",
+          "health",
+          "food",
+          "gameMode",
+          "dimension"
+        ],
+        "additionalProperties": false
+      },
+      "ChunkCoord": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "z"
+        ],
+        "additionalProperties": false
+      },
+      "Chunks": {
+        "type": "object",
+        "properties": {
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChunkCoord"
+            }
+          }
+        },
+        "required": [
+          "chunks"
+        ],
+        "additionalProperties": false
+      },
+      "Entity": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "uuid",
+          "name",
+          "x",
+          "y",
+          "z"
+        ],
+        "additionalProperties": false
+      },
+      "Entities": {
+        "type": "object",
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            }
+          }
+        },
+        "required": [
+          "entities"
+        ],
+        "additionalProperties": false
+      },
+      "Screen": {
+        "type": "object",
+        "properties": {
+          "screen": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "Both fields are absent while no screen is open."
+      },
+      "ApiEvent": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Grows by one per event, server-wide."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "session_started",
+              "session_ready",
+              "session_ended",
+              "joined",
+              "disconnected",
+              "screen_changed",
+              "stopping"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Only on `session_ended`: released, client_crashed, client_stopped, client_unresponsive or start_failed."
+          },
+          "detail": {
+            "type": "string",
+            "description": "On `session_ended`, `disconnected` and `stopping`."
+          },
+          "player": {
+            "type": "string",
+            "description": "Only on `joined`."
+          },
+          "screen": {
+            "type": "string",
+            "description": "Only on `screen_changed`."
+          }
+        },
+        "required": [
+          "seq",
+          "type",
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or wrong bearer token (error code `unauthorized`).",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "InvalidRequest": {
+        "description": "The path, query or body is not valid (`invalid_request`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such session (`not_found`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The body is over the size limit (`payload_too_large`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PoolFull": {
+        "description": "No client slot is free (`pool_full`) or the server is shutting down (`unavailable`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Gone": {
+        "description": "The session has ended (`session_ended`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The session has not joined the server yet (`session_not_ready`) or the player is not in a world (`not_in_world`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "The client is busy with another action (`busy`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "MoveFailed": {
+        "description": "The walk could not be completed (`move_failed`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentError": {
+        "description": "The client answered with an error (`agent_error`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AgentTimeout": {
+        "description": "The client did not answer in time (`agent_timeout`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

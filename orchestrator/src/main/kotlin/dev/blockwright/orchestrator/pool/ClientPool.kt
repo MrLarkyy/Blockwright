@@ -58,7 +58,7 @@ class ClientPool(private val spawner: ClientSpawner, private val config: PoolCon
     /** Ends and stops every client, waits for them, then refuses further spawns. */
     override fun close() {
         synchronized(lock) { closed = true }
-        val all = entries.values.toList()
+        val all = ArrayList(entries.values)
         all.forEach { finish(it, ClientEnd(ClientEnd.Kind.RELEASED, "the client pool was closed")) }
         CompletableFuture.allOf(*all.map { it.stopped }.toTypedArray()).join()
         scope.cancel()

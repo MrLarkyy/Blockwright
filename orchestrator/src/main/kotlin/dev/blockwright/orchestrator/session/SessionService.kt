@@ -47,7 +47,7 @@ class SessionService(
 
     fun get(id: String): Session = sessions[id] ?: throw SessionException.NotFound(id)
 
-    fun list(): List<Session> = sessions.values.sortedBy { it.createdAt }
+    fun list(): List<Session> = ArrayList(sessions.values).sortedBy { it.createdAt }
 
     /** Ends the session as released and stops its client in the background; ending an ended session changes nothing. */
     fun end(id: String): Session {

@@ -10,7 +10,9 @@ A WebSocket. The orchestrator listens on `127.0.0.1` (port chosen by the OS), th
 `ws://127.0.0.1:<port>/agent`. The launcher passes the URL as `-Dblockwright.control.url` and a single-use token in the
 environment variable `BLOCKWRIGHT_CONTROL_TOKEN` (never on the command line). The agent sends
 `Authorization: Bearer <token>`; a missing or wrong token gets `401` before the upgrade, a token that was already used
-`409`. The token is 128 random bits (32 hex characters), created per launch.
+`409`. The token is 128 random bits (32 hex characters), created per launch. A token whose launch was cancelled, timed
+out, refused or already welcomed is forgotten at once and gets `401`; a connection admitted just before the launch was
+cancelled is closed with 1000 (`launch cancelled`). The HTTP API on top of this channel is described in `http-api.md`.
 
 One message is one text frame of JSON, at most 64 KiB. Binary frames close the channel with 1003, a larger frame with
 1009. The JSON is strict: the `type` field names the message, unknown or missing fields are rejected.

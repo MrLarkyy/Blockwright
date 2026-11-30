@@ -13,11 +13,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** A service on a real control endpoint with fake clients; every thing it starts is stopped by [close]. */
-class SessionHarness(config: PoolConfig = PoolConfig(), requestTimeout: Duration = 10.seconds) : AutoCloseable {
+class SessionHarness(
+    config: PoolConfig = PoolConfig(),
+    requestTimeout: Duration = 10.seconds,
+    eventCapacity: Int = EventBus.DEFAULT_CAPACITY,
+) : AutoCloseable {
     val endpoint = AgentEndpoint()
     val spawner = FakeClientSpawner(endpoint)
     val pool = ClientPool(spawner, config)
-    val bus = EventBus()
+    val bus = EventBus(eventCapacity)
     val service = SessionService(pool, bus, requestTimeout)
     private val events = bus.subscribe()
 
