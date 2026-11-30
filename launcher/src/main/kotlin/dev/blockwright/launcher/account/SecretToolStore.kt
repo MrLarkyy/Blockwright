@@ -17,7 +17,8 @@ class SecretToolStore(private val runner: ProcessRunner = SystemProcessRunner) :
     }
 
     override fun delete(key: String) {
-        run(listOf(TOOL, "clear", "service", SecretStore.SERVICE, "account", safe(key)), null)
+        val result = run(listOf(TOOL, "clear", "service", SecretStore.SERVICE, "account", safe(key)), null)
+        if (result.exitCode != 0) throw AccountException("the Secret Service refused to remove the sign-in")
     }
 
     private fun run(command: List<String>, stdin: String?): ProcessRunner.Result = try {

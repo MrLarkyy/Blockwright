@@ -119,6 +119,16 @@ class AccountsTest {
     }
 
     @Test
+    fun aRefusedSecretDeletionKeepsTheIndexEntry() {
+        val refusing = SecretToolStore { command, _ -> ProcessRunner.Result(if (command[1] == "clear") 1 else 0, "") }
+        val accounts = accounts(lazyOf(refusing))
+        accounts.login(CLIENT) {}
+
+        assertThrows<AccountException> { accounts.remove("Steve_01") }
+        assertEquals(1, accounts.list().size)
+    }
+
+    @Test
     fun aControlCharacterInAnUnknownReferenceIsNotEchoed() {
         val message = assertThrows<AccountException> { accounts().access("a\u001b[31mb") }.message!!
         assertFalse(message.any { it.isISOControl() })

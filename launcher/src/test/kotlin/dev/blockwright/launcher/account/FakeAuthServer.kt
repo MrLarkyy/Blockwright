@@ -26,7 +26,8 @@ class FakeAuthServer : AutoCloseable {
     @Volatile var entitlements = Reply(200, """{"items":[{"name":"game_minecraft"}]}""")
     @Volatile var profile = Reply(200, """{"id":"$PROFILE_ID","name":"Steve_01"}""")
 
-    private val generation = AtomicInteger(1)
+    private val release = java.util.concurrent.CountDownLatch(1)
+    private val generation =AtomicInteger(1)
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
 
     init {
@@ -53,6 +54,14 @@ class FakeAuthServer : AutoCloseable {
             "/mc/entitlements/mcstore" -> entitlements
             "/mc/minecraft/profile" -> profile
             "/redirect" -> Reply(302, "")
+            "/stall" -> {
+                exchange.sendResponseHeaders(200, 100)
+                exchange.responseBody.write('{'.code)
+                exchange.responseBody.flush()
+                release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                exchange.close()
+                return
+            }
             else -> Reply(404, "{}")
         }
         val bytes = reply.body.toByteArray()
@@ -63,7 +72,10 @@ class FakeAuthServer : AutoCloseable {
         exchange.close()
     }
 
-    override fun close() = server.stop(0)
+    override fun close() {
+        release.countDown()
+        server.stop(0)
+    }
 
     companion object {
         const val MSA_ACCESS = "msa-access-canary"

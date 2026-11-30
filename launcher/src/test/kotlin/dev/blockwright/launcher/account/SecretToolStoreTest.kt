@@ -35,6 +35,13 @@ class SecretToolStoreTest : SecretStoreContract() {
     }
 
     @Test
+    fun aRefusedDeletionIsReported() {
+        val refusing = SecretToolStore { _, _ -> ProcessRunner.Result(1, "") }
+        val error = assertThrows<AccountException> { refusing.delete(key) }
+        assertEquals("the Secret Service refused to remove the sign-in", error.message)
+    }
+
+    @Test
     fun withoutTheToolThereIsNoStoreAndNothingIsWritten() {
         val missing = SecretToolStore { _, _ -> throw IOException("no such file") }
         val error = assertThrows<AccountException> { missing.put(key, Secret(TOKEN)) }

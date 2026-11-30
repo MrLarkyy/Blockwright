@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.net.URI
+import java.time.Duration
 
 class AuthHttpTest {
     private val server = FakeAuthServer()
@@ -41,6 +42,15 @@ class AuthHttpTest {
         server.profile = FakeAuthServer.Reply(200, "{\"pad\":\"" + "p".repeat(70_000) + "\"}")
         val error = assertThrows<AccountException> { http.get(server.base("/mc/minecraft/profile"), Secret("t")) }
         assertEquals("127.0.0.1 answered with too much data", error.message)
+    }
+
+    @Test
+    fun aBodyThatStallsAfterTheHeadersEndsAtTheDeadline() {
+        val quick = AuthHttp(server.endpoints, Duration.ofMillis(700))
+        val started = System.nanoTime()
+        val error = assertThrows<AccountException> { quick.get(server.base("/stall"), Secret("t")) }
+        assertEquals("could not reach 127.0.0.1", error.message)
+        assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(2))
     }
 
     @Test

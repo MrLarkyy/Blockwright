@@ -66,8 +66,11 @@ A name already used by a live session on the same server is `409 identity_in_use
 ends. The access token of an account never appears in the API, the events, a process argument or a log.
 
 A server that authenticates players refuses an offline identity before the join: the session ends at once as
-`online_mode_required` (`endDetail` is the server's text), and the `disconnected` event, which carries the server's
-translation `key`, precedes `session_ended`. A Microsoft identity that is refused, or whose stored sign-in cannot be
+`online_mode_required` (`endDetail` is the disconnect reason, for example the client's own `disconnect.loginFailedInfo`
+text when it cannot authenticate), and the `disconnected` event, which carries the reason's first translation `key`,
+precedes `session_ended`. Compatibility: a plain `username` already used by a live session on the same server, accepted
+before, is now `409 identity_in_use`; a pre-join refusal now ends the session at once with the new `endReason`s and an
+earlier `disconnected` event. A Microsoft identity that is refused, or whose stored sign-in cannot be
 used, ends as `account_rejected`.
 
 ## Commands and suggestions
@@ -147,7 +150,7 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 ```
 
 `seq` grows by one per event, server-wide. `type` is one of `session_started`, `session_ready`, `session_ended`
-(`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`, `key?`: the server's translation key; before the join it precedes `session_ended`),
+(`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`, `key?`: the first translation key of the disconnect reason; before the join it precedes `session_ended`),
 `screen_changed` (`screen?`), `stopping` (`detail`), `system_message` (`message`, `key?`: a non-chat, non-overlay
 server message the client received, at most 8 per tick). Only the fields of the type are present.
 
