@@ -56,7 +56,8 @@ class ControlClient(
 
     fun joined(player: String) = session.sendEvent(Joined(ControlText.cap(player)))
 
-    fun disconnected(reason: String) = session.sendEvent(Disconnected(ControlText.cap(reason)))
+    fun disconnected(reason: String, key: String? = null) =
+        session.sendEvent(Disconnected(ControlText.cap(reason), key?.let(ControlText::cap)))
 
     fun stopping(reason: String) = session.sendEvent(Stopping(ControlText.cap(reason)))
 

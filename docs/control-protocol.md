@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":1,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":1}
+{"type":"hello","version":2,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":2}
 ```
 
 ## Requests (orchestrator to agent)
@@ -96,13 +96,14 @@ No `id`; the agent sends them on its own.
 ```json
 {"type":"joined","player":"bot"}
 {"type":"disconnected","reason":"kicked"}
+{"type":"disconnected","reason":"Failed to log in","key":"disconnect.loginFailedInfo"}
 {"type":"screen_changed","screen":"InventoryScreen"}
 {"type":"screen_changed"}
 {"type":"stopping","reason":"control-closed"}
 {"type":"system_message","text":"Set own game mode to Creative Mode","key":"commands.gamemode.success.self"}
 ```
 
-`joined` is the first tick in a level with a player; `disconnected` the disconnected screen after it; `screen_changed`
+`joined` is the first tick in a level with a player; `disconnected` the disconnected screen, after the join or before it (a refusal such as an online-mode server or a kick during login), with the first translation key in the reason as `key` when it has one; `screen_changed`
 omits `screen` when the screen was closed; `stopping` says why the client is about to stop (the reasons of
 `docs/client-launch.md`); `system_message` is every system message (not overlay, not player chat) the client received, text and
 key cut at 256 characters, at most 8 per client tick (the rest are dropped; command feedback still gets them all).
@@ -149,5 +150,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `1` (`command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `2` (`disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

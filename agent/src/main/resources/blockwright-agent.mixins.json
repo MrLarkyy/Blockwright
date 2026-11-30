@@ -12,6 +12,7 @@
     "KeyboardInputMixin",
     "LoadingOverlayAccessor",
     "LocalPlayerMixin",
+    "MainArgsMixin",
     "MessageBoxMixin",
     "MinecraftAccessor",
     "MinecraftMixin",
@@ -20,6 +21,7 @@
     "PreferredGraphicsApiMixin",
     "ReloadableResourceManagerMixin",
     "RenderSystemMixin",
+    "SkinManagerMixin",
     "SoundEngineMixin",
     "WaitingForPlayerChunkMixin",
     "WindowInitFailedMixin"

@@ -76,6 +76,7 @@ class ProtocolCodecTest {
         CurrentScreen(16) to """{"type":"current_screen","id":16}""",
         Joined("bot") to """{"type":"joined","player":"bot"}""",
         Disconnected("kicked") to """{"type":"disconnected","reason":"kicked"}""",
+        Disconnected("no auth", "disconnect.loginFailedInfo") to """{"type":"disconnected","reason":"no auth","key":"disconnect.loginFailedInfo"}""",
         ScreenChanged("InventoryScreen") to """{"type":"screen_changed","screen":"InventoryScreen"}""",
         ScreenChanged() to """{"type":"screen_changed"}""",
         Stopping("control-closed") to """{"type":"stopping","reason":"control-closed"}""",

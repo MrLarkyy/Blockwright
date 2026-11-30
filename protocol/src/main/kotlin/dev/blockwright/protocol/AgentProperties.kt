@@ -9,4 +9,8 @@ object AgentProperties {
     const val TRACE_SCRIPT = "blockwright.trace.script"
     const val CONTROL_URL = "blockwright.control.url"
     const val CONTROL_TOKEN_ENV = "BLOCKWRIGHT_CONTROL_TOKEN"
+
+    /** `offline` or `microsoft`: which identity the client runs with; `offline` cuts the skin and profile lookups. */
+    const val IDENTITY = "blockwright.identity"
+    const val ACCESS_TOKEN_ENV = "BLOCKWRIGHT_ACCESS_TOKEN"
 }

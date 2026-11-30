@@ -4,6 +4,7 @@ import dev.blockwright.protocol.Decoded
 import dev.blockwright.protocol.ProtocolCodec
 import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.ControlMessage
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.EntityInfo
@@ -54,6 +55,13 @@ class ControlSessionTest {
         assertTrue(session.isReady)
         assertEquals(listOf(hello, Joined("Bot")), transport.messages())
         assertTrue(shutdowns.isEmpty())
+    }
+
+    @Test
+    fun `a disconnect before any join carries its translation key`(): Unit {
+        ready()
+        session.sendEvent(Disconnected("no auth", "disconnect.loginFailedInfo"))
+        assertEquals(listOf(hello, Disconnected("no auth", "disconnect.loginFailedInfo")), transport.messages())
     }
 
     @Test

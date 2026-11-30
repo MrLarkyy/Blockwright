@@ -2,6 +2,7 @@ package dev.blockwright.agent
 
 import com.mojang.blaze3d.systems.RenderSystem
 import dev.blockwright.agent.control.LocalPlayerBody
+import dev.blockwright.agent.control.SystemMessages
 import dev.blockwright.agent.logic.LogicCuts
 import dev.blockwright.agent.mixin.DisconnectedScreenAccessor
 import dev.blockwright.protocol.StatusLines
@@ -12,7 +13,7 @@ import org.lwjgl.sdl.SDLVideo
 /**
  * Watches the end of every client tick and reports the join: `joined` on the first tick with a level, a player and
  * no screen; `failed` (before the join) or `disconnected` (after it) when the disconnected screen opens, with the
- * reason the client shows. Client thread only.
+ * reason the client shows and the first translation key in it; the control link hears of a refusal before the join too. Client thread only.
  */
 object ClientTicker {
     private var joined = false
@@ -33,9 +34,11 @@ object ClientTicker {
         if (joined && player != null && player.onGround()) Agent.tracer?.begin(player)
         if (!ended && screen is DisconnectedScreen) {
             ended = true
-            val reason = (screen as DisconnectedScreenAccessor).blockwrightDetails().reason().string
-            Agent.status.emit(if (joined) StatusLines.DISCONNECTED else StatusLines.FAILED, mapOf("reason" to reason))
-            if (joined) Agent.control?.disconnected(reason)
+            val component = (screen as DisconnectedScreenAccessor).blockwrightDetails().reason()
+            val reason = component.string
+            val key = SystemMessages.keyOf(component)
+            Agent.status.emit(if (joined) StatusLines.DISCONNECTED else StatusLines.FAILED, buildMap { put("reason", reason); key?.let { put("key", it) } })
+            Agent.control?.disconnected(reason, key)
         }
         if (player == null) Agent.mover.cancel("the player left the world") else if (Agent.mover.isActive) Agent.mover.tick(LocalPlayerBody(player))
         Agent.control?.onClientTick(minecraft)
@@ -49,5 +52,6 @@ object ClientTicker {
         "sound" to if (Agent.profile.cutsActive) "off" else "on",
         "assetReads" to LogicCuts.assetReadCount,
         "soundLoadsBlocked" to LogicCuts.blockedSoundLoadCount,
+        "skinLookupsBlocked" to SkinLookups.blockedCount,
     )
 }

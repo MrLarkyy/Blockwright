@@ -124,13 +124,19 @@ server's disconnect reason cannot forge a field either.
 | state | when | fields |
 |---|---|---|
 | `starting` | Fabric pre-launch | `profile` |
-| `joined` | first tick in a level with a player and no screen | `profile player video gpu sound assetReads soundLoadsBlocked` |
-| `failed` | disconnected screen before the join, or Minecraft cannot create its window or GPU backend | `reason` |
-| `disconnected` | disconnected screen after the join | `reason` |
+| `joined` | first tick in a level with a player and no screen | `profile player video gpu sound assetReads soundLoadsBlocked skinLookupsBlocked` |
+| `failed` | disconnected screen before the join, or Minecraft cannot create its window or GPU backend | `reason`, `key` (first translation key of the reason, when it has one) |
+| `disconnected` | disconnected screen after the join | `reason`, `key` |
 | `tracing` / `traced` | movement trace started / written | `script ticks` / `ticks file` |
 | `alert` | Minecraft wanted to show a blocking error box | `reason` (the box's text) |
 | `control` | the agent could not set up or complete its control connection: the url or token is missing or not a loopback `ws` url, or the orchestrator refused the handshake (followed by `stopping` with `control-refused`) | `error` (the text) |
 | `stopping` | a stop was requested | `reason` (`stdin-closed`, `parent-exited`, `control-closed`, `control-unreachable`, `control-refused`) |
+
+`-Dblockwright.identity=offline|microsoft` tells the agent which identity the client runs with. With `offline` the
+agent answers every skin lookup (`SkinManager.get`) with the default skin instead of asking the session service and
+counts them in `skinLookupsBlocked`; only texture I/O is cut. With `microsoft` the launcher keeps `--accessToken 0` in the
+arguments and the token reaches the client only in `BLOCKWRIGHT_ACCESS_TOKEN`, which a mixin on `Main.main` swaps into
+the arguments in memory.
 
 A logic client reports `video=dummy gpu=Blockwright_headless sound=off assetReads=0`.
 
