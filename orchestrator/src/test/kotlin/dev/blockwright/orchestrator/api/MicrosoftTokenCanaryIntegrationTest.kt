@@ -23,6 +23,7 @@ import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.SecureRandom
+import java.time.Instant
 import java.util.HexFormat
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -69,6 +70,7 @@ class MicrosoftTokenCanaryIntegrationTest {
         val artefacts = RealClients.artefacts.resolve("token-canary")
         artefacts.toFile().deleteRecursively()
         val captured = CapturedStreams()
+        val started = Instant.now().minusSeconds(1)
         try {
             RealClients.startServer("token-canary").use { game ->
                 val transport = JdkHttpTransport(DownloadPolicy())
@@ -81,10 +83,21 @@ class MicrosoftTokenCanaryIntegrationTest {
                     api.awaitReady(id)
 
                     val pid = api.pids().getValue(id)
-                    val info = ProcessHandle.of(pid).orElseThrow().info()
-                    val commandLine = (info.arguments().map { it.joinToString(" ") }.orElse("")) + " " + info.commandLine().orElse("")
-                    assertNoCanary("client process arguments", commandLine)
-                    val argFile = checkNotNull(argFileOf(commandLine)) { "no client argfile found" }
+                    val handle = ProcessHandle.of(pid).orElseThrow()
+                    val commandLines = mutableSetOf<String>()
+                    val deadline = System.nanoTime() + INFO_WAIT.toNanos()
+                    var commandLine: String
+                    do {
+                        val info = handle.info()
+                        commandLine = (info.arguments().map { it.joinToString(" ") }.orElse("")) + " " + info.commandLine().orElse("")
+                        commandLines += commandLine
+                        assertNoCanary("client process arguments", commandLine)
+                        if (ARGFILE.containsMatchIn(commandLine)) break
+                        Thread.sleep(INFO_POLL_MILLIS)
+                    } while (System.nanoTime() < deadline)
+                    val argFile = checkNotNull(argFileOf(commandLine, started)) {
+                        "no client argfile found for pid $pid after $INFO_WAIT; process info seen: ${commandLines.map { it.take(ARGS_SHOWN) }}"
+                    }
                     assertTrue(argFile.exists(), "argfile $argFile")
                     assertNoCanary("the client argfile", Files.readString(argFile))
                     assertNoCanaryIn(checkNotNull(argFile.parent), "the client run directory")
@@ -127,11 +140,12 @@ class MicrosoftTokenCanaryIntegrationTest {
     }
 
     /** The `@argfile` of the command line; Windows does not always show another process's arguments, so the temporary run directory is the fallback. */
-    private fun argFileOf(commandLine: String): Path? {
-        Regex("""@(\S+client\.args)""").find(commandLine)?.groupValues?.get(1)?.let { return Path.of(it) }
+    private fun argFileOf(commandLine: String, notBefore: Instant): Path? {
+        ARGFILE.find(commandLine)?.groupValues?.get(1)?.let { return Path.of(it) }
         val tmp = Path.of(System.getProperty("java.io.tmpdir"))
         return Files.list(tmp).use { entries ->
-            entries.asSequence().filter { it.fileName.toString().startsWith("blockwright-client-") }.map { it.resolve("client.args") }.filter { it.exists() }.toList()
+            entries.asSequence().filter { it.fileName.toString().startsWith("blockwright-client-") }.map { it.resolve("client.args") }
+                .filter { it.exists() && Files.getLastModifiedTime(it).toInstant() >= notBefore }.toList()
         }.singleOrNull()
     }
 
@@ -194,6 +208,10 @@ class MicrosoftTokenCanaryIntegrationTest {
     }
 
     private companion object {
+        val INFO_WAIT: java.time.Duration = java.time.Duration.ofSeconds(10)
+        const val INFO_POLL_MILLIS = 200L
+        const val ARGS_SHOWN = 300
+        val ARGFILE = Regex("""@(\S+client\.args)""")
         const val NAME = "bw_canary"
         const val DISCOVERY_PATH = "/minecraft/client"
         const val ATTRIBUTES_PATH = "/player/attributes"
