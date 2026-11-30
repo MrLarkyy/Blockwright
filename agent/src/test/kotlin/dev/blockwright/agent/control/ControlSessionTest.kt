@@ -2,6 +2,7 @@ package dev.blockwright.agent.control
 
 import dev.blockwright.protocol.Decoded
 import dev.blockwright.protocol.ProtocolCodec
+import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
@@ -25,7 +26,7 @@ class ControlSessionTest {
         fun messages(): List<ControlMessage> = sent.map { (ProtocolCodec.decode(it) as Decoded.Message).message }
     }
 
-    private val hello = Hello(0, "1.0", "26.3", "logic")
+    private val hello = Hello(ProtocolVersion.CURRENT, "1.0", "26.3", "logic")
     private val transport = RecordingTransport()
     private val game = FakeGame()
     private val shutdowns = mutableListOf<String>()
@@ -35,7 +36,7 @@ class ControlSessionTest {
 
     private fun ready() {
         session.onOpen()
-        session.onFrame(ProtocolCodec.encode(Welcome(0)))
+        session.onFrame(ProtocolCodec.encode(Welcome(ProtocolVersion.CURRENT)))
     }
 
     @Test
@@ -58,8 +59,8 @@ class ControlSessionTest {
     @Test
     fun `an error instead of a welcome is reported and stops the client`(): Unit {
         session.onOpen()
-        session.onFrame(ProtocolCodec.encode(ErrorMessage(ErrorCode.VERSION_MISMATCH, "agent speaks protocol 0, orchestrator 1")))
-        assertEquals(listOf("agent speaks protocol 0, orchestrator 1"), reports)
+        session.onFrame(ProtocolCodec.encode(ErrorMessage(ErrorCode.VERSION_MISMATCH, "agent speaks protocol 1, orchestrator 2")))
+        assertEquals(listOf("agent speaks protocol 1, orchestrator 2"), reports)
         assertEquals(listOf("control-refused"), shutdowns)
         assertEquals(listOf(1000), transport.closes)
     }
@@ -78,7 +79,7 @@ class ControlSessionTest {
         session.onFrame(ProtocolCodec.encode(GetCurrentScreen(5)))
         dispatcher.drain()
         assertEquals(listOf("screen"), game.calls)
-        session.onFrame(ProtocolCodec.encode(Welcome(0)))
+        session.onFrame(ProtocolCodec.encode(Welcome(ProtocolVersion.CURRENT)))
         assertEquals(ErrorCode.INVALID_MESSAGE, (transport.messages().last() as ErrorMessage).code)
     }
 

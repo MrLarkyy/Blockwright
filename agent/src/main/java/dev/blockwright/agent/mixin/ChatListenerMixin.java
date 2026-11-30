@@ -1,6 +1,6 @@
 package dev.blockwright.agent.mixin;
 
-import dev.blockwright.agent.control.SystemMessages;
+import dev.blockwright.agent.AgentHooks;
 import net.minecraft.client.multiplayer.chat.ChatListener;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ChatListenerMixin {
     @Inject(method = "handleSystemMessage", at = @At("HEAD"))
     private void blockwright$systemMessage(Component message, boolean chat, CallbackInfo info) {
-        SystemMessages.received(message, chat);
+        AgentHooks.onSystemMessage(message, chat);
     }
 }
