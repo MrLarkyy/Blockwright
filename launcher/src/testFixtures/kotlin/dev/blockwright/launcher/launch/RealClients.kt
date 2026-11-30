@@ -75,6 +75,7 @@ object RealClients {
         username: String,
         artifactDir: Path,
         trace: TraceRequest? = null,
+        control: ControlEndpoint? = null,
     ) = ClientLaunchConfig(
         version = version,
         agentJar = agent,
@@ -84,6 +85,7 @@ object RealClients {
         username = username,
         artifactDir = artifactDir,
         trace = trace,
+        control = control,
         keepRunDir = System.getProperty("blockwright.it.keepRunDir") == "true",
     )
 

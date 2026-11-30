@@ -6,6 +6,11 @@ plugins {
 dependencies {
     implementation(project(":launcher"))
     implementation(project(":server-runner"))
+    implementation(project(":protocol"))
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
+    implementation(libs.ktor.server.websockets)
+    testImplementation(testFixtures(project(":launcher")))
 }
 
 val benchMain = "dev.blockwright.orchestrator.bench.BenchMain"
@@ -36,4 +41,13 @@ tasks.register<JavaExec>("bench") {
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
     outputs.upToDateWhen { false }
+}
+
+// The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.
+tasks.named<Test>("integrationTest") {
+    val agentJar = project(":agent").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    inputs.file(agentJar)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
+    providers.gradleProperty("blockwright.it.keepRunDir").orNull?.let { systemProperty("blockwright.it.keepRunDir", it) }
+    systemProperty("blockwright.minecraftVersion", libs.versions.minecraft.get())
 }
