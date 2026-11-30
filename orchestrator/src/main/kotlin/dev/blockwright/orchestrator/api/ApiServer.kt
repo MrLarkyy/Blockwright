@@ -1,10 +1,12 @@
 package dev.blockwright.orchestrator.api
 
+import dev.blockwright.launcher.account.AccountSource
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.pool.ClientPool
 import dev.blockwright.orchestrator.pool.ClientSpawner
 import dev.blockwright.orchestrator.pool.PoolConfig
 import dev.blockwright.orchestrator.session.EventBus
+import dev.blockwright.orchestrator.session.Identities
 import dev.blockwright.orchestrator.session.SessionService
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -26,10 +28,11 @@ class ApiServer(
     requestTimeout: Duration = 10.seconds,
     private val beforePoolClose: () -> Unit = {},
     private val onClose: () -> Unit = {},
+    accounts: AccountSource? = null,
 ) : AutoCloseable {
     private val bus = EventBus()
     private val pool = ClientPool(spawner, poolConfig)
-    private val service = SessionService(pool, bus, requestTimeout)
+    private val service = SessionService(pool, bus, requestTimeout, Identities(accounts))
     private val server = embeddedServer(CIO, port = config.port, host = config.host) {
         blockwrightApi(service, bus, config.token, config.maxBodyBytes)
     }

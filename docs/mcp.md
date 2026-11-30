@@ -59,7 +59,8 @@ The tools are built when the server starts from the API's own `/v0/openapi.json`
 `getOpenApi` and the `streamEvents` WebSocket becomes a tool named after its operation id in snake case (`createSession`
 becomes `create_session`, `listEvents` becomes `list_events`), with the path, query and body parameters as its
 arguments. A new API operation therefore appears as a tool without a change here. An unknown argument is refused
-(`invalid_arguments`) before any request is made.
+(`invalid_arguments`) before any request is made. `create_session` takes `identity` (`{type, name | pool | account}`,
+`http-api.md`) next to `username`; a Microsoft account must have been signed in with `blockwright account login` first.
 
 A 2xx answer becomes text content (a `image/*` answer becomes image content). Any other status is an error result
 carrying the API's error body unchanged (`session_ended`, `busy`, `agent_timeout`, ...); an unreachable API is

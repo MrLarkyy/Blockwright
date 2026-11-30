@@ -25,6 +25,12 @@ against real Paper and a real client.
 | game mode | `gamemode <survival\|creative\|adventure\|spectator> <player>` | the `GameMode` enum, a valid player name |
 | teleport | `tp <player> <x> <y> <z>` | finite numbers within 30 000 000, three decimals |
 
+## Joining
+
+A client joins with `createSession` (`identity` in `http-api.md`). `{"type":"offline","pool":"bot"}` gives the names
+`bot1`, `bot2`, ... in order, so a scenario gets the same player names on every run against a fresh API. A server in
+online mode answers an offline identity with the session end `online_mode_required`.
+
 ## Reading a result
 
 `command` answers what the client heard from the server during the feedback window, not a server-side exit code: a

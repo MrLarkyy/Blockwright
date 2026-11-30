@@ -28,7 +28,7 @@ Unknown fields are refused.
 |---|---|---|
 | `getOpenApi` | `GET /v0/openapi.json` | 200 |
 | `listClients` | `GET /v0/clients` | 200 `[{id, health, session?, pid?}]` |
-| `createSession` | `POST /v0/sessions` `{server:{host,port}, username?, profile?}` | 201 session, state `starting` |
+| `createSession` | `POST /v0/sessions` `{server:{host,port}, username?, identity?, profile?}` | 201 session, state `starting` |
 | `listSessions` | `GET /v0/sessions` | 200, oldest first |
 | `getSession` | `GET /v0/sessions/{sessionId}` | 200 |
 | `endSession` | `DELETE /v0/sessions/{sessionId}` | 202, session ended as `released` |
@@ -45,10 +45,30 @@ Unknown fields are refused.
 | `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
-`...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `profile`, `state`, `createdAt`, `client`
+`...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `uuid`, `identity`, `profile`, `state`, `createdAt`, `client`
 and, once ended, `endReason` and `endDetail`. `username` defaults to a generated `bw_...` name (offline mode, 3-16
 characters of `A-Za-z0-9_`); `profile` is `logic` (default) or `reference` (`client-launch.md`). Values the protocol
 refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `400`.
+
+## Identity
+
+`identity` says who joins; it replaces `username` (giving both is `400`). It is one of:
+
+| body | meaning |
+|---|---|
+| `{"type":"offline","name":"bot_1"}` | an offline-mode player of that name (3-16 of `A-Za-z0-9_`), same as `username` |
+| `{"type":"offline","pool":"bot"}` | the next free name `bot1`, `bot2`, ... (`pool` is 1-12 of `A-Za-z0-9_`; the counter counts up per prefix and is not reused while the API runs) |
+| `{"type":"microsoft","account":"Notch"}` | a stored Microsoft account (`accounts.md`), by name or UUID |
+
+Exactly one of `name`, `pool`, `account` goes with its `type`; anything else is `400`, as is an unknown account. The
+session shows `identity` `{type, pool?, account?}` and the player `uuid` (the offline UUID for offline names).
+A name already used by a live session on the same server is `409 identity_in_use`; it is free again when that session
+ends. The access token of an account never appears in the API, the events, a process argument or a log.
+
+A server that authenticates players refuses an offline identity before the join: the session ends at once as
+`online_mode_required` (`endDetail` is the server's text), and the `disconnected` event, which carries the server's
+translation `key`, precedes `session_ended`. A Microsoft identity that is refused, or whose stored sign-in cannot be
+used, ends as `account_rejected`.
 
 ## Commands and suggestions
 
@@ -72,6 +92,7 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 | 401 | `unauthorized` | missing or wrong token |
 | 404 | `not_found` | unknown session or path |
 | 405 | `method_not_allowed` | the path exists but not for this method |
+| 409 | `identity_in_use` | a live session on the same server already holds that name or account, or a pool is used up |
 | 409 | `session_not_ready` | the session has not joined yet |
 | 409 | `not_in_world` | the client's player is not in a world |
 | 410 | `session_ended` | the session has ended |
@@ -99,6 +120,8 @@ event, for the first of these reasons:
 | `client_stopped` | the client announced `stopping` and closed the channel cleanly, or closed it on its own |
 | `client_unresponsive` | `probeFailures` health probes in a row got no answer |
 | `start_failed` | the launch failed, the client did not join within `startTimeout`, or it disconnected before joining (`endDetail` holds the reason) |
+| `online_mode_required` | an offline identity was refused before joining because the server authenticates players |
+| `account_rejected` | a Microsoft identity was refused by the server, or its account could not be used |
 
 After the end the client is stopped (process tree killed, run directory removed) and its pool slot is free. Ended
 sessions stay listed; the last 100 are kept.
@@ -124,7 +147,7 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 ```
 
 `seq` grows by one per event, server-wide. `type` is one of `session_started`, `session_ready`, `session_ended`
-(`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`),
+(`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`, `key?`: the server's translation key; before the join it precedes `session_ended`),
 `screen_changed` (`screen?`), `stopping` (`detail`), `system_message` (`message`, `key?`: a non-chat, non-overlay
 server message the client received, at most 8 per tick). Only the fields of the type are present.
 

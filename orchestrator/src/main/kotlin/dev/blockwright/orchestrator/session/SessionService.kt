@@ -1,9 +1,7 @@
 package dev.blockwright.orchestrator.session
 
 import dev.blockwright.launcher.launch.ClientLaunchConfig
-import dev.blockwright.launcher.launch.LaunchException
 import dev.blockwright.launcher.launch.LaunchProfile
-import dev.blockwright.launcher.launch.OfflineUuid
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.pool.ClientPool
 import dev.blockwright.orchestrator.pool.SpawnRequest
@@ -28,17 +26,28 @@ class SessionService(
     private val pool: ClientPool,
     private val bus: EventBus,
     private val requestTimeout: Duration = 10.seconds,
+    private val identities: Identities = Identities(),
 ) {
     private val sessions = ConcurrentHashMap<String, Session>()
     private val retired = ArrayDeque<String>()
 
     /** Reserves a client and returns the session in state `starting`; it turns `ready` when the client joined the server. */
     fun create(request: SessionRequest): Session {
-        val username = request.username ?: generatedName()
         val profile = profile(request.profile)
-        validate(request, username)
-        val session = Session(UUID.randomUUID().toString(), request.host, request.port, username, profile.agentProfile, Instant.now())
-        session.client = pool.spawn(SpawnRequest(request.host, request.port, username, profile), SessionClientListener(session, bus, ::finish))
+        validate(request)
+        val reservation = identities.reserve(request.host, request.port, identityOf(request))
+        val identity = reservation.identity
+        val session = Session(UUID.randomUUID().toString(), request.host, request.port, identity, profile.agentProfile, Instant.now())
+        session.reservation = reservation
+        session.client = try {
+            pool.spawn(
+                SpawnRequest(request.host, request.port, identity.name, profile, identity.uuid.takeIf { identity.type == IdentityType.MICROSOFT }?.toString()),
+                SessionClientListener(session, bus, ::finish),
+            )
+        } catch (e: Exception) {
+            reservation.release()
+            throw e
+        }
         sessions[session.id] = session
         bus.publish(ApiEventType.SESSION_STARTED, session.id)
         session.announced.countDown()
@@ -122,12 +131,12 @@ class SessionService(
         }
     }
 
-    private fun validate(request: SessionRequest, username: String) {
-        try {
-            OfflineUuid.validate(username)
-        } catch (e: LaunchException) {
-            throw IllegalArgumentException(e.message, e)
-        }
+    private fun identityOf(request: SessionRequest): IdentityRequest {
+        require(request.username == null || request.identity == null) { "give either username or identity, not both" }
+        return request.identity ?: IdentityRequest.OfflineName(request.username ?: generatedName())
+    }
+
+    private fun validate(request: SessionRequest) {
         require(ClientLaunchConfig.isValidHost(request.host)) { "host must be a host name or IP address" }
         require(request.port in 1..MAX_PORT) { "port must be 1-$MAX_PORT" }
     }

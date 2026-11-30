@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.api
 import dev.blockwright.launcher.ResolveRequest
 import dev.blockwright.launcher.VersionResolver
 import dev.blockwright.launcher.cache.CacheLayout
+import dev.blockwright.launcher.account.Accounts
 import dev.blockwright.launcher.download.Downloader
 import dev.blockwright.launcher.download.JdkHttpTransport
 import dev.blockwright.launcher.launch.ClientLauncher
@@ -27,10 +28,11 @@ object LocalApi {
         val transport = JdkHttpTransport(policy)
         val artifacts = options.runRoot?.let { Files.createTempDirectory(it, RUN_PREFIX) } ?: Files.createTempDirectory(RUN_PREFIX)
         val endpoint = AgentEndpoint()
+        val accounts = options.accounts ?: DeferredAccounts { Accounts.forUser() }
         val spawner = ResolvingClientSpawner(
             resolve = { resolver(options, cache, transport).resolve(ResolveRequest(options.minecraftVersion)) },
             spawnerFor = { version ->
-                LauncherClientSpawner(ClientLauncher(cache, Downloader(transport, policy)), endpoint, version, options.agentJar, artifacts)
+                LauncherClientSpawner(ClientLauncher(cache, Downloader(transport, policy)), endpoint, version, options.agentJar, artifacts, accounts::access)
             },
         )
         return try {
@@ -38,6 +40,7 @@ object LocalApi {
                 options.config,
                 spawner,
                 endpoint,
+                accounts = accounts,
                 beforePoolClose = {
                     spawner.close()
                     transport.abort()

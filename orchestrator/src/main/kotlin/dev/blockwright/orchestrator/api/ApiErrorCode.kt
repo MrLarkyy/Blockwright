@@ -11,6 +11,7 @@ enum class ApiErrorCode(val wire: String, val status: HttpStatusCode) {
     PAYLOAD_TOO_LARGE("payload_too_large", HttpStatusCode.PayloadTooLarge),
     SESSION_NOT_READY("session_not_ready", HttpStatusCode.Conflict),
     SESSION_ENDED("session_ended", HttpStatusCode.Gone),
+    IDENTITY_IN_USE("identity_in_use", HttpStatusCode.Conflict),
     POOL_FULL("pool_full", HttpStatusCode.ServiceUnavailable),
     UNAVAILABLE("unavailable", HttpStatusCode.ServiceUnavailable),
     NOT_IN_WORLD("not_in_world", HttpStatusCode.Conflict),

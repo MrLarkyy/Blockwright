@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.api
 
+import dev.blockwright.launcher.launch.OfflineUuid
 import dev.blockwright.orchestrator.pool.PoolConfig
 import dev.blockwright.orchestrator.session.ApiEventType
 import dev.blockwright.protocol.message.Joined
@@ -8,6 +9,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -128,6 +130,24 @@ class SessionApiTest {
             val error = response.bodyAsText().json()["error"]!!.toString()
             assertTrue("\"code\":\"not_found\"" in error)
             assertTrue(fixture.token.reveal() !in error)
+        }
+    }
+
+    @Test
+    fun aLiveNameIsRefusedWith409IdentityInUseAndTheSessionShowsItsIdentity() {
+        fixture.run {
+            val first = client.call(HttpMethod.Post, "/v0/sessions", create("bot_1"))
+            val body = first.bodyAsText().json()
+            assertEquals("bot_1", body["username"]!!.jsonPrimitive.content)
+            assertEquals("offline", body["identity"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+            assertEquals(OfflineUuid.of("bot_1").toString(), body["uuid"]!!.jsonPrimitive.content)
+
+            val second = client.call(HttpMethod.Post, "/v0/sessions", create("BOT_1"))
+            assertEquals(HttpStatusCode.Conflict, second.status)
+            assertTrue("\"identity_in_use\"" in second.bodyAsText())
+
+            val pooled = client.call(HttpMethod.Post, "/v0/sessions", """{"server":{"host":"127.0.0.1","port":25565},"identity":{"type":"offline","pool":"bot"}}""")
+            assertEquals("bot1", pooled.bodyAsText().json()["username"]!!.jsonPrimitive.content)
         }
     }
 }

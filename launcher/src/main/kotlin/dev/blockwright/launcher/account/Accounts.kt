@@ -16,7 +16,7 @@ class Accounts(
     private val msa: DeviceCodeLogin,
     private val minecraft: MinecraftAuth,
     private val nowMillis: () -> Long = System::currentTimeMillis,
-) {
+) : AccountSource {
     private class Cached(val token: Secret, val usableUntilMillis: Long)
 
     private val cache = ConcurrentHashMap<UUID, Cached>()
@@ -40,7 +40,7 @@ class Accounts(
         return record
     }
 
-    fun list(): List<AccountRecord> = index.list()
+    override fun list(): List<AccountRecord> = index.list()
 
     /** [ref] is a profile name (any case) or a UUID. */
     fun remove(ref: String) {
@@ -53,7 +53,7 @@ class Accounts(
         }
     }
 
-    fun access(ref: String): OnlineAccess {
+    override fun access(ref: String): OnlineAccess {
         val record = find(ref)
         val uuid = UUID.fromString(record.uuid)
         synchronized(lockOf(uuid)) {

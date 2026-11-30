@@ -7,4 +7,6 @@ sealed class SessionException(message: String) : RuntimeException(message) {
     class NotReady(id: String) : SessionException("session '$id' has not joined the server yet")
 
     class Ended(id: String) : SessionException("session '$id' has ended")
+
+    class IdentityInUse(message: String) : SessionException(message)
 }

@@ -24,7 +24,11 @@ internal class SessionClientListener(
 
     override fun ended(end: ClientEnd) {
         session.announced.await()
-        finish(session, EndReason.of(end.kind), Texts.cut(end.detail))
+        if (end.key != null && end.key != ClientEnd.ACCOUNT_REJECTED_KEY && session.state != SessionState.ENDED) {
+            // The pool ends the session on a refusal before this listener's own event handler runs, so the event is published here.
+            bus.publish(ApiEventType.DISCONNECTED, session.id, detail = end.detail, key = end.key)
+        }
+        finish(session, RefusalKeys.reason(end, session.identity.type), Texts.cut(end.detail))
     }
 
     private fun forward(event: AgentEvent) {
@@ -34,7 +38,7 @@ internal class SessionClientListener(
                 bus.publish(ApiEventType.JOINED, session.id, player = event.player)
                 if (session.markReady()) bus.publish(ApiEventType.SESSION_READY, session.id)
             }
-            is Disconnected -> bus.publish(ApiEventType.DISCONNECTED, session.id, detail = event.reason)
+            is Disconnected -> bus.publish(ApiEventType.DISCONNECTED, session.id, detail = event.reason, key = event.key)
             is ScreenChanged -> bus.publish(ApiEventType.SCREEN_CHANGED, session.id, screen = event.screen)
             is Stopping -> bus.publish(ApiEventType.STOPPING, session.id, detail = event.reason)
             is SystemMessage -> bus.publish(ApiEventType.SYSTEM_MESSAGE, session.id, message = event.text, key = event.key)
