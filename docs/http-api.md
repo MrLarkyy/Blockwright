@@ -41,6 +41,7 @@ Unknown fields are refused.
 | `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
 | `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
+| `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
 `...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `profile`, `state`, `createdAt`, `client`
@@ -114,5 +115,11 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 `screen_changed` (`screen?`), `stopping` (`detail`). Only the fields of the type are present.
 
 Each subscriber has a queue of 256 events. One that falls further behind is closed with code 1013 (try again later);
-the others are not affected. Events are not replayed: a client reads `getSession` for the current state after it
+the others are not affected. The stream does not replay: a client reads `getSession` for the current state after it
 connects.
+
+`GET /v0/sessions/{sessionId}/events?after=<seq>` answers `{"events":[...]}` with the events of that session whose `seq`
+is above `after`, oldest first, for clients that poll (the MCP adapter's `list_events`). The last 256 events of a
+session are retained, and are dropped when the session leaves the list of kept ended sessions. An older `after` than
+the retained window returns what is left, so a poller that falls more than 256 events behind misses the gap. An unknown
+session is `404`, a negative or non-numeric `after` `400`.

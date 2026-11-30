@@ -20,6 +20,15 @@ Gradle runs on JDK 17 or newer; the JDK 25 toolchain is found locally or downloa
 ./gradlew build
 ```
 
+## MCP quick start
+
+```
+./gradlew :cli:installDist
+claude mcp add blockwright -- "$PWD/cli/build/install/blockwright/bin/blockwright" mcp
+```
+
+Details, options and tokens: [docs/mcp.md](docs/mcp.md).
+
 Performance budgets and the benchmark harness: [docs/benchmark.md](docs/benchmark.md).
 
 Downloaded client files go to `%LOCALAPPDATA%\blockwright\cache` (Windows), `~/Library/Caches/blockwright` (macOS)
