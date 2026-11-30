@@ -47,7 +47,13 @@ internal class AgentSocket(private val handshake: AgentHandshake, private val ex
             }
             is AgentHandshake.Outcome.Accepted -> {
                 channel.send(ProtocolCodec.encode(outcome.reply))
-                AgentLink(outcome.hello, channel).also { expectation.link.complete(it) }
+                val link = AgentLink(outcome.hello, channel)
+                if (expectation.link.complete(link)) {
+                    link
+                } else {
+                    channel.close(CloseCodes.NORMAL, "launch cancelled")
+                    null
+                }
             }
         }
     }

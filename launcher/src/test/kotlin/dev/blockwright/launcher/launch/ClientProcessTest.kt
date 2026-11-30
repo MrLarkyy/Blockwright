@@ -98,6 +98,12 @@ class ClientProcessTest {
     }
 
     @Test
+    fun onExitCompletesWithExitCode() {
+        val client = start("exit")
+        assertEquals(3, client.onExit().get(60, TimeUnit.SECONDS))
+    }
+
+    @Test
     fun aSilentClientTimesOutAndIsStopped() {
         val client = start("silent", stopTimeout = 200.milliseconds)
         val error = assertThrows<ClientStartException> { client.awaitJoined(500.milliseconds) }

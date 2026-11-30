@@ -61,10 +61,39 @@ class AgentEndpointTest {
     }
 
     @Test
-    fun `a token admits one connection and the second gets 409`(): Unit {
+    fun `a token admits one connection and a welcomed token gets 401`(): Unit {
         val (control, link) = endpoint.expect()
         welcomed(control, link)
-        assertEquals(409, status(TestAgentClient.connect(control.url, "Bearer ${control.token}")))
+        assertEquals(0, endpoint.pendingExpectations)
+        assertEquals(401, status(TestAgentClient.connect(control.url, "Bearer ${control.token}")))
+    }
+
+    @Test
+    fun `a cancelled expectation is removed and its token gets 401`(): Unit {
+        val (control, link) = endpoint.expect()
+        assertEquals(1, endpoint.pendingExpectations)
+        link.cancel(false)
+        assertEquals(0, endpoint.pendingExpectations)
+        assertEquals(401, status(TestAgentClient.connect(control.url, "Bearer ${control.token}")))
+    }
+
+    @Test
+    fun `a hello after the launch was cancelled is closed with 1000`(): Unit {
+        val (control, link) = endpoint.expect()
+        val agent = connected(control)
+        link.cancel(false)
+        agent.send(hello)
+        assertEquals(1000, agent.closed.get(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `closing fails the pending links and empties the endpoint`(): Unit {
+        AgentEndpoint().use { other ->
+            val (_, link) = other.expect()
+            other.close()
+            assertInstanceOf(AgentRefusedException::class.java, assertInstanceOf(ExecutionException::class.java, runCatching { link.get(10, TimeUnit.SECONDS) }.exceptionOrNull()).cause)
+            assertEquals(0, other.pendingExpectations)
+        }
     }
 
     @Test
