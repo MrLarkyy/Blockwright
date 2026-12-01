@@ -51,7 +51,7 @@ class SessionService(
             throw e
         }
         sessions[session.id] = session
-        bus.publish(ApiEventType.SESSION_STARTED, session.id)
+        bus.publish(session.id, EventPayload.SessionStarted)
         session.announced.countDown()
         return session
     }
@@ -118,7 +118,7 @@ class SessionService(
 
     private fun finish(session: Session, reason: EndReason, detail: String?) {
         if (!session.end(reason, detail)) return
-        bus.publish(ApiEventType.SESSION_ENDED, session.id, reason = reason.wire, detail = detail)
+        bus.publish(session.id, EventPayload.SessionEnded(reason.wire, detail))
         retire(session)
     }
 

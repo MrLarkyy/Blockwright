@@ -21,30 +21,9 @@ class EventBus(private val capacity: Int = DEFAULT_CAPACITY) {
     fun subscribe(session: String? = null): EventSubscription =
         EventSubscription(session, capacity) { subscribers.remove(it) }.also { subscribers += it }
 
-    fun publish(
-        type: ApiEventType,
-        session: String,
-        reason: String? = null,
-        detail: String? = null,
-        player: String? = null,
-        screen: String? = null,
-        message: String? = null,
-        key: String? = null,
-        pack: String? = null,
-        url: String? = null,
-        hash: String? = null,
-        required: Boolean? = null,
-        status: String? = null,
-        prompt: String? = null,
-        cause: String? = null,
-        dimension: String? = null,
-        previousDimension: String? = null,
-    ): ApiEvent = synchronized(lock) {
-        val event = ApiEvent(
-            ++seq, type, session, reason, Texts.cut(detail), Texts.cut(player), Texts.cut(screen), Texts.cut(message), Texts.cut(key),
-            Texts.cut(pack), Texts.cut(url), Texts.cut(hash), required, status, Texts.cut(prompt),
-            cause, Texts.cut(dimension), Texts.cut(previousDimension),
-        )
+    /** Numbers [payload] for [session], keeps it and hands it to every subscriber. */
+    fun publish(session: String, payload: EventPayload): ApiEvent = synchronized(lock) {
+        val event = payload.toEvent(++seq, session)
         val kept = history.getOrPut(session) { ArrayDeque() }
         kept.addLast(event)
         if (kept.size > RETAINED) kept.removeFirst()
