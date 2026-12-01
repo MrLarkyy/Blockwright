@@ -102,23 +102,12 @@ class McpCommandTest {
             val options = McpOptions(apiUrl = URI("http://127.0.0.1:${api.port}"), apiToken = api.token.reveal())
 
             val exit = CompletableFuture.supplyAsync { run(options, batch.byteInputStream()) }
-            try { exit.get(12, TimeUnit.SECONDS) } catch (e: Exception) { dump(); throw e }
 
             assertEquals(BlockwrightCli.EXIT_OK, exit.get(30, TimeUnit.SECONDS), stderr.toString())
             val output = lines(stdout)
             assertEquals(2, output.size, stdout.toString())
             assertTrue("create_session" in output[1], output[1].take(300))
         }
-    }
-
-    private fun dump() {
-        val sb = StringBuilder()
-        for ((t, st) in Thread.getAllStackTraces()) {
-            sb.appendLine(t.name)
-            st.forEach { sb.appendLine("  $it") }
-        }
-        sb.appendLine("STDERR " + stderr.toString())
-        java.io.File("C:/Users/tadea/Documents/Claude/blockwright/.journal/tmp/BW-19-dump5.txt").writeText(sb.toString())
     }
 
     private fun awaitLines(count: Int) {

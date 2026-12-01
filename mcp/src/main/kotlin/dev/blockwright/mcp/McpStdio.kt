@@ -45,12 +45,9 @@ object McpStdio {
                 delay(CLOSE_GRACE_MILLIS)
                 ended.complete(Unit)
             }
-            System.err.println("DBG created")
             ended.await()
-            System.err.println("DBG ended inputEnded=${inputEnded.isCompleted}")
             grace.cancel()
             withTimeoutOrNull(CLOSE_GRACE_MILLIS) { server.close() }
-            System.err.println("DBG closed")
         }
     }
 
