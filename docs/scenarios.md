@@ -12,10 +12,13 @@ client: {identity: {type: offline, pool: bot}, profile: logic, resourcePackPolic
 timeoutSeconds: 300
 detectors: {loadingScreen: true}
 steps:
-  - chat: {message: "hello from ${player}"}
-  - wait: {seconds: 2}
-  - wait_for: {event: joined, timeoutSeconds: 30}
+  - command: {command: list}
+  - wait_for: {event: system_message, timeoutSeconds: 30}
+  - wait: {ticks: 10}
 ```
+
+A `wait_for` sees the events that arrived since the step before it began, so it catches what that step caused (here the
+server's answer to `list`), but not what happened before: wait for `joined` only in the first step.
 
 ## Fields
 

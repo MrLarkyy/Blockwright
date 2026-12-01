@@ -173,5 +173,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `3` (the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `4` (`level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

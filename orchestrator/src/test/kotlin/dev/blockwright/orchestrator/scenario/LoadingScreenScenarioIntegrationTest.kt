@@ -8,13 +8,17 @@ import dev.blockwright.orchestrator.api.ApiServer
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.pool.LauncherClientSpawner
 import dev.blockwright.orchestrator.session.EndReason
+import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 
 /**
  * The loading-screen detector against real Paper and a real client: a dimension change is a loading screen but not a
@@ -41,6 +45,12 @@ class LoadingScreenScenarioIntegrationTest {
         }
     }
 
+    private fun parse(xml: String): Document {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        return factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+    }
+
     @Test
     fun aDimensionChangeIsNotAFinding() = run("dimension-change") { result, api ->
         assertEquals(ResultStatus.PASSED, result.status, result.toString())
@@ -56,9 +66,15 @@ class LoadingScreenScenarioIntegrationTest {
         assertEquals(listOf(ResultStatus.PASSED, ResultStatus.PASSED, ResultStatus.PASSED, ResultStatus.PASSED), result.steps.map { it.status }, result.toString())
         assertEquals(EndReason.RELEASED, api.sessions.get(result.session!!).endReason)
 
-        val junit = JUnitXml.render(result)
-        assertTrue(junit.contains("<testcase classname=\"reconnect\" name=\"detector loading_screen\""), junit)
-        assertTrue(junit.contains("<failure"), junit)
+        val suite = parse(JUnitXml.render(result)).documentElement
+        assertEquals("5", suite.getAttribute("tests"))
+        assertEquals("1", suite.getAttribute("failures"))
+        assertEquals("0", suite.getAttribute("errors"))
+        assertEquals("0", suite.getAttribute("skipped"))
+        val detector = (0 until suite.getElementsByTagName("testcase").length).map { suite.getElementsByTagName("testcase").item(it) as Element }
+            .single { it.getAttribute("name") == "detector loading_screen" }
+        assertEquals(1, detector.getElementsByTagName("failure").length)
+        assertTrue(detector.textContent.contains("reconnect"), detector.textContent)
         val dir = Files.createTempDirectory("blockwright-reports")
         try {
             assertEquals(2, ScenarioReports.write(result, dir).size)

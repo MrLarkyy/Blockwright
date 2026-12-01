@@ -12,18 +12,28 @@ internal class SessionEvents(private val bus: EventBus, private val session: Str
 
     /** Delivers events until [close]; throws [EventsLostException] when the subscription was cut off for lagging. */
     suspend fun collect(onEvent: (ApiEvent) -> Unit) {
-        var last = 0L
-        for (event in bus.recent(session)) {
-            onEvent(event)
-            last = event.seq
-        }
-        for (event in subscription.events) {
-            if (event.seq <= last) continue
-            onEvent(event)
-            last = event.seq
-        }
+        for (event in bus.recent(session)) deliver(event, onEvent)
+        for (event in subscription.events) deliver(event, onEvent)
         if (subscription.overflowed) throw EventsLostException()
     }
+
+    /** Delivers what was already published and is waiting; call it once [collect] has stopped. */
+    fun drain(onEvent: (ApiEvent) -> Unit) {
+        bus.recent(session).forEach { deliver(it, onEvent) }
+        while (true) {
+            val event = subscription.events.tryReceive().getOrNull() ?: break
+            deliver(event, onEvent)
+        }
+    }
+
+    @Synchronized
+    private fun deliver(event: ApiEvent, onEvent: (ApiEvent) -> Unit) {
+        if (event.seq <= last) return
+        last = event.seq
+        onEvent(event)
+    }
+
+    private var last = 0L
 
     override fun close() = subscription.close()
 }

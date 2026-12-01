@@ -237,4 +237,12 @@ class ScenarioLoaderTest {
     fun `a missing file is invalid`(@TempDir dir: Path) {
         assertThrows<ScenarioInvalidException> { ScenarioLoader.load(dir.resolve("nope.yaml")) }
     }
+
+    @Test
+    fun `a directory is invalid with a problem at the root, not an io exception`(@TempDir dir: Path) {
+        val failure = assertThrows<ScenarioInvalidException> { ScenarioLoader.load(dir) }
+
+        assertEquals("/", failure.problems.single().path)
+        assertTrue(failure.problems.single().message.contains("not a file"), failure.message)
+    }
 }

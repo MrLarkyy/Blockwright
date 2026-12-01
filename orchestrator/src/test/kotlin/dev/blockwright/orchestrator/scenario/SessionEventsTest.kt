@@ -33,6 +33,22 @@ class SessionEventsTest {
     }
 
     @Test
+    fun `drain delivers what was published and not yet read, once`() {
+        val bus = EventBus()
+        bus.publish(ApiEventType.SESSION_STARTED, "s")
+        val events = SessionEvents(bus, "s")
+        bus.publish(ApiEventType.SESSION_READY, "s")
+        bus.publish(ApiEventType.JOINED, "s")
+        val seen = ArrayList<ApiEvent>()
+
+        events.drain { seen += it }
+        events.drain { seen += it }
+        events.close()
+
+        assertEquals(listOf(ApiEventType.SESSION_STARTED, ApiEventType.SESSION_READY, ApiEventType.JOINED), seen.map { it.type })
+    }
+
+    @Test
     fun `a subscriber that fell behind is reported, not silently completed`() {
         val bus = EventBus(capacity = 2)
         val events = SessionEvents(bus, "s")

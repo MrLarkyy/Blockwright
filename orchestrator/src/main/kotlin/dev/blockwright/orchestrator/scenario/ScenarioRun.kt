@@ -66,6 +66,7 @@ internal class ScenarioRun(
                 }
                 body.cancelAndJoin()
                 pump.cancelAndJoin()
+                events.drain(::observe)
                 when (outcome) {
                     null -> timeoutMessage()
                     COMPLETED -> broken

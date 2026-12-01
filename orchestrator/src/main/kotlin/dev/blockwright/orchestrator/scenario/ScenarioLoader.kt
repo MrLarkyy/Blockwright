@@ -27,13 +27,14 @@ object ScenarioLoader {
     private val json = Json { classDiscriminator = "type" }
 
     fun load(path: Path, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {
-        val size = try {
-            Files.size(path)
+        val bytes = try {
+            if (!Files.isRegularFile(path)) throw ScenarioInvalidException("/", "${path.fileName} is not a file")
+            if (Files.size(path) > MAX_BYTES) throw tooLarge()
+            Files.readAllBytes(path)
         } catch (e: java.io.IOException) {
             throw ScenarioInvalidException("/", "cannot read ${path.fileName}: ${e.message}")
         }
-        if (size > MAX_BYTES) throw tooLarge()
-        return load(Files.readAllBytes(path), options)
+        return load(bytes, options)
     }
 
     fun load(bytes: ByteArray, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {

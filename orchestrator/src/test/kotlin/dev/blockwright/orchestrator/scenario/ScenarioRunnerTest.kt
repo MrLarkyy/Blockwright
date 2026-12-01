@@ -108,6 +108,24 @@ class ScenarioRunnerTest {
     }
 
     @Test
+    fun `a reconnect published just before the last step ends is still a finding`() {
+        repeat(10) {
+            val result = runBlocking {
+                val running = async(Dispatchers.Default) { runner.run(scenario(ChatStep("x"))) }
+                ScriptedAgent.join(harness.spawner, "bot_1") { request, agent ->
+                    login(agent)
+                    login(agent)
+                    Done(request.id)
+                }
+                running.await()
+            }
+
+            assertEquals(ResultStatus.FAILED, result.status, result.toString())
+            assertEquals("reconnect", result.findings.single().cause)
+        }
+    }
+
+    @Test
     fun `a dimension change and a join are not findings`() {
         val result = run(scenario(WaitStep(seconds = 1)), during = { _, agent ->
             login(agent)

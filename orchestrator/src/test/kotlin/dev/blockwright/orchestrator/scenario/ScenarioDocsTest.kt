@@ -1,7 +1,16 @@
 package dev.blockwright.orchestrator.scenario
 
+import dev.blockwright.orchestrator.session.SessionHarness
+import dev.blockwright.protocol.message.Command
+import dev.blockwright.protocol.message.CommandResult
+import dev.blockwright.protocol.message.CommandStatus
+import dev.blockwright.protocol.message.Done
+import dev.blockwright.protocol.message.SystemMessage
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -25,6 +34,31 @@ class ScenarioDocsTest {
 
         assertTrue(blocks.isNotEmpty())
         blocks.forEach { ScenarioLoader.load(it.toByteArray(), ScenarioLoadOptions()) }
+    }
+
+    @Test
+    fun `the lead example of scenarios_md passes against a client that answers like a server`() {
+        val harness = SessionHarness()
+        try {
+            val scenario = ScenarioLoader.load(yamlBlocks(docs("scenarios.md")).first().toByteArray(), ScenarioLoadOptions())
+            val result = runBlocking {
+                val running = async(Dispatchers.Default) { ScenarioRunner(harness.service, harness.bus).run(scenario) }
+                ScriptedAgent.join(harness.spawner, "bot1") { request, agent ->
+                    if (request is Command) {
+                        agent.send(SystemMessage("There are 0 of a max of 20 players online"))
+                        CommandResult(request.id, CommandStatus.OK)
+                    } else {
+                        Done(request.id)
+                    }
+                }
+                running.await()
+            }
+
+            assertEquals(ResultStatus.PASSED, result.status, result.toString())
+            assertEquals(3, result.steps.size)
+        } finally {
+            harness.close()
+        }
     }
 
     @Test

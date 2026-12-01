@@ -3,7 +3,14 @@ package dev.blockwright.cli
 import dev.blockwright.orchestrator.api.ApiConfig
 import dev.blockwright.orchestrator.api.ApiServer
 import dev.blockwright.orchestrator.control.AgentEndpoint
+import dev.blockwright.orchestrator.control.TestAgentClient
 import dev.blockwright.orchestrator.pool.FakeClientSpawner
+import dev.blockwright.orchestrator.scenario.ScriptedAgent
+import dev.blockwright.protocol.message.AgentReply
+import dev.blockwright.protocol.message.AgentRequest
+import dev.blockwright.protocol.message.Done
+import dev.blockwright.protocol.message.LevelLoading
+import dev.blockwright.protocol.message.LevelTrigger
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
@@ -61,6 +68,59 @@ class RunCommandTest {
     fun `a missing file exits 2`(@TempDir dir: Path) {
         assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(dir.resolve("absent.yaml"))))
         assertEquals(0, started.get())
+    }
+
+    @Test
+    fun `a directory instead of a file exits 2`(@TempDir dir: Path) {
+        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(dir)))
+        assertEquals(0, started.get())
+        assertTrue(stderr.toString().contains("not a file"), stderr.toString())
+    }
+
+    private fun runWithAgent(dir: Path, text: String, reports: Path, answer: (AgentRequest, TestAgentClient) -> AgentReply?): Int {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint)
+        val player = Thread { ScriptedAgent.join(spawner, "bot1", answer) }.apply { isDaemon = true; start() }
+        val exit = run(RunOptions(file(dir, text), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
+        player.join(10_000)
+        return exit
+    }
+
+    private val joined = """
+        scenario: 0
+        name: cli-run
+        server: {host: 127.0.0.1, port: 25565}
+        timeoutSeconds: 30
+        steps:
+          - chat: {message: hello}
+          - wait: {ticks: 1}
+    """.trimIndent()
+
+    @Test
+    fun `a run that holds exits 0 and writes a passed result`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+
+        val exit = runWithAgent(dir, joined, reports) { request, _ -> Done(request.id) }
+
+        assertEquals(RunCommand.EXIT_PASSED, exit, stderr.toString())
+        assertTrue(Files.readString(reports.resolve("result.json")).contains("\"status\": \"passed\""))
+        assertTrue(stdout.toString().contains("scenario cli-run: passed"), stdout.toString())
+    }
+
+    @Test
+    fun `a second login is a reconnect finding and exits 1`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+
+        val exit = runWithAgent(dir, joined, reports) { request, agent ->
+            agent.send(LevelLoading(LevelTrigger.LOGIN, "minecraft:overworld"))
+            agent.send(LevelLoading(LevelTrigger.LOGIN, "minecraft:overworld"))
+            Done(request.id)
+        }
+
+        assertEquals(RunCommand.EXIT_FAILED, exit, stderr.toString())
+        assertTrue(Files.readString(reports.resolve("result.json")).contains("\"cause\": \"reconnect\""))
+        assertTrue(Files.readString(reports.resolve("junit.xml")).contains("<failure"))
+        assertTrue(stderr.toString().contains("reconnect"), stderr.toString())
     }
 
     @Test

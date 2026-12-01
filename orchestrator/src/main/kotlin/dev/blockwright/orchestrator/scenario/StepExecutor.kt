@@ -38,6 +38,7 @@ internal class StepExecutor(
     suspend fun execute(step: ScenarioStep): StepOutcome {
         val from = maxOf(previousStart, lastMatch + 1)
         previousStart = log.size
+        log.discardBefore(from)
         return try {
             run(step, from)
         } catch (e: SessionException) {
