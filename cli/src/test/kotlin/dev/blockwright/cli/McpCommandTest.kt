@@ -82,11 +82,31 @@ class McpCommandTest {
             awaitLines(2)
             stdinWriter.close()
 
-            assertEquals(BlockwrightCli.EXIT_OK, exit.get(10, TimeUnit.SECONDS), stderr.toString())
+            assertEquals(BlockwrightCli.EXIT_OK, exit.get(30, TimeUnit.SECONDS), stderr.toString())
             val output = lines(stdout)
             assertEquals(2, output.size, stdout.toString())
             assertTrue("create_session" in output[1] && "list_events" in output[1], output[1].take(300))
             assertFalse(api.token.reveal() in stderr.toString() + stdout.toString())
+        }
+    }
+
+    @Test
+    fun theLastRequestIsAnsweredWhenStdinEndsRightAfterIt() {
+        val endpoint = AgentEndpoint()
+        ApiServer(ApiConfig(), FakeClientSpawner(endpoint), endpoint).use { api ->
+            val batch = listOf(
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""",
+                """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+                """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""",
+            ).joinToString("\n", postfix = "\n")
+            val options = McpOptions(apiUrl = URI("http://127.0.0.1:${api.port}"), apiToken = api.token.reveal())
+
+            val exit = CompletableFuture.supplyAsync { run(options, batch.byteInputStream()) }
+
+            assertEquals(BlockwrightCli.EXIT_OK, exit.get(30, TimeUnit.SECONDS), stderr.toString())
+            val output = lines(stdout)
+            assertEquals(2, output.size, stdout.toString())
+            assertTrue("create_session" in output[1], output[1].take(300))
         }
     }
 

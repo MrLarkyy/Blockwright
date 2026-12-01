@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":2,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":2}
+{"type":"hello","version":3,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":3}
 ```
 
 ## Requests (orchestrator to agent)
@@ -101,12 +101,28 @@ No `id`; the agent sends them on its own.
 {"type":"screen_changed"}
 {"type":"stopping","reason":"control-closed"}
 {"type":"system_message","text":"Set own game mode to Creative Mode","key":"commands.gamemode.success.self"}
+{"type":"resource_pack_offered","id":"3f2b8c1e-5d44-4c1a-9a0e-7b1d2c3e4f50","url":"http://127.0.0.1:8080/pack.zip","hash":"da39a3ee5e6b4b0d3255bfef95601890afd80709","required":true,"prompt":"Please accept"}
+{"type":"resource_pack_status","id":"3f2b8c1e-5d44-4c1a-9a0e-7b1d2c3e4f50","status":"failed_download","reason":"hash_mismatch"}
+{"type":"resource_pack_removed","id":"3f2b8c1e-5d44-4c1a-9a0e-7b1d2c3e4f50"}
+{"type":"resource_pack_removed"}
 ```
 
 `joined` is the first tick in a level with a player; `disconnected` the disconnected screen, after the join or before it (a refusal such as an online-mode server or a kick during login), with the first translation key in the reason as `key` when it has one; `screen_changed`
 omits `screen` when the screen was closed; `stopping` says why the client is about to stop (the reasons of
 `docs/client-launch.md`); `system_message` is every system message (not overlay, not player chat) the client received, text and
 key cut at 256 characters, at most 8 per client tick (the rest are dropped; command feedback still gets them all).
+
+Resource packs: `resource_pack_offered` is a server push (`id` a canonical lowercase UUID, `url` at most 256 characters and
+without userinfo, `hash` at most 64, `required`, `prompt?` at most 256); the agent answers the server itself, by the policy
+the launcher set with `-Dblockwright.resourcePackPolicy` (`accept`, `decline`, `fail_download`, `timeout`), and reports each
+answer as `resource_pack_status` (`status` one of `accepted`, `downloaded`, `successfully_loaded`, `declined`,
+`failed_download`, `invalid_url`, `discarded`, `failed_reload`; `reason?`, at most 64 characters of `[a-z0-9_]`, only on a
+failure: `policy`, `too_large`, `timeout`, `hash_mismatch`, `redirect_refused`, `http_<code>`, `io_error`, `too_many_packs`). `resource_pack_removed` is the server
+dropping one pack (`id`) or all (no `id`); it sends no status. A URL that is not http(s) or is malformed gets only
+`invalid_url`, under every policy. Under `accept` the download runs on its own thread and only the answer goes through the client
+thread; the body is read for its SHA-1 and never written or applied. At most 16 packs are pending per client; a push beyond
+that is answered `accepted` then `failed_download` (`too_many_packs`). A result arriving after a disconnect, a removal or a
+replacement of the same `id` is dropped without a status.
 
 ## Error codes
 
@@ -150,5 +166,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `2` (`disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `3` (the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

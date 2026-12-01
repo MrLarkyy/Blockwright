@@ -33,6 +33,12 @@ class CreateSessionBodyTest {
     }
 
     @Test
+    fun theResourcePackPolicyIsPassedOnAndAbsentByDefault() {
+        assertEquals("decline", parse(""","resourcePackPolicy":"decline"""").toRequest().resourcePackPolicy)
+        assertNull(parse("").toRequest().resourcePackPolicy)
+    }
+
+    @Test
     fun usernameTogetherWithIdentityIsInvalid() {
         invalid(""","username":"a_b","identity":{"type":"offline","pool":"bot"}""")
     }

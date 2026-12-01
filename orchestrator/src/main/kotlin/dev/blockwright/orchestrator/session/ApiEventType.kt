@@ -13,4 +13,7 @@ enum class ApiEventType {
     @SerialName("screen_changed") SCREEN_CHANGED,
     @SerialName("stopping") STOPPING,
     @SerialName("system_message") SYSTEM_MESSAGE,
+    @SerialName("resource_pack_offered") RESOURCE_PACK_OFFERED,
+    @SerialName("resource_pack_status") RESOURCE_PACK_STATUS,
+    @SerialName("resource_pack_removed") RESOURCE_PACK_REMOVED,
 }

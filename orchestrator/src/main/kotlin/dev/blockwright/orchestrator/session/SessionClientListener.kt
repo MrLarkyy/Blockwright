@@ -6,6 +6,9 @@ import dev.blockwright.orchestrator.pool.ClientListener
 import dev.blockwright.protocol.message.AgentEvent
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Joined
+import dev.blockwright.protocol.message.ResourcePackOffered
+import dev.blockwright.protocol.message.ResourcePackRemoved
+import dev.blockwright.protocol.message.ResourcePackStatus
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.Stopping
 import dev.blockwright.protocol.message.SystemMessage
@@ -41,6 +44,13 @@ internal class SessionClientListener(
             is Disconnected -> bus.publish(ApiEventType.DISCONNECTED, session.id, detail = event.reason, key = event.key)
             is ScreenChanged -> bus.publish(ApiEventType.SCREEN_CHANGED, session.id, screen = event.screen)
             is Stopping -> bus.publish(ApiEventType.STOPPING, session.id, detail = event.reason)
+            is ResourcePackOffered -> bus.publish(
+                ApiEventType.RESOURCE_PACK_OFFERED, session.id, pack = event.id, url = event.url, hash = event.hash, required = event.required, prompt = event.prompt,
+            )
+            is ResourcePackStatus -> bus.publish(
+                ApiEventType.RESOURCE_PACK_STATUS, session.id, pack = event.id, status = event.status.name.lowercase(), detail = event.reason,
+            )
+            is ResourcePackRemoved -> bus.publish(ApiEventType.RESOURCE_PACK_REMOVED, session.id, pack = event.id)
             is SystemMessage -> bus.publish(ApiEventType.SYSTEM_MESSAGE, session.id, message = event.text, key = event.key)
         }
     }

@@ -5,6 +5,7 @@ import dev.blockwright.launcher.launch.LaunchProfile
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.pool.ClientPool
 import dev.blockwright.orchestrator.pool.SpawnRequest
+import dev.blockwright.protocol.ResourcePackPolicy
 import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.ErrorCode
@@ -34,14 +35,15 @@ class SessionService(
     /** Reserves a client and returns the session in state `starting`; it turns `ready` when the client joined the server. */
     fun create(request: SessionRequest): Session {
         val profile = profile(request.profile)
+        val policy = policy(request.resourcePackPolicy)
         validate(request)
         val reservation = identities.reserve(request.host, request.port, identityOf(request))
         val identity = reservation.identity
-        val session = Session(UUID.randomUUID().toString(), request.host, request.port, identity, profile.agentProfile, Instant.now())
+        val session = Session(UUID.randomUUID().toString(), request.host, request.port, identity, profile.agentProfile, policy, Instant.now())
         session.reservation = reservation
         session.client = try {
             pool.spawn(
-                SpawnRequest(request.host, request.port, identity.name, profile, identity.uuid.takeIf { identity.type == IdentityType.MICROSOFT }?.toString()),
+                SpawnRequest(request.host, request.port, identity.name, profile, identity.uuid.takeIf { identity.type == IdentityType.MICROSOFT }?.toString(), policy),
                 SessionClientListener(session, bus, ::finish),
             )
         } catch (e: Exception) {
@@ -145,6 +147,12 @@ class SessionService(
         val wanted = name ?: LaunchProfile.LOGIC.agentProfile
         return LaunchProfile.entries.firstOrNull { it.agentProfile == wanted }
             ?: throw IllegalArgumentException("profile must be one of ${LaunchProfile.entries.joinToString { it.agentProfile }}")
+    }
+
+    private fun policy(name: String?): ResourcePackPolicy {
+        val wanted = name ?: ResourcePackPolicy.ACCEPT.wire
+        return ResourcePackPolicy.entries.firstOrNull { it.wire == wanted }
+            ?: throw IllegalArgumentException("resourcePackPolicy must be one of ${ResourcePackPolicy.entries.joinToString { it.wire }}")
     }
 
     private fun generatedName() = "bw_" + UUID.randomUUID().toString().take(GENERATED_SUFFIX)

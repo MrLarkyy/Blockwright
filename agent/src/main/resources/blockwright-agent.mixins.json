@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ChatListenerMixin",
+    "ClientCommonPacketListenerImplMixin",
     "ClientLevelMixin",
     "DisconnectedScreenAccessor",
     "GameRendererMixin",

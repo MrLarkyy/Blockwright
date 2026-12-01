@@ -38,7 +38,9 @@ class OpenApiOperationsTest {
         assertEquals(setOf("host", "port"), server.getValue("properties").jsonObject.keys)
         assertFalse("\$ref" in server)
         assertEquals(listOf("server"), schema.required)
-        assertEquals(setOf("server", "username", "identity", "profile"), schema.properties!!.keys)
+        assertEquals(setOf("server", "username", "identity", "profile", "resourcePackPolicy"), schema.properties!!.keys)
+        val policy = schema.properties!!.getValue("resourcePackPolicy").jsonObject
+        assertEquals(listOf("accept", "decline", "fail_download", "timeout"), policy.getValue("enum").jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test

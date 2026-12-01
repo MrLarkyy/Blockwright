@@ -12,5 +12,8 @@ object AgentProperties {
 
     /** `offline` or `microsoft`: which identity the client runs with; `offline` cuts the skin and profile lookups. */
     const val IDENTITY = "blockwright.identity"
+
+    /** `accept`, `decline`, `fail_download` or `timeout`: how the client answers every resource pack the server pushes. */
+    const val RESOURCE_PACK_POLICY = "blockwright.resourcePackPolicy"
     const val ACCESS_TOKEN_ENV = "BLOCKWRIGHT_ACCESS_TOKEN"
 }

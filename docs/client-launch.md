@@ -100,6 +100,7 @@ not overridden (a loopback `servicesUrl` on the `OnlineAccess` is a test seam). 
 | `blockwright.control.url` | launcher | `ws://127.0.0.1:<port>/agent` of the orchestrator's control endpoint (only with `ClientLaunchConfig.control`) |
 | `BLOCKWRIGHT_CONTROL_TOKEN` (environment) | launcher | single-use bearer token for that endpoint; never on the command line |
 | `blockwright.identity` | launcher | `offline` or `microsoft` |
+| `blockwright.resourcePackPolicy` | launcher | `accept`, `decline`, `fail_download` or `timeout`: how the agent answers a server's resource pack (`http-api.md`); unset leaves the game's own handling |
 | `BLOCKWRIGHT_ACCESS_TOKEN` (environment) | launcher | the Minecraft access token of a Microsoft account (only with `ClientLaunchConfig.online`); never in the arguments or `client.args` |
 
 Without `control` the agent opens no connection. The protocol is in `docs/control-protocol.md`.
