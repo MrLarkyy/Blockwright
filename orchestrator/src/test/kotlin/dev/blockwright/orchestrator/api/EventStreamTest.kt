@@ -2,6 +2,7 @@ package dev.blockwright.orchestrator.api
 
 import dev.blockwright.orchestrator.session.ApiEvent
 import dev.blockwright.orchestrator.session.ApiEventType
+import dev.blockwright.orchestrator.session.EventPayload
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.SystemMessage
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -36,7 +37,7 @@ class EventStreamTest {
         var seen = false
         withTimeout(WAIT) {
             while (!seen) {
-                fixture.harness.bus.publish(ApiEventType.SCREEN_CHANGED, session, screen = PROBE)
+                fixture.harness.bus.publish(session, EventPayload.ScreenChanged(PROBE))
                 val frame = withTimeoutOrNull(PROBE_WAIT) { incoming.receive() }
                 seen = frame != null && event(frame).screen == PROBE
             }
@@ -94,8 +95,8 @@ class EventStreamTest {
             val other = fixture.harness.create()
             stream("/v0/events?session=wanted") {
                 subscribed("wanted")
-                fixture.harness.bus.publish(ApiEventType.JOINED, other.id, player = "other")
-                fixture.harness.bus.publish(ApiEventType.JOINED, "wanted", player = "mine")
+                fixture.harness.bus.publish(other.id, EventPayload.Joined("other"))
+                fixture.harness.bus.publish("wanted", EventPayload.Joined("mine"))
                 val event = next()
                 assertEquals("wanted", event.session)
                 assertEquals("mine", event.player)
@@ -110,13 +111,13 @@ class EventStreamTest {
         fixture.run {
             stream {
                 subscribed("slow")
-                repeat(FLOOD) { fixture.harness.bus.publish(ApiEventType.JOINED, "slow", player = "p$it") }
+                repeat(FLOOD) { fixture.harness.bus.publish("slow", EventPayload.Joined("p$it")) }
                 incoming.consumeEach { }
                 assertEquals(CloseReason.Codes.TRY_AGAIN_LATER.code, closeReason.await()?.code)
             }
             stream("/v0/events?session=fresh") {
                 subscribed("fresh")
-                fixture.harness.bus.publish(ApiEventType.JOINED, "fresh", player = "again")
+                fixture.harness.bus.publish("fresh", EventPayload.Joined("again"))
                 assertEquals("again", next().player)
             }
         }

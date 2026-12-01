@@ -31,7 +31,7 @@ internal class SessionClientListener(
         session.announced.await()
         if (end.key != null && end.key != ClientEnd.ACCOUNT_REJECTED_KEY && session.state != SessionState.ENDED) {
             // The pool ends the session on a refusal before this listener's own event handler runs, so the event is published here.
-            bus.publish(ApiEventType.DISCONNECTED, session.id, detail = end.detail, key = end.key)
+            bus.publish(session.id, EventPayload.Disconnected(end.detail, end.key))
         }
         finish(session, RefusalKeys.reason(end, session.identity.type), Texts.cut(end.detail))
     }
@@ -40,26 +40,24 @@ internal class SessionClientListener(
         if (session.state == SessionState.ENDED) return
         when (event) {
             is Joined -> {
-                bus.publish(ApiEventType.JOINED, session.id, player = event.player)
-                if (session.markReady()) bus.publish(ApiEventType.SESSION_READY, session.id)
+                bus.publish(session.id, EventPayload.Joined(event.player))
+                if (session.markReady()) bus.publish(session.id, EventPayload.SessionReady)
             }
-            is Disconnected -> bus.publish(ApiEventType.DISCONNECTED, session.id, detail = event.reason, key = event.key)
-            is ScreenChanged -> bus.publish(ApiEventType.SCREEN_CHANGED, session.id, screen = event.screen)
-            is Stopping -> bus.publish(ApiEventType.STOPPING, session.id, detail = event.reason)
+            is Disconnected -> bus.publish(session.id, EventPayload.Disconnected(event.reason, event.key))
+            is ScreenChanged -> bus.publish(session.id, EventPayload.ScreenChanged(event.screen))
+            is Stopping -> bus.publish(session.id, EventPayload.Stopping(event.reason))
             is ResourcePackOffered -> bus.publish(
-                ApiEventType.RESOURCE_PACK_OFFERED, session.id, pack = event.id, url = event.url, hash = event.hash, required = event.required, prompt = event.prompt,
+                session.id, EventPayload.ResourcePackOffered(event.id, event.url, event.hash, event.required, event.prompt),
             )
             is ResourcePackStatus -> bus.publish(
-                ApiEventType.RESOURCE_PACK_STATUS, session.id, pack = event.id, status = event.status.name.lowercase(), detail = event.reason,
+                session.id, EventPayload.ResourcePackStatus(event.id, event.status.name.lowercase(), event.reason),
             )
-            is ResourcePackRemoved -> bus.publish(ApiEventType.RESOURCE_PACK_REMOVED, session.id, pack = event.id)
+            is ResourcePackRemoved -> bus.publish(session.id, EventPayload.ResourcePackRemoved(event.id))
             is LevelLoading -> {
                 val cause = LoadingScreens.cause(event, firstLoginSeen = event.trigger == LevelTrigger.LOGIN && !session.markFirstLogin())
-                bus.publish(
-                    ApiEventType.LOADING_SCREEN, session.id, cause = cause.wire, dimension = event.dimension, previousDimension = event.previousDimension,
-                )
+                bus.publish(session.id, EventPayload.LoadingScreen(cause.wire, event.dimension, event.previousDimension))
             }
-            is SystemMessage -> bus.publish(ApiEventType.SYSTEM_MESSAGE, session.id, message = event.text, key = event.key)
+            is SystemMessage -> bus.publish(session.id, EventPayload.SystemMessage(event.text, event.key))
         }
     }
 }
