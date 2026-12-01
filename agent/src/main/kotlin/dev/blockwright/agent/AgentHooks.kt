@@ -1,6 +1,7 @@
 package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
+import dev.blockwright.agent.control.LevelLoadReporter
 import dev.blockwright.agent.control.OptionsMoveKeys
 import dev.blockwright.agent.control.SystemMessages
 import dev.blockwright.agent.display.SrgbFallback
@@ -17,6 +18,8 @@ import net.minecraft.network.Connection
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
+import net.minecraft.network.protocol.game.ClientboundLoginPacket
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket
 import org.lwjgl.sdl.SDLVideo
 
 /**
@@ -109,6 +112,23 @@ object AgentHooks {
 
     @JvmStatic
     fun onSystemMessage(message: Component, chat: Boolean) = SystemMessages.received(message, chat)
+
+    @JvmStatic
+    fun onLogin(packet: ClientboundLoginPacket) {
+        Agent.control?.levelLoading(LevelLoadReporter.login(packet.commonPlayerSpawnInfo().dimension().identifier().toString()))
+    }
+
+    /** Runs before the old player is replaced: its level is the dimension left. */
+    @JvmStatic
+    fun onRespawn(packet: ClientboundRespawnPacket) {
+        val player = Minecraft.getInstance().player
+        val event = LevelLoadReporter.respawn(
+            dimension = packet.commonPlayerSpawnInfo().dimension().identifier().toString(),
+            previous = player?.level()?.dimension()?.identifier()?.toString(),
+            dead = player?.isDeadOrDying ?: false,
+        )
+        Agent.control?.levelLoading(event)
+    }
 
     /** True when the agent answered the pack itself: vanilla's prompt would never be answered by a bot. */
     @JvmStatic
