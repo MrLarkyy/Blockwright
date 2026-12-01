@@ -122,11 +122,11 @@ class McpCommandTest {
             val options = McpOptions(http = true, port = 0, apiUrl = URI("http://127.0.0.1:${api.port}"), apiToken = api.token.reveal())
 
             val url = withHttpCommand(options) { url ->
-                val token = Regex("""bearer token for this run: (\S+)""").find(stderr.toString())?.groupValues?.get(1)
-                assertTrue(token != null, stderr.toString())
+                val token = awaitStderr(Regex("""bearer token for this run: (\S+)"""))
                 assertEquals(0, stdout.size())
                 assertEquals(401, post(url, bearer = null).statusCode())
-                assertTrue(post(url, bearer = token).statusCode() != 401)
+                val accepted = post(url, bearer = token)
+                assertEquals(200, accepted.statusCode(), accepted.body())
                 url
             }
 
@@ -146,11 +146,12 @@ class McpCommandTest {
             )
 
             withHttpCommand(options) { url ->
-                assertFalse("bearer token" in stderr.toString(), stderr.toString())
                 assertEquals(401, post(url, bearer = null).statusCode())
-                assertTrue(post(url, bearer = supplied).statusCode() != 401)
+                val accepted = post(url, bearer = supplied)
+                assertEquals(200, accepted.statusCode(), accepted.body())
             }
 
+            assertFalse("bearer token" in stderr.toString(), stderr.toString())
             val output = stderr.toString() + stdout.toString()
             assertFalse(supplied in output || api.token.reveal() in output)
         }
@@ -163,7 +164,7 @@ class McpCommandTest {
         thread.isDaemon = true
         thread.start()
         try {
-            val url = awaitUrl()
+            val url = awaitStderr(Regex("""MCP server at (\S+)"""))
             return body(url)
         } finally {
             thread.interrupt()
@@ -173,11 +174,11 @@ class McpCommandTest {
         }
     }
 
-    private fun awaitUrl(): String {
+    private fun awaitStderr(pattern: Regex): String {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (true) {
-            Regex("""MCP server at (\S+)""").find(stderr.toString())?.let { return it.groupValues[1] }
-            check(System.nanoTime() < deadline) { "no MCP server line; stderr: $stderr" }
+            pattern.find(stderr.toString())?.let { return it.groupValues[1] }
+            check(System.nanoTime() < deadline) { "no stderr line matching $pattern; stderr: $stderr" }
             Thread.sleep(25)
         }
     }
