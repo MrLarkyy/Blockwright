@@ -8,11 +8,15 @@ import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
 import dev.blockwright.agent.logic.LogicCuts
 import dev.blockwright.agent.logic.gpu.NoopGpuBackend
+import dev.blockwright.agent.pack.PackOffer
 import dev.blockwright.protocol.AgentProperties
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.network.Connection
 import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket
+import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
 import org.lwjgl.sdl.SDLVideo
 
 /**
@@ -105,6 +109,22 @@ object AgentHooks {
 
     @JvmStatic
     fun onSystemMessage(message: Component, chat: Boolean) = SystemMessages.received(message, chat)
+
+    /** True when the agent answered the pack itself: vanilla's prompt would never be answered by a bot. */
+    @JvmStatic
+    fun onResourcePackPush(connection: Connection, packet: ClientboundResourcePackPushPacket): Boolean {
+        val packs = Agent.resourcePacks() ?: return false
+        val prompt = packet.prompt().map { it.string }.orElse(null)
+        packs.offer(connection, PackOffer(packet.id(), packet.url(), packet.hash(), packet.required(), prompt))
+        return true
+    }
+
+    @JvmStatic
+    fun onResourcePackPop(connection: Connection, packet: ClientboundResourcePackPopPacket): Boolean {
+        val packs = Agent.resourcePacks() ?: return false
+        packs.pop(connection, packet.id().orElse(null))
+        return true
+    }
 
     @JvmStatic
     fun afterPlayerTick(player: LocalPlayer) {

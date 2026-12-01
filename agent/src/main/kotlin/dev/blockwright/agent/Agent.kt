@@ -8,13 +8,20 @@ import dev.blockwright.agent.lifecycle.ParentWatchdog
 import dev.blockwright.agent.lifecycle.ShutdownCoordinator
 import dev.blockwright.agent.lifecycle.StartupFailures
 import dev.blockwright.agent.lifecycle.StdinEofWatcher
+import dev.blockwright.agent.pack.ControlPackEvents
+import dev.blockwright.agent.pack.HttpPackDownloader
+import dev.blockwright.agent.pack.MinecraftPackSink
+import dev.blockwright.agent.pack.PackLimits
+import dev.blockwright.agent.pack.ResourcePackHandler
 import dev.blockwright.agent.trace.InputScript
 import dev.blockwright.agent.trace.MovementTracer
+import dev.blockwright.protocol.ResourcePackPolicy
 import dev.blockwright.protocol.StatusLines
 import net.minecraft.client.Minecraft
 import java.io.InputStream
 import java.io.PrintStream
 import java.nio.file.Path
+import java.util.concurrent.Executors
 
 /** The agent's process-wide state; the mixins reach it through the Kotlin hooks that delegate here. */
 object Agent {
@@ -46,6 +53,32 @@ object Agent {
     @Volatile var control: ControlClient? = null
         private set
 
+    /** Set when the launcher chose how to answer resource packs (`blockwright.resourcePackPolicy`); null leaves vanilla's prompt. */
+    @Volatile var resourcePackPolicy: ResourcePackPolicy? = null
+        private set
+
+    // Lazy: the handler and its download thread cost nothing until a server pushes a pack.
+    private val packHandler = lazy {
+        resourcePackPolicy?.let { policy ->
+            ResourcePackHandler(
+                policy = policy,
+                downloader = HttpPackDownloader(),
+                sink = MinecraftPackSink(),
+                events = ControlPackEvents { control },
+                limits = PackLimits(),
+                background = lazy { Executors.newSingleThreadExecutor { Thread(it, "blockwright-pack-download").apply { isDaemon = true } } },
+                onClientThread = { task -> Minecraft.getInstance().execute(task) },
+            )
+        }
+    }
+
+    fun resourcePacks(): ResourcePackHandler? = packHandler.value
+
+    /** The connection ended: running pack downloads stop and their results are dropped. */
+    fun resetResourcePacks() {
+        if (packHandler.isInitialized()) packHandler.value?.reset()
+    }
+
     /** Called once from the pre-launch entrypoint, before Minecraft's main method runs. */
     fun start(
         profile: AgentProfile,
@@ -57,10 +90,12 @@ object Agent {
         script: InputScript? = null,
         controlUrl: String? = null,
         controlToken: String? = null,
+        resourcePackPolicy: String? = null,
     ) {
         this.profile = profile
         statusWriter = AgentStatus(out, statusToken)
         if (profile == AgentProfile.NONE) return
+        this.resourcePackPolicy = resourcePackPolicy?.takeIf { it.isNotBlank() }?.let(ResourcePackPolicy::parse)
         tracer = trace?.let { MovementTracer(it, script ?: InputScript.WALK_JUMP_STRAFE, status) }
         status.emit(StatusLines.STARTING, mapOf("profile" to profile.property))
         StdinEofWatcher(stdin) { shutdown.request("stdin-closed") }.start()

@@ -34,6 +34,7 @@ object ClientTicker {
         if (joined && player != null && player.onGround()) Agent.tracer?.begin(player)
         if (!ended && screen is DisconnectedScreen) {
             ended = true
+            Agent.resetResourcePacks()
             val component = (screen as DisconnectedScreenAccessor).blockwrightDetails().reason()
             val reason = component.string
             val key = SystemMessages.keyOf(component)

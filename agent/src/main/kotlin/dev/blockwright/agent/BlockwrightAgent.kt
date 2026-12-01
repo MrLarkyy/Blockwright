@@ -20,6 +20,7 @@ class BlockwrightAgent : PreLaunchEntrypoint {
             script = InputScript.named(System.getProperty(InputScript.PROPERTY)),
             controlUrl = System.getProperty(AgentProperties.CONTROL_URL),
             controlToken = System.getenv(AgentProperties.CONTROL_TOKEN_ENV),
+            resourcePackPolicy = System.getProperty(AgentProperties.RESOURCE_PACK_POLICY),
         )
     }
 }

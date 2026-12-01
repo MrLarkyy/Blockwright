@@ -4,10 +4,15 @@ import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Joined
+import dev.blockwright.protocol.message.PackStatus
+import dev.blockwright.protocol.message.ResourcePackOffered
+import dev.blockwright.protocol.message.ResourcePackRemoved
+import dev.blockwright.protocol.message.ResourcePackStatus
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.Stopping
 import net.minecraft.client.Minecraft
 import java.net.URI
+import java.util.UUID
 
 /**
  * The agent's control connection to the orchestrator: connects in the background, answers requests on the client
@@ -61,8 +66,20 @@ class ControlClient(
 
     fun stopping(reason: String) = session.sendEvent(Stopping(ControlText.cap(reason)))
 
+    /** [url] must already be free of credentials; every text here is the server's and is cut. */
+    fun packOffered(id: UUID, url: String, hash: String, required: Boolean, prompt: String?) = session.sendEvent(
+        ResourcePackOffered(id.toString(), ControlText.cap(url), ControlText.cap(hash, MAX_HASH_CHARS), required, prompt?.let(ControlText::cap)),
+    )
+
+    fun packStatus(id: UUID, status: PackStatus, reason: String?) =
+        session.sendEvent(ResourcePackStatus(id.toString(), status, reason?.let { ControlText.cap(it, MAX_REASON_CHARS) }))
+
+    fun packRemoved(id: UUID?) = session.sendEvent(ResourcePackRemoved(id?.toString()))
+
     private companion object {
         const val HOOK_WAIT_MILLIS = 1000L
+        const val MAX_HASH_CHARS = 64
+        const val MAX_REASON_CHARS = 64
         val NO_SCREEN_YET: String? = "\u0000"
     }
 }
