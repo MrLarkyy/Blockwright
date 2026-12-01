@@ -1650,7 +1650,8 @@
               "system_message",
               "resource_pack_offered",
               "resource_pack_status",
-              "resource_pack_removed"
+              "resource_pack_removed",
+              "loading_screen"
             ]
           },
           "session": {
@@ -1717,6 +1718,27 @@
             "type": "string",
             "maxLength": 256,
             "description": "Only on `resource_pack_offered`: the server's prompt text, when it gave one."
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "join",
+              "reconnect",
+              "respawn",
+              "death_respawn",
+              "dimension_change"
+            ],
+            "description": "Only on `loading_screen`: why the client loads a level. `join` is the first login of the session, `reconnect` a later login (a server transfer, a proxy switch), `dimension_change` a respawn packet for another dimension, `death_respawn` a respawn in the same dimension of a dead player, `respawn` any other respawn in the same dimension."
+          },
+          "dimension": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Only on `loading_screen`: the dimension the client enters."
+          },
+          "previousDimension": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Only on `loading_screen` caused by a respawn: the dimension the player was in. Absent on a login."
           }
         },
         "required": [

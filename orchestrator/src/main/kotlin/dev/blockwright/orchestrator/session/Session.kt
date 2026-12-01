@@ -7,6 +7,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -24,6 +25,7 @@ class Session internal constructor(
 ) {
     private val lock = Any()
     private val requestIds = AtomicLong()
+    private val firstLogin = AtomicBoolean()
     private var currentState = SessionState.STARTING
     private var reason: EndReason? = null
     private var reasonDetail: String? = null
@@ -47,6 +49,9 @@ class Session internal constructor(
     val endReason: EndReason? get() = synchronized(lock) { reason }
     val endDetail: String? get() = synchronized(lock) { reasonDetail }
     val clientId: String? get() = client?.id
+
+    /** True for the first login of this session's client only; later ones are reconnects. */
+    internal fun markFirstLogin(): Boolean = firstLogin.compareAndSet(false, true)
 
     /** A request id unique on this session's link. */
     internal fun nextRequestId(): Long = requestIds.incrementAndGet()
