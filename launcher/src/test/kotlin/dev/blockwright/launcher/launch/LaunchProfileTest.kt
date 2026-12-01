@@ -10,6 +10,7 @@ class LaunchProfileTest {
     fun logicNeverNeedsADisplay() {
         assertFalse(LaunchProfile.LOGIC.needsDisplay)
         assertTrue(LaunchProfile.REFERENCE.needsDisplay)
+        assertTrue(LaunchProfile.SNAPSHOT.needsDisplay)
         assertTrue("-Djava.awt.headless=true" in LaunchProfile.LOGIC.jvmFlags)
     }
 
@@ -21,6 +22,13 @@ class LaunchProfileTest {
         }
         assertEquals("logic", LaunchProfile.LOGIC.agentProfile)
         assertEquals("reference", LaunchProfile.REFERENCE.agentProfile)
+    }
+
+    @Test
+    fun snapshotRunsTheAgentWithARealDisplayAndTheSharedHeap() {
+        assertEquals("snapshot", LaunchProfile.SNAPSHOT.agentProfile)
+        assertFalse("-Djava.awt.headless=true" in LaunchProfile.SNAPSHOT.jvmFlags)
+        for (flag in listOf("-Xmx1G", "-XX:+UseSerialGC", "-Xss1m")) assertTrue(flag in LaunchProfile.SNAPSHOT.jvmFlags, flag)
     }
 
     @Test
