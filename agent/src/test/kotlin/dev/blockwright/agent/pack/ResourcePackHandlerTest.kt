@@ -19,7 +19,7 @@ class ResourcePackHandlerTest {
 
     private val events = object : PackEventSink {
         override fun offered(offer: PackOffer) {
-            log += "offered ${offer.id} ${PackUrls.withoutUserInfo(offer.url)}"
+            log += "offered ${offer.id} ${offer.url}"
         }
 
         override fun status(id: UUID, status: PackStatus, reason: String?) {
@@ -195,11 +195,11 @@ class ResourcePackHandlerTest {
     }
 
     @Test
-    fun `credentials in the url do not reach the event and the download keeps them`() {
+    fun `the download keeps the url as offered`() {
         handler(ResourcePackPolicy.ACCEPT).offer(connection, offer(url = "https://user:secret@pack.test/p.zip"))
         runBackground()
-        assertTrue(log.first().endsWith("https://pack.test/p.zip"))
-        assertTrue(log.none { "secret" in it })
+        assertEquals(listOf("https://user:secret@pack.test/p.zip"), downloads.map { it.first })
+        assertTrue(log.first().endsWith("https://user:secret@pack.test/p.zip"), "the sink gets the raw offer; stripping is ControlPackEvents' job")
     }
 
     @Test

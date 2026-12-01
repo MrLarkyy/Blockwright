@@ -137,15 +137,15 @@ A server may push a resource pack at any time, also before the join. The client 
 | policy | answers | result |
 |---|---|---|
 | `accept` | `accepted`, `downloaded`, `successfully_loaded` | the download is read for its SHA-1 only, then the pack counts as loaded |
-| `decline` | `declined` | a server that requires the pack kicks the client; the session ends as `start_failed` before `ready` |
+| `decline` | `declined` | a server that requires the pack kicks the client; the session ends as `start_failed` before `ready` (Paper kicks on `declined` only) |
 | `fail_download` | `accepted`, `failed_download` (`detail: policy`) | nothing is fetched |
-| `timeout` | `accepted`, then nothing | the server keeps waiting; the session stays `starting` until released |
+| `timeout` | `accepted`, then nothing | the server keeps waiting; the session stays `starting` until released, or until the start deadline (180 s by default) ends it as `start_failed` |
 
 A URL that is not http(s) or is malformed gets only `invalid_url`, under every policy. Downloads are bounded: 250 MiB, 10 s to
 connect, 60 s overall, 15 s without a byte, redirects only to http(s) and never from https to http; the failure `detail` is
 `too_large`, `timeout`, `hash_mismatch` (a 40-hex hash the body does not match; any other hash is not checked, as in the
-game), `redirect_refused`, `http_<code>` or `io_error`. At most 16 packs are pending per client. The pack is never written to
-disk and never applied, in either profile. The events carry `pack` (the server's UUID), the status and the failure `detail`;
+game), `redirect_refused`, `http_<code>` or `io_error`. At most 16 packs are pending per client; a 17th gets `accepted`, then `failed_download` with `too_many_packs`. A failed download does not get the client kicked (Paper kicks on `declined` only): the session still joins. The pack is never written to
+disk and never applied, in either profile. The request carries the headers vanilla sends (`X-Minecraft-Username`, `-UUID`, `-Version`, `-Version-ID`, `-Pack-Format`, `User-Agent`), never a token. The events carry `pack` (the server's UUID), the status and the failure `detail`;
 `resource_pack_removed` reports the server dropping a pack and sends no status.
 
 Compatibility: a pack is now answered, with `accept` by default; before, the client sat on the prompt and a server that

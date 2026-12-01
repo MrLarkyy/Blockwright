@@ -1688,7 +1688,7 @@
           "url": {
             "type": "string",
             "maxLength": 256,
-            "description": "Only on `resource_pack_offered`: the pack URL without credentials."
+            "description": "Only on `resource_pack_offered`: the pack URL with its user info (`user:password@`) removed; a token in the query or path stays."
           },
           "hash": {
             "type": "string",

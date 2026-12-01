@@ -19,12 +19,14 @@ import java.util.concurrent.atomic.AtomicReference
  * (the JDK refuses https to http and stops after a few hops). The body goes into a SHA-1 and a byte counter only.
  * A watchdog enforces the stall and deadline limits; cancelling closes the exchange.
  */
-class HttpPackDownloader : PackDownloader {
+class HttpPackDownloader(private val headers: () -> Map<String, String> = { emptyMap() }) : PackDownloader {
     override fun download(url: String, sha1: String?, limits: PackLimits, cancel: PackCancel): PackDownloadResult {
         val client = HttpClient.newBuilder().connectTimeout(limits.connect).followRedirects(HttpClient.Redirect.NORMAL).build()
         val stream = AtomicReference<InputStream?>(null)
         val request = try {
-            HttpRequest.newBuilder(URI(url)).GET().timeout(limits.deadline).build()
+            val builder = HttpRequest.newBuilder(URI(url)).GET().timeout(limits.deadline)
+            runCatching(headers).getOrDefault(emptyMap()).forEach { (name, value) -> builder.header(name, value) }
+            builder.build()
         } catch (_: IllegalArgumentException) {
             client.shutdownNow()
             return PackDownloadResult.Failed(PackFailure.IO_ERROR)

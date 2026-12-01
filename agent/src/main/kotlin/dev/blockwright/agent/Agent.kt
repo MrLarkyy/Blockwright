@@ -10,6 +10,7 @@ import dev.blockwright.agent.lifecycle.StartupFailures
 import dev.blockwright.agent.lifecycle.StdinEofWatcher
 import dev.blockwright.agent.pack.ControlPackEvents
 import dev.blockwright.agent.pack.HttpPackDownloader
+import dev.blockwright.agent.pack.MinecraftPackHeaders
 import dev.blockwright.agent.pack.MinecraftPackSink
 import dev.blockwright.agent.pack.PackLimits
 import dev.blockwright.agent.pack.ResourcePackHandler
@@ -62,7 +63,7 @@ object Agent {
         resourcePackPolicy?.let { policy ->
             ResourcePackHandler(
                 policy = policy,
-                downloader = HttpPackDownloader(),
+                downloader = HttpPackDownloader(MinecraftPackHeaders::current),
                 sink = MinecraftPackSink(),
                 events = ControlPackEvents { control },
                 limits = PackLimits(),

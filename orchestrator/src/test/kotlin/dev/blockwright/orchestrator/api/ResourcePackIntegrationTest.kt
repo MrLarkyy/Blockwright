@@ -18,8 +18,9 @@ import kotlin.time.TimeSource
 
 /**
  * A real offline Paper server that requires a resource pack, one session per policy. The client answers the pack
- * prompt itself: `accept` downloads (digest only) and loads, `decline` is kicked, `fail_download` and a swapped body
- * fail, `timeout` stays silent after `accepted`. Runs only in `integrationTest` with `-Pblockwright.acceptEula=true`.
+ * prompt itself: `accept` downloads (digest only) and loads, `decline` is kicked (Paper kicks a required pack only on
+ * `declined`), `fail_download` and a swapped body report `failed_download` and still join (any other final answer lets
+ * the configuration finish), `timeout` stays silent after `accepted`. Runs only in `integrationTest` with `-Pblockwright.acceptEula=true`.
  */
 @Tag("integration")
 class ResourcePackIntegrationTest {
@@ -42,24 +43,24 @@ class ResourcePackIntegrationTest {
         val outcome = run("decline") { api, id -> api.awaitEnded(id, ENDED_WITHIN) }
         assertEquals(listOf("declined"), statuses(outcome))
         assertNoReady(outcome)
-        println("resource pack decline: endReason=${outcome.session.str("endReason")} events=${types(outcome)}")
+        assertEquals("start_failed", outcome.session.str("endReason"))
+        val kick = outcome.events.filter { it.str("type") == "disconnected" }
+        println("resource pack decline: endReason=${outcome.session.str("endReason")} kick=$kick events=${types(outcome)}")
     }
 
     @Test
-    fun failDownloadReportsThePolicyAndIsKicked() {
-        val outcome = run("fail_download") { api, id -> api.awaitEnded(id, ENDED_WITHIN) }
+    fun failDownloadReportsThePolicyAndStillJoins() {
+        val outcome = run("fail_download") { api, id -> api.awaitReady(id) }
         assertEquals(listOf("accepted", "failed_download"), statuses(outcome))
         assertEquals("policy", statusEvents(outcome).last().str("detail"))
-        assertNoReady(outcome)
         assertEquals(0, outcome.pack0.requests, "fail_download must not touch the network")
     }
 
     @Test
     fun aSwappedBodyFailsTheHashCheck() {
-        val outcome = run("accept", tamper = true) { api, id -> api.awaitEnded(id, ENDED_WITHIN) }
+        val outcome = run("accept", tamper = true) { api, id -> api.awaitReady(id) }
         assertEquals(listOf("accepted", "failed_download"), statuses(outcome))
         assertEquals("hash_mismatch", statusEvents(outcome).last().str("detail"))
-        assertNoReady(outcome)
     }
 
     @Test

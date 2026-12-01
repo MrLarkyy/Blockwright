@@ -1,5 +1,6 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.agent.pack.PackReports
 import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Hello
@@ -26,7 +27,7 @@ class ControlClient(
     private val game: Lazy<GameControl>,
     shutdown: (String) -> Unit,
     report: (String) -> Unit,
-) {
+) : PackReports {
     private val transport = JdkControlTransport(uri, token)
     private val session: ControlSession
     private val dispatcher = ControlDispatcher(game, { session.send(it) })
@@ -67,14 +68,14 @@ class ControlClient(
     fun stopping(reason: String) = session.sendEvent(Stopping(ControlText.cap(reason)))
 
     /** [url] must already be free of credentials; every text here is the server's and is cut. */
-    fun packOffered(id: UUID, url: String, hash: String, required: Boolean, prompt: String?) = session.sendEvent(
+    override fun packOffered(id: UUID, url: String, hash: String, required: Boolean, prompt: String?) = session.sendEvent(
         ResourcePackOffered(id.toString(), ControlText.cap(url), ControlText.cap(hash, MAX_HASH_CHARS), required, prompt?.let(ControlText::cap)),
     )
 
-    fun packStatus(id: UUID, status: PackStatus, reason: String?) =
+    override fun packStatus(id: UUID, status: PackStatus, reason: String?) =
         session.sendEvent(ResourcePackStatus(id.toString(), status, reason?.let { ControlText.cap(it, MAX_REASON_CHARS) }))
 
-    fun packRemoved(id: UUID?) = session.sendEvent(ResourcePackRemoved(id?.toString()))
+    override fun packRemoved(id: UUID?) = session.sendEvent(ResourcePackRemoved(id?.toString()))
 
     private companion object {
         const val HOOK_WAIT_MILLIS = 1000L

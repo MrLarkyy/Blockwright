@@ -73,6 +73,28 @@ class HttpPackDownloaderTest {
     }
 
     @Test
+    fun `the request carries the given headers and no cookie or authorization`() {
+        val seen = java.util.concurrent.atomic.AtomicReference<com.sun.net.httpserver.Headers>()
+        serve("/h") {
+            seen.set(it.requestHeaders)
+            it.sendResponseHeaders(200, body.size.toLong())
+            it.responseBody.write(body)
+        }
+        val headers = PackRequestHeaders.of("bw_pack", java.util.UUID(1, 2), "26.3", "26.3-id", "84.0")
+        assertEquals(PackDownloadResult.Verified(600), HttpPackDownloader { headers }.download(url("/h"), sha1, limits, PackCancel()))
+        val received = seen.get()
+        headers.forEach { (name, value) -> assertEquals(value, received.getFirst(name), name) }
+        assertEquals(null, received.getFirst("Authorization"))
+        assertEquals(null, received.getFirst("Cookie"))
+    }
+
+    @Test
+    fun `headers that cannot be built do not stop the download`() {
+        serveBody("/ok")
+        assertEquals(PackDownloadResult.Verified(600), HttpPackDownloader { error("no client yet") }.download(url("/ok"), sha1, limits, PackCancel()))
+    }
+
+    @Test
     fun `a wrong hash is a hash mismatch`() {
         serveBody("/ok")
         assertEquals(PackDownloadResult.Failed(PackFailure.HASH_MISMATCH), fetch("/ok", "0".repeat(40)))
