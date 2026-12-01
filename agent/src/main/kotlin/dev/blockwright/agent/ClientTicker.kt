@@ -50,7 +50,7 @@ object ClientTicker {
         "player" to minecraft.user.name,
         "video" to (SDLVideo.SDL_GetCurrentVideoDriver() ?: "none"),
         "gpu" to RenderSystem.getDevice().deviceInfo.backendName(),
-        "sound" to if (Agent.profile.cutsActive) "off" else "on",
+        "sound" to if (Agent.profile.cutsNonRender) "off" else "on",
         "assetReads" to LogicCuts.assetReadCount,
         "soundLoadsBlocked" to LogicCuts.blockedSoundLoadCount,
         "skinLookupsBlocked" to SkinLookups.blockedCount,

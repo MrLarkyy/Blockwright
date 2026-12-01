@@ -19,6 +19,10 @@ abstract class GameRendererMixin {
 
     @Inject(method = "render()V", at = @At("HEAD"), cancellable = true)
     private void blockwright$skipRender(CallbackInfo info) {
-        if (AgentHooks.skipsRender()) info.cancel();
+        if (AgentHooks.skipsRender()) {
+            info.cancel();
+        } else {
+            AgentHooks.onFrameRendered();
+        }
     }
 }
