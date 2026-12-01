@@ -28,6 +28,8 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.LevelLoading
+import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.PackStatus
 import dev.blockwright.protocol.message.ResourcePackOffered
 import dev.blockwright.protocol.message.ResourcePackRemoved
@@ -93,6 +95,10 @@ class ProtocolCodecTest {
         ResourcePackStatus(PACK, PackStatus.SUCCESSFULLY_LOADED) to """{"type":"resource_pack_status","id":"$PACK","status":"successfully_loaded"}""",
         ResourcePackRemoved(PACK) to """{"type":"resource_pack_removed","id":"$PACK"}""",
         ResourcePackRemoved() to """{"type":"resource_pack_removed"}""",
+        LevelLoading(LevelTrigger.LOGIN, "minecraft:overworld") to
+            """{"type":"level_loading","trigger":"login","dimension":"minecraft:overworld","dead":false}""",
+        LevelLoading(LevelTrigger.RESPAWN, "minecraft:overworld", "minecraft:the_nether", true) to
+            """{"type":"level_loading","trigger":"respawn","dimension":"minecraft:overworld","previousDimension":"minecraft:the_nether","dead":true}""",
         Stopping("control-closed") to """{"type":"stopping","reason":"control-closed"}""",
     )
 
@@ -167,6 +173,18 @@ class ProtocolCodecTest {
         assertThrows<IllegalArgumentException> { Suggestions(1, 0, 0, List(129) { SuggestionEntry("s") }) }
         assertThrows<IllegalArgumentException> { Command(1, "me x", 201) }
         Suggest(1, "")
+    }
+
+    @Test
+    fun `level loading dimension ids are bounded`() {
+        assertThrows<IllegalArgumentException> { LevelLoading(LevelTrigger.LOGIN, "") }
+        assertThrows<IllegalArgumentException> { LevelLoading(LevelTrigger.LOGIN, "x".repeat(129)) }
+        assertThrows<IllegalArgumentException> { LevelLoading(LevelTrigger.RESPAWN, "a:b", "x".repeat(129)) }
+        LevelLoading(LevelTrigger.RESPAWN, "x".repeat(128), "y".repeat(128))
+        assertInstanceOf(
+            Decoded.Malformed::class.java,
+            ProtocolCodec.decode("""{"type":"level_loading","trigger":"teleport","dimension":"a:b","dead":false}"""),
+        )
     }
 
     @Test
