@@ -1,0 +1,112 @@
+# Scenarios
+
+A scenario is a YAML file that joins one server with one real client, runs steps and reports a result. Format version
+0; the JSON Schema is `orchestrator/src/main/resources/scenario/scenario-v0.schema.json`. A file that does not match it
+is refused before any client or server starts.
+
+```yaml
+scenario: 0
+name: loading-screen
+server: {host: 127.0.0.1, port: 25565}
+client: {identity: {type: offline, pool: bot}, profile: logic, resourcePackPolicy: accept}
+timeoutSeconds: 300
+detectors: {loadingScreen: true}
+steps:
+  - command: {command: list}
+  - wait_for: {event: system_message, timeoutSeconds: 30}
+  - wait: {ticks: 10}
+```
+
+A `wait_for` sees the events that arrived since the step before it began, so it catches what that step caused (here the
+server's answer to `list`), but not what happened before: wait for `joined` only in the first step.
+
+## Fields
+
+| field | meaning | default |
+|---|---|---|
+| `scenario` | format version, must be `0` | required |
+| `name` | `A-Za-z0-9_.-`, 1-64 characters; names the reports | required |
+| `server` | `host`, `port` (1-65535) of the server to join; `blockwright run --server` overrides it | one of the two is required |
+| `client.identity` | `{type: offline, name: NAME}`, `{type: offline, pool: PREFIX}` or `{type: microsoft, account: NAME}` (see `accounts.md`) | `offline`, pool `bot` |
+| `client.profile` | `logic` or `reference` (see `client-launch.md`) | `logic` |
+| `client.resourcePackPolicy` | `accept`, `decline`, `fail_download` or `timeout` | `accept` |
+| `timeoutSeconds` | the whole run, 1-3600; hitting it is an `error` | 300 |
+| `detectors.loadingScreen` | judge loading screens (below) | `true` |
+| `steps` | the steps, run in order | required |
+
+A step is a map with one key, the step kind. The kinds, their arguments and what each does against the API are in
+[scenario-steps.md](scenario-steps.md).
+
+## Placeholders
+
+`${player}` (the name the client joined with), `${server.host}` and `${server.port}` may appear in the text arguments of
+steps. Any other `${...}` is invalid.
+
+## Running
+
+```
+blockwright run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]
+```
+
+The command validates the file first, then starts the client in this process, runs the steps and ends the session in
+every outcome. The `console` and `op` steps need a Paper server managed by the test (`server-runner.md`); the command
+line has none, so a file with them is invalid there. Use the library (`ScenarioRunner` with a `ProcessScenarioServer`)
+for those.
+
+| exit code | meaning |
+|---|---|
+| 0 | `passed` |
+| 1 | `failed`: a step or an expectation did not hold, or a detector found something |
+| 2 | the file or the command line is invalid; nothing was started |
+| 3 | `error`: the run itself broke (timeout, client crash, lost event stream, no session) |
+
+## Result
+
+With `--report-dir` two files are written: `result.json` and `junit.xml`.
+
+```json
+{
+  "scenario": "loading-screen",
+  "status": "failed",
+  "startedAt": "2026-12-01T10:00:00Z",
+  "durationMs": 2500,
+  "session": "s1",
+  "player": "bot1",
+  "detectors": ["loading_screen"],
+  "steps": [{"index": 0, "kind": "wait", "status": "passed", "durationMs": 1500}],
+  "findings": [{"detector": "loading_screen", "cause": "reconnect", "dimension": "minecraft:overworld", "seq": 9, "step": 0}]
+}
+```
+
+`status` is `passed`, `failed`, `error` or `skipped` (a step after the first one that did not pass). Absent values are
+left out. A run is `failed` when a step failed or there is a finding, and `error` when the run could not finish. The
+steps stop at the first step that does not pass.
+
+JUnit mapping: one `testsuite` named after the scenario; a `testcase` per step (`<index> <kind>`) that is a `failure`,
+an `error` or `skipped` as the step is; a `testcase` `detector <name>` per detector that ran, failing with one line per
+finding; a `run` testcase with the error when the run is `error` but no step is, so CI never reads it as green. Text
+that came from a server or client is escaped, and characters XML 1.0 cannot carry are removed. Times are seconds with a
+dot.
+
+## Detector: loading screens
+
+The client announces every login and respawn packet; the session turns it into a `loading_screen` event
+(`http-api.md`) with one of five causes. The detector flags the two that a healthy run does not have.
+
+| cause | when | finding |
+|---|---|---|
+| `join` | the first login of the session | no |
+| `dimension_change` | a respawn into another dimension | no |
+| `death_respawn` | a respawn after death | no |
+| `respawn` | a respawn into the same dimension while alive | yes |
+| `reconnect` | a second login in the same session (a transfer or proxy switch) | yes |
+
+A finding does not stop the run, but the run is `failed`. Findings carry `step`, the step that was running. A step can
+wait for a cause on purpose: `wait_for: {event: loading_screen, where: {cause: reconnect}}`. Turn the detector off with
+`detectors: {loadingScreen: false}`.
+
+## Limits
+
+The file is at most 256 KiB of UTF-8, one YAML document, with no duplicate keys, no recursive keys, at most 20 aliases
+and only plain maps, lists and scalars (no tags). Problems are reported with the path of the offending value, such as
+`/steps/2/wait_for/timeoutSeconds`.

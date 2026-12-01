@@ -5,6 +5,7 @@ import dev.blockwright.protocol.CloseCodes
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Joined
+import dev.blockwright.protocol.message.LevelLoading
 import dev.blockwright.protocol.message.PackStatus
 import dev.blockwright.protocol.message.ResourcePackOffered
 import dev.blockwright.protocol.message.ResourcePackRemoved
@@ -64,6 +65,8 @@ class ControlClient(
 
     fun disconnected(reason: String, key: String? = null) =
         session.sendEvent(Disconnected(ControlText.cap(reason), key?.let(ControlText::cap)))
+
+    fun levelLoading(event: LevelLoading) = session.sendEvent(event)
 
     fun stopping(reason: String) = session.sendEvent(Stopping(ControlText.cap(reason)))
 

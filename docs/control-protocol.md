@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":3,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":3}
+{"type":"hello","version":4,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":4}
 ```
 
 ## Requests (orchestrator to agent)
@@ -105,7 +105,14 @@ No `id`; the agent sends them on its own.
 {"type":"resource_pack_status","id":"3f2b8c1e-5d44-4c1a-9a0e-7b1d2c3e4f50","status":"failed_download","reason":"hash_mismatch"}
 {"type":"resource_pack_removed","id":"3f2b8c1e-5d44-4c1a-9a0e-7b1d2c3e4f50"}
 {"type":"resource_pack_removed"}
+{"type":"level_loading","trigger":"login","dimension":"minecraft:overworld","dead":false}
+{"type":"level_loading","trigger":"respawn","dimension":"minecraft:overworld","previousDimension":"minecraft:the_nether","dead":true}
 ```
+
+`level_loading` says the client starts waiting for a new level: `trigger` is `login` (the login packet, the first or a
+repeated one after a transfer) or `respawn`; `dimension` is the level entered, `previousDimension` (respawn only) the level
+of the player the packet replaces, `dead` whether that player was dead. Both ids are 1-128 characters. The agent only
+observes the two packets, once each, on the client thread; it classifies nothing (the orchestrator derives the cause).
 
 `joined` is the first tick in a level with a player; `disconnected` the disconnected screen, after the join or before it (a refusal such as an online-mode server or a kick during login), with the first translation key in the reason as `key` when it has one; `screen_changed`
 omits `screen` when the screen was closed; `stopping` says why the client is about to stop (the reasons of
@@ -166,5 +173,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `3` (the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `4` (`level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

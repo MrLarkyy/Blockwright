@@ -6,6 +6,8 @@ import dev.blockwright.orchestrator.pool.ClientListener
 import dev.blockwright.protocol.message.AgentEvent
 import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Joined
+import dev.blockwright.protocol.message.LevelLoading
+import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.ResourcePackOffered
 import dev.blockwright.protocol.message.ResourcePackRemoved
 import dev.blockwright.protocol.message.ResourcePackStatus
@@ -51,6 +53,12 @@ internal class SessionClientListener(
                 ApiEventType.RESOURCE_PACK_STATUS, session.id, pack = event.id, status = event.status.name.lowercase(), detail = event.reason,
             )
             is ResourcePackRemoved -> bus.publish(ApiEventType.RESOURCE_PACK_REMOVED, session.id, pack = event.id)
+            is LevelLoading -> {
+                val cause = LoadingScreens.cause(event, firstLoginSeen = event.trigger == LevelTrigger.LOGIN && !session.markFirstLogin())
+                bus.publish(
+                    ApiEventType.LOADING_SCREEN, session.id, cause = cause.wire, dimension = event.dimension, previousDimension = event.previousDimension,
+                )
+            }
             is SystemMessage -> bus.publish(ApiEventType.SYSTEM_MESSAGE, session.id, message = event.text, key = event.key)
         }
     }

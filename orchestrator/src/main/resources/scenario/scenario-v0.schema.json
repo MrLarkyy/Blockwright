@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blockwright.dev/schemas/scenario-v0.schema.json",
+  "title": "Blockwright scenario, format v0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scenario", "name", "steps"],
+  "properties": {
+    "scenario": {"const": 0},
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"},
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "port"],
+      "properties": {
+        "host": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,253}$"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identity": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "name"],
+              "properties": {
+                "type": {"const": "offline"},
+                "name": {"type": "string", "pattern": "^[A-Za-z0-9_]{3,16}$"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "pool"],
+              "properties": {
+                "type": {"const": "offline"},
+                "pool": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,12}$"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "account"],
+              "properties": {
+                "type": {"const": "microsoft"},
+                "account": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,128}$"}
+              }
+            }
+          ]
+        },
+        "profile": {"enum": ["logic", "reference"]},
+        "resourcePackPolicy": {"enum": ["accept", "decline", "fail_download", "timeout"]}
+      }
+    },
+    "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 3600},
+    "detectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loadingScreen": {"type": "boolean"}
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {"$ref": "#/$defs/step"}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]*$"},
+    "coordinate": {"type": "number", "minimum": -30000000, "maximum": 30000000},
+    "step": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "enum": ["command", "chat", "suggest", "move_to", "look_at", "console", "op", "wait", "wait_for", "expect_player", "expect_screen"]
+      },
+      "properties": {
+        "command": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": {
+            "command": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^/\\u0000-\\u001f\\u007f][^\\u0000-\\u001f\\u007f]*$"},
+            "feedbackTicks": {"type": "integer", "minimum": 0, "maximum": 200},
+            "expect": {"enum": ["sent", "ok", "failed", "invalid_syntax", "no_permission", "no_feedback"]}
+          }
+        },
+        "chat": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["message"],
+          "properties": {
+            "message": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"}
+          }
+        },
+        "suggest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "text": {"$ref": "#/$defs/text"},
+            "expect": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["contains"],
+              "properties": {
+                "contains": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"}
+              }
+            }
+          }
+        },
+        "move_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "z"],
+          "properties": {
+            "x": {"$ref": "#/$defs/coordinate"},
+            "y": {"$ref": "#/$defs/coordinate"},
+            "z": {"$ref": "#/$defs/coordinate"},
+            "tolerance": {"type": "number", "minimum": 0.1, "maximum": 16},
+            "timeoutTicks": {"type": "integer", "minimum": 1, "maximum": 12000}
+          }
+        },
+        "look_at": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "z"],
+          "properties": {
+            "x": {"$ref": "#/$defs/coordinate"},
+            "y": {"$ref": "#/$defs/coordinate"},
+            "z": {"$ref": "#/$defs/coordinate"}
+          }
+        },
+        "console": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": {
+            "command": {"type": "string", "minLength": 1, "maxLength": 1334, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+            "expect": {"enum": ["OK", "FAILED", "INVALID"]}
+          }
+        },
+        "op": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "pattern": "^([A-Za-z0-9_]{3,16}|\\$\\{player\\})$"}
+          }
+        },
+        "wait": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ticks": {"type": "integer", "minimum": 1, "maximum": 12000},
+            "seconds": {"type": "integer", "minimum": 1, "maximum": 600}
+          },
+          "oneOf": [
+            {"required": ["ticks"]},
+            {"required": ["seconds"]}
+          ]
+        },
+        "wait_for": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event"],
+          "properties": {
+            "event": {
+              "enum": [
+                "session_started", "session_ready", "session_ended", "joined", "disconnected", "screen_changed",
+                "stopping", "system_message", "resource_pack_offered", "resource_pack_status", "resource_pack_removed",
+                "loading_screen"
+              ]
+            },
+            "where": {
+              "type": "object",
+              "maxProperties": 8,
+              "propertyNames": {
+                "enum": [
+                  "reason", "detail", "player", "screen", "message", "key", "pack", "url", "hash", "status", "prompt",
+                  "cause", "dimension", "previousDimension"
+                ]
+              },
+              "additionalProperties": {"$ref": "#/$defs/text"}
+            },
+            "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 600}
+          }
+        },
+        "expect_player": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "gameMode": {"enum": ["survival", "creative", "adventure", "spectator"]},
+            "dimension": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+            "near": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "y", "z", "within"],
+              "properties": {
+                "x": {"$ref": "#/$defs/coordinate"},
+                "y": {"$ref": "#/$defs/coordinate"},
+                "z": {"$ref": "#/$defs/coordinate"},
+                "within": {"type": "number", "minimum": 0.1, "maximum": 1000}
+              }
+            }
+          }
+        },
+        "expect_screen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "screen": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"},
+            "none": {"const": true}
+          },
+          "oneOf": [
+            {"required": ["screen"]},
+            {"required": ["none"]}
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

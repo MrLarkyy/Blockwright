@@ -30,11 +30,12 @@ class ApiServer(
     private val onClose: () -> Unit = {},
     accounts: AccountSource? = null,
 ) : AutoCloseable {
-    private val bus = EventBus()
+    /** The events of every session; with [sessions] this is what an in-process caller (the scenario runner) drives. */
+    val events = EventBus()
     private val pool = ClientPool(spawner, poolConfig)
-    private val service = SessionService(pool, bus, requestTimeout, Identities(accounts))
+    val sessions = SessionService(pool, events, requestTimeout, Identities(accounts))
     private val server = embeddedServer(CIO, port = config.port, host = config.host) {
-        blockwrightApi(service, bus, config.token, config.maxBodyBytes)
+        blockwrightApi(sessions, events, config.token, config.maxBodyBytes)
     }
 
     init {
@@ -66,7 +67,7 @@ class ApiServer(
             beforePoolClose()
         } finally {
             try {
-                service.close()
+                sessions.close()
             } finally {
                 try {
                     pool.close()

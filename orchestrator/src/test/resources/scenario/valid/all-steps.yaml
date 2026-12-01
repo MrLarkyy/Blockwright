@@ -1,0 +1,21 @@
+scenario: 0
+name: all.steps_v0
+client:
+  identity: {type: offline, name: bot_1}
+  profile: reference
+  resourcePackPolicy: decline
+steps:
+  - command: {command: "gamemode creative", feedbackTicks: 40, expect: ok}
+  - chat: {message: "hello ${player}"}
+  - suggest: {text: "gamemode ", expect: {contains: creative}}
+  - move_to: {x: 1, y: 64.0, z: -3.5, tolerance: 1, timeoutTicks: 100}
+  - look_at: {x: 0, y: 70, z: 0}
+  - console: {command: "say hi", expect: FAILED}
+  - op: {}
+  - op: {name: "${player}"}
+  - wait: {ticks: 20}
+  - wait: {seconds: 5}
+  - wait_for: {event: joined}
+  - expect_player: {gameMode: creative, dimension: "minecraft:overworld", near: {x: 0, y: 64, z: 0, within: 5}}
+  - expect_screen: {none: true}
+  - expect_screen: {screen: net.minecraft.client.gui.screens.LevelLoadingScreen}

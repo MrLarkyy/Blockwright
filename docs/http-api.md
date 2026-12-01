@@ -175,7 +175,14 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 (`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`, `key?`: the first translation key of the disconnect reason; before the join it precedes `session_ended`),
 `screen_changed` (`screen?`), `stopping` (`detail`), `system_message` (`message`, `key?`: a non-chat, non-overlay
 server message the client received, at most 8 per tick), `resource_pack_offered` (`pack`, `url`, `hash`, `required`, `prompt?`),
-`resource_pack_status` (`pack`, `status`, `detail?`) and `resource_pack_removed` (`pack?`, absent: all). Only the fields of the type are present.
+`resource_pack_status` (`pack`, `status`, `detail?`), `resource_pack_removed` (`pack?`, absent: all) and `loading_screen` (`cause`, `dimension`, `previousDimension?`). Only the fields of the type are present.
+
+`loading_screen` is published when the client starts waiting for a new level, from the login or respawn packet itself (a screen
+that lasts less than a tick is not missed). `cause` is `join` (the first login of the session), `reconnect` (any later login:
+a server transfer, a proxy switch), `dimension_change` (a respawn packet for another dimension than the player's),
+`death_respawn` (a respawn in the same dimension while the player is dead) or `respawn` (any other respawn in the same
+dimension; vanilla shows the loading screen for every respawn packet). `dimension` is the level entered, `previousDimension`
+the level left, present on respawns only.
 
 Each subscriber has a queue of 256 events. One that falls further behind is closed with code 1013 (try again later);
 the others are not affected. The stream does not replay: a client reads `getSession` for the current state after it

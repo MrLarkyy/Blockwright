@@ -10,6 +10,7 @@ internal object MessageRules {
     const val MAX_SUGGESTIONS = 128
     const val MAX_PACK_HASH = 64
     const val MAX_PACK_REASON = 64
+    const val MAX_DIMENSION_ID = 128
     const val MAX_COORDINATE = 30_000_000.0
 
     fun coordinate(name: String, value: Double) {
@@ -46,6 +47,11 @@ internal object MessageRules {
     /** Text the server chose (url, hash, prompt): any content up to [max] characters. */
     fun packText(name: String, value: String, max: Int) {
         require(value.length <= max) { "$name must be at most $max characters" }
+    }
+
+    /** A dimension id the server chose: 1-128 characters of any content. */
+    fun dimensionId(name: String, value: String) {
+        require(value.length in 1..MAX_DIMENSION_ID) { "$name must be 1-$MAX_DIMENSION_ID characters" }
     }
 
     fun packReason(name: String, value: String) {

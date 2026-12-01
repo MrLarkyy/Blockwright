@@ -1,0 +1,10 @@
+scenario: 0
+name: reconnect
+client:
+  identity: {type: offline, name: bw_reconnect}
+timeoutSeconds: 240
+steps:
+  - console: {command: "transfer ${server.host} ${server.port} ${player}", expect: OK}
+  - wait_for: {event: loading_screen, where: {cause: reconnect}, timeoutSeconds: 60}
+  - wait: {ticks: 20}
+  - expect_player: {dimension: "minecraft:overworld"}
