@@ -1,9 +1,13 @@
 # Scenario steps
 
 The catalogue of steps a scenario is made of. Each step is one operation of the HTTP API (`http-api.md`) or of the
-server-runner library (`server-runner.md`); the scenario format that binds them to YAML is a later task. The scenario
-integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`) run exactly these operations
-against real Paper and a real client.
+server-runner library (`server-runner.md`); [scenarios.md](scenarios.md) binds them to YAML. The scenario
+integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`, `LoadingScreenScenarioIntegrationTest`)
+run exactly these operations against real Paper and a real client.
+
+In a scenario file a step is a map with one key, the step kind (`command`, `chat`, `suggest`, `move_to`, `look_at`,
+`console`, `op`, `wait`, `wait_for`, `expect_player`, `expect_screen`). The first table is the operations; the second the
+steps of the file and their arguments.
 
 | step | operation | arguments | result |
 |---|---|---|---|
@@ -14,6 +18,20 @@ against real Paper and a real client.
 | `deop` | runner `ServerProcess.deop` | `name` | `ConsoleResult` |
 | `console` | runner `ServerProcess.console` | `command`, one line, at most 1334 bytes in UTF-8 | `ConsoleResult`: `output`, `status` `OK`/`FAILED`/`INVALID`, `result` |
 | `setup` | runner `ServerProcess.setup` | `ServerSetup`: `time`, `weather`, `gameRules`, `gameModes`, `teleports` | one `ConsoleResult` per command; stops at the first non-`OK` |
+
+| file step | arguments | what it does |
+|---|---|---|
+| `command` | `command`, `feedbackTicks` (0-200), `expect` (a status above) | runs the command as the player; with `expect`, any other status fails the step |
+| `chat` | `message` | sends a chat line |
+| `suggest` | `text`, `expect: {contains: TEXT}` | asks for suggestions; with `expect`, none containing the text fails the step |
+| `move_to` | `x`, `y`, `z`, `tolerance` (0.1-16), `timeoutTicks` (1-12000) | walks to the point; fails if the client reports it did not arrive within `tolerance` before the timeout |
+| `look_at` | `x`, `y`, `z` | turns the head to the point |
+| `console` | `command`, `expect` (`OK`, `FAILED`, `INVALID`) | runs a server console command; needs a managed server |
+| `op` | `name` (default: the player) | makes the player an operator; needs a managed server |
+| `wait` | `ticks` (1-12000) or `seconds` (1-600) | pauses the script, 20 ticks to the second |
+| `wait_for` | `event`, `where` (field: value, all must match), `timeoutSeconds` (1-600) | waits for an API event (`http-api.md`) seen since the previous step began; none in time fails the step |
+| `expect_player` | `gameMode`, `dimension`, `near: {x, y, z, within}` | compares the player state with the values given |
+| `expect_screen` | `screen` (full or simple class name) or `none: true` | compares the open screen |
 
 `setup` expands to these console commands, in this order:
 

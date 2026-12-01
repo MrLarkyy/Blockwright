@@ -29,6 +29,16 @@ claude mcp add blockwright -- "$PWD/cli/build/install/blockwright/bin/blockwrigh
 
 Details, options and tokens: [docs/mcp.md](docs/mcp.md).
 
+## Scenarios
+
+```
+./gradlew :cli:installDist
+cli/build/install/blockwright/bin/blockwright run scenario.yaml --report-dir out
+```
+
+A scenario is a YAML file that joins a server, runs steps and writes `result.json` and `junit.xml`; it fails on a
+loading screen a healthy run does not have. Format, exit codes and detector: [docs/scenarios.md](docs/scenarios.md).
+
 Performance budgets and the benchmark harness: [docs/benchmark.md](docs/benchmark.md).
 
 Downloaded client files go to `%LOCALAPPDATA%\blockwright\cache` (Windows), `~/Library/Caches/blockwright` (macOS)

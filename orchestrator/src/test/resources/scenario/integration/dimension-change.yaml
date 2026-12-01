@@ -1,0 +1,10 @@
+scenario: 0
+name: dimension-change
+client:
+  identity: {type: offline, name: bw_dimension}
+timeoutSeconds: 240
+steps:
+  - console: {command: "execute in minecraft:the_nether run tp ${player} 0 128 0", expect: OK}
+  - wait_for: {event: loading_screen, where: {cause: dimension_change}, timeoutSeconds: 60}
+  - wait: {ticks: 20}
+  - expect_player: {dimension: "minecraft:the_nether"}
