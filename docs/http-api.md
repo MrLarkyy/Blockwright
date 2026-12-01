@@ -137,7 +137,7 @@ A server may push a resource pack at any time, also before the join. The client 
 | policy | answers | result |
 |---|---|---|
 | `accept` | `accepted`, `downloaded`, `successfully_loaded` | the download is read for its SHA-1 only, then the pack counts as loaded |
-| `decline` | `declined` | a server that requires the pack kicks the client; the session ends as `start_failed` before `ready` (Paper kicks on `declined` only) |
+| `decline` | `declined` | a server that requires the pack kicks the client; the session ends as `start_failed` before `ready` (Paper kicks on `declined` only, with the disconnect key `multiplayer.requiredTexturePrompt.disconnect`) |
 | `fail_download` | `accepted`, `failed_download` (`detail: policy`) | nothing is fetched |
 | `timeout` | `accepted`, then nothing | the server keeps waiting; the session stays `starting` until released, or until the start deadline (180 s by default) ends it as `start_failed` |
 

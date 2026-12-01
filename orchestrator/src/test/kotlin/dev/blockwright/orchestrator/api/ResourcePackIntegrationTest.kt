@@ -45,6 +45,7 @@ class ResourcePackIntegrationTest {
         assertNoReady(outcome)
         assertEquals("start_failed", outcome.session.str("endReason"))
         val kick = outcome.events.filter { it.str("type") == "disconnected" }
+        assertEquals(listOf("multiplayer.requiredTexturePrompt.disconnect"), kick.map { it.str("key") })
         println("resource pack decline: endReason=${outcome.session.str("endReason")} kick=$kick events=${types(outcome)}")
     }
 
@@ -66,6 +67,12 @@ class ResourcePackIntegrationTest {
     @Test
     fun timeoutAnswersAcceptedThenStaysSilentAndEndsCleanlyOnRelease() {
         val outcome = run("timeout", settle = { api, id ->
+            val joinMark = TimeSource.Monotonic.markNow()
+            while (api.events(id).none { it.str("type") == "resource_pack_status" }) {
+                check(joinMark.elapsedNow() < RealClients.JOIN_TIMEOUT) { "the client never answered the pack prompt" }
+                assertNotEquals("ended", api.session(id).str("state"), "the session ended before the pack prompt")
+                Thread.sleep(POLL_MILLIS)
+            }
             val mark = TimeSource.Monotonic.markNow()
             while (mark.elapsedNow() < SILENT_FOR) {
                 assertNotEquals("ready", api.session(id).str("state"), "a silent client must not become ready")
