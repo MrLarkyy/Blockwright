@@ -63,6 +63,7 @@ class ClientArguments(private val rules: RuleEvaluator) {
             add("-D${AgentProperties.STATUS_TOKEN}=${inputs.statusToken}")
             add("-D$FABRIC_ADD_MODS=${config.agentJar.toAbsolutePath()}")
             add("-D${AgentProperties.IDENTITY}=${if (online != null) "microsoft" else "offline"}")
+            add("-D${AgentProperties.RESOURCE_PACK_POLICY}=${config.resourcePackPolicy.wire}")
             discoveryHost(online)?.let { add("-D$DISCOVERY_PROPERTY=$it") }
             config.control?.let { add("-D${AgentProperties.CONTROL_URL}=${it.url}") }
             config.trace?.let {

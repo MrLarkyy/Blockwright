@@ -28,6 +28,10 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.PackStatus
+import dev.blockwright.protocol.message.ResourcePackOffered
+import dev.blockwright.protocol.message.ResourcePackRemoved
+import dev.blockwright.protocol.message.ResourcePackStatus
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.Stopping
 import dev.blockwright.protocol.message.Use
@@ -79,6 +83,16 @@ class ProtocolCodecTest {
         Disconnected("no auth", "disconnect.loginFailedInfo") to """{"type":"disconnected","reason":"no auth","key":"disconnect.loginFailedInfo"}""",
         ScreenChanged("InventoryScreen") to """{"type":"screen_changed","screen":"InventoryScreen"}""",
         ScreenChanged() to """{"type":"screen_changed"}""",
+        ResourcePackOffered(PACK, "https://example.test/p.zip", "0123456789abcdef0123456789abcdef01234567", true, "Please") to
+            """{"type":"resource_pack_offered","id":"$PACK","url":"https://example.test/p.zip","hash":"0123456789abcdef0123456789abcdef01234567","required":true,"prompt":"Please"}""",
+        ResourcePackOffered(PACK, "https://example.test/p.zip", "", false) to
+            """{"type":"resource_pack_offered","id":"$PACK","url":"https://example.test/p.zip","hash":"","required":false}""",
+        ResourcePackStatus(PACK, PackStatus.ACCEPTED) to """{"type":"resource_pack_status","id":"$PACK","status":"accepted"}""",
+        ResourcePackStatus(PACK, PackStatus.FAILED_DOWNLOAD, "hash_mismatch") to
+            """{"type":"resource_pack_status","id":"$PACK","status":"failed_download","reason":"hash_mismatch"}""",
+        ResourcePackStatus(PACK, PackStatus.SUCCESSFULLY_LOADED) to """{"type":"resource_pack_status","id":"$PACK","status":"successfully_loaded"}""",
+        ResourcePackRemoved(PACK) to """{"type":"resource_pack_removed","id":"$PACK"}""",
+        ResourcePackRemoved() to """{"type":"resource_pack_removed"}""",
         Stopping("control-closed") to """{"type":"stopping","reason":"control-closed"}""",
     )
 
@@ -156,9 +170,38 @@ class ProtocolCodecTest {
     }
 
     @Test
+    fun `resource pack events reject a bad id, status, reason or length`() {
+        val big = "x".repeat(257)
+        listOf(
+            """{"type":"resource_pack_status","id":"${PACK.uppercase()}","status":"accepted"}""",
+            """{"type":"resource_pack_status","id":"not-a-uuid","status":"accepted"}""",
+            """{"type":"resource_pack_status","id":"$PACK","status":"failed_download","reason":"Hash_Mismatch"}""",
+            """{"type":"resource_pack_status","id":"$PACK","status":"failed_download","reason":""}""",
+            """{"type":"resource_pack_status","id":"$PACK","status":"failed_download","reason":"${"a".repeat(65)}"}""",
+            """{"type":"resource_pack_offered","id":"$PACK","url":"$big","hash":"","required":false}""",
+            """{"type":"resource_pack_offered","id":"$PACK","url":"u","hash":"${"a".repeat(65)}","required":false}""",
+            """{"type":"resource_pack_offered","id":"$PACK","url":"u","hash":"","required":false,"prompt":"$big"}""",
+            """{"type":"resource_pack_removed","id":"1-2-3-4-5"}""",
+        ).forEach { json -> assertInstanceOf(Decoded.Invalid::class.java, ProtocolCodec.decode(json), json) }
+        assertInstanceOf(Decoded.Malformed::class.java, ProtocolCodec.decode("""{"type":"resource_pack_status","id":"$PACK","status":"bogus"}"""))
+    }
+
+    @Test
+    fun `the resource pack policy parses its wire names and refuses others`() {
+        ResourcePackPolicy.entries.forEach { assertEquals(it, ResourcePackPolicy.parse(it.wire)) }
+        assertEquals(listOf("accept", "decline", "fail_download", "timeout"), ResourcePackPolicy.entries.map { it.wire })
+        assertThrows<IllegalArgumentException> { ResourcePackPolicy.parse("bogus") }
+        assertThrows<IllegalArgumentException> { ResourcePackPolicy.parse("") }
+    }
+
+    @Test
     fun `no message type is missing from the codec`() {
         val registered = ControlMessage.serializer().descriptor.getElementDescriptor(1).elementNames.toSet()
         val covered = golden.map { Regex("\"type\":\"([a-z_]+)\"").find(it.second)!!.groupValues[1] }.toSet()
         assertEquals(registered, covered)
+    }
+
+    private companion object {
+        const val PACK = "5f3c1f0e-8b0a-4d3e-9a57-0c2f7a6d1b42"
     }
 }

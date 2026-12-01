@@ -3,6 +3,7 @@ package dev.blockwright.launcher.launch
 import dev.blockwright.launcher.launch.fabric.FabricRuntime
 import dev.blockwright.launcher.platform.Platform
 import dev.blockwright.launcher.platform.RuleEvaluator
+import dev.blockwright.protocol.ResourcePackPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,9 +18,9 @@ import java.util.UUID
 class ClientArgumentsTest {
     @TempDir lateinit var root: Path
 
-    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null, online: OnlineAccess? = null): List<String> {
+    private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null, online: OnlineAccess? = null, policy: ResourcePackPolicy = ResourcePackPolicy.ACCEPT): List<String> {
         val version = LaunchFixtures.version(root)
-        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control, online = online)
+        val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control, online = online, resourcePackPolicy = policy)
         val inputs = ClientArguments.Inputs(config, listOf(root.resolve("fabric.jar")) + version.classpath, root.resolve("game"), root.resolve("assets"), root.resolve("libraries"), 4242, TOKEN)
         return ClientArguments(RuleEvaluator(Platform("linux", "x86_64", "6.8"))).build(inputs)
     }
@@ -76,6 +77,13 @@ class ClientArgumentsTest {
         assertTrue("-Dblockwright.control.url=ws://127.0.0.1:4711/agent" in args)
         assertTrue(args.none { token in it })
         assertFalse(build().any { it.startsWith("-Dblockwright.control") })
+    }
+
+    @Test
+    fun theResourcePackPolicyDefaultsToAcceptAndReachesTheAgent() {
+        assertTrue("-Dblockwright.resourcePackPolicy=accept" in build())
+        assertTrue("-Dblockwright.resourcePackPolicy=decline" in build(policy = ResourcePackPolicy.DECLINE))
+        assertEquals(1, build(policy = ResourcePackPolicy.FAIL_DOWNLOAD).count { it.startsWith("-Dblockwright.resourcePackPolicy=") })
     }
 
     @Test
