@@ -28,7 +28,7 @@ Unknown fields are refused.
 |---|---|---|
 | `getOpenApi` | `GET /v0/openapi.json` | 200 |
 | `listClients` | `GET /v0/clients` | 200 `[{id, health, session?, pid?}]` |
-| `createSession` | `POST /v0/sessions` `{server:{host,port}, username?, identity?, profile?}` | 201 session, state `starting` |
+| `createSession` | `POST /v0/sessions` `{server:{host,port}, username?, identity?, profile?, resourcePackPolicy?}` | 201 session, state `starting` |
 | `listSessions` | `GET /v0/sessions` | 200, oldest first |
 | `getSession` | `GET /v0/sessions/{sessionId}` | 200 |
 | `endSession` | `DELETE /v0/sessions/{sessionId}` | 202, session ended as `released` |
@@ -45,7 +45,7 @@ Unknown fields are refused.
 | `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
-`...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `uuid`, `identity`, `profile`, `state`, `createdAt`, `client`
+`...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `uuid`, `identity`, `profile`, `resourcePackPolicy`, `state`, `createdAt`, `client`
 and, once ended, `endReason` and `endDetail`. `username` defaults to a generated `bw_...` name (offline mode, 3-16
 characters of `A-Za-z0-9_`); `profile` is `logic` (default) or `reference` (`client-launch.md`). Values the protocol
 refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `400`.
@@ -129,6 +129,28 @@ event, for the first of these reasons:
 After the end the client is stopped (process tree killed, run directory removed) and its pool slot is free. Ended
 sessions stay listed; the last 100 are kept.
 
+## Resource packs
+
+A server may push a resource pack at any time, also before the join. The client answers it by the session's
+`resourcePackPolicy` (`createSession`, shown by `getSession`; default `accept`, an unknown value is `400 invalid_request`):
+
+| policy | answers | result |
+|---|---|---|
+| `accept` | `accepted`, `downloaded`, `successfully_loaded` | the download is read for its SHA-1 only, then the pack counts as loaded |
+| `decline` | `declined` | a server that requires the pack kicks the client; the session ends as `start_failed` before `ready` |
+| `fail_download` | `accepted`, `failed_download` (`detail: policy`) | nothing is fetched |
+| `timeout` | `accepted`, then nothing | the server keeps waiting; the session stays `starting` until released |
+
+A URL that is not http(s) or is malformed gets only `invalid_url`, under every policy. Downloads are bounded: 250 MiB, 10 s to
+connect, 60 s overall, 15 s without a byte, redirects only to http(s) and never from https to http; the failure `detail` is
+`too_large`, `timeout`, `hash_mismatch` (a 40-hex hash the body does not match; any other hash is not checked, as in the
+game), `redirect_refused`, `http_<code>` or `io_error`. At most 16 packs are pending per client. The pack is never written to
+disk and never applied, in either profile. The events carry `pack` (the server's UUID), the status and the failure `detail`;
+`resource_pack_removed` reports the server dropping a pack and sends no status.
+
+Compatibility: a pack is now answered, with `accept` by default; before, the client sat on the prompt and a server that
+required the pack never let it join.
+
 ## Client pool
 
 `PoolConfig`: `maxClients` (4), `startTimeout` (180 s), `probeInterval` (15 s), `probeTimeout` (10 s),
@@ -152,7 +174,8 @@ limits the stream to one session. Every event is one JSON text frame; frames sen
 `seq` grows by one per event, server-wide. `type` is one of `session_started`, `session_ready`, `session_ended`
 (`reason`, `detail?`) and the agent's events with the session added: `joined` (`player`), `disconnected` (`detail`, `key?`: the first translation key of the disconnect reason; before the join it precedes `session_ended`),
 `screen_changed` (`screen?`), `stopping` (`detail`), `system_message` (`message`, `key?`: a non-chat, non-overlay
-server message the client received, at most 8 per tick). Only the fields of the type are present.
+server message the client received, at most 8 per tick), `resource_pack_offered` (`pack`, `url`, `hash`, `required`, `prompt?`),
+`resource_pack_status` (`pack`, `status`, `detail?`) and `resource_pack_removed` (`pack?`, absent: all). Only the fields of the type are present.
 
 Each subscriber has a queue of 256 events. One that falls further behind is closed with code 1013 (try again later);
 the others are not affected. The stream does not replay: a client reads `getSession` for the current state after it

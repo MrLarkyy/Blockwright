@@ -44,7 +44,7 @@ object RealClients {
     fun launcher(transport: JdkHttpTransport): ClientLauncher =
         ClientLauncher(CacheLayout(cacheRoot), Downloader(transport, policy))
 
-    fun startServer(name: String): ServerProcess {
+    fun startServer(name: String, extraProperties: Map<String, String> = emptyMap()): ServerProcess {
         val server = PaperServerRunner().start(
             ServerRunConfig(
                 version = VERSION,
@@ -60,7 +60,7 @@ object RealClients {
                     "spawn-protection" to "0",
                     "view-distance" to "4",
                     "simulation-distance" to "4",
-                ),
+                ) + extraProperties,
             ),
         )
         server.console("gamerule respawn_radius 0")
