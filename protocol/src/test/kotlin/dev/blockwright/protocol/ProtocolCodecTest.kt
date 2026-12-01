@@ -24,12 +24,12 @@ import dev.blockwright.protocol.message.GetPlayerState
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Joined
+import dev.blockwright.protocol.message.LevelLoading
+import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
-import dev.blockwright.protocol.message.LevelLoading
-import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.PackStatus
 import dev.blockwright.protocol.message.ResourcePackOffered
 import dev.blockwright.protocol.message.ResourcePackRemoved
