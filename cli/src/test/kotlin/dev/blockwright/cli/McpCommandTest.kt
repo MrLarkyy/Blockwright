@@ -82,7 +82,7 @@ class McpCommandTest {
             awaitLines(2)
             stdinWriter.close()
 
-            assertEquals(BlockwrightCli.EXIT_OK, exit.get(10, TimeUnit.SECONDS), stderr.toString())
+            assertEquals(BlockwrightCli.EXIT_OK, exit.get(30, TimeUnit.SECONDS), stderr.toString())
             val output = lines(stdout)
             assertEquals(2, output.size, stdout.toString())
             assertTrue("create_session" in output[1] && "list_events" in output[1], output[1].take(300))

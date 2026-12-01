@@ -22,11 +22,15 @@ object McpStdio {
         return transportOut
     }
 
-    /** Serves [server] until [input] ends, then closes it; returns once the server is closed. */
+    /**
+     * Serves [server] until [input] ends or fails, then closes it; returns once the server is closed. The input signals
+     * its own end because the transport's close callback was seen to go missing after an end on a piped stdin.
+     */
     fun serve(server: Server, input: InputStream, output: OutputStream) {
         runBlocking {
             val ended = CompletableDeferred<Unit>()
-            val transport = StdioServerTransport(input.asSource().buffered(), output.asSink().buffered())
+            val watched = EndWatchingInput(input) { ended.complete(Unit) }
+            val transport = StdioServerTransport(watched.asSource().buffered(), output.asSink().buffered())
             transport.onClose { ended.complete(Unit) }
             server.createSession(transport)
             ended.await()
