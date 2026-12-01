@@ -14,6 +14,7 @@ import dev.blockwright.protocol.message.GetPlayerState
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.Use
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -74,6 +75,7 @@ class ControlDispatcher(
             is Command -> game.command(request, reply)
             is Suggest -> game.suggest(request, reply)
             is MoveTo -> game.moveTo(request, reply)
+            is Screenshot -> throw ControlFailure(ErrorCode.UNSUPPORTED, "screenshots need the snapshot profile")
         }
     }
 
