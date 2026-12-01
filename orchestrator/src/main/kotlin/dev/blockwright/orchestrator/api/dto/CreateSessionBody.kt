@@ -9,9 +9,10 @@ data class CreateSessionBody(
     val username: String? = null,
     val profile: String? = null,
     val identity: IdentityBody? = null,
+    val resourcePackPolicy: String? = null,
 ) {
     fun toRequest(): SessionRequest {
         require(username == null || identity == null) { "give either username or identity, not both" }
-        return SessionRequest(server.host, server.port, username, profile, identity?.toRequest())
+        return SessionRequest(server.host, server.port, username, profile, identity?.toRequest(), resourcePackPolicy)
     }
 }

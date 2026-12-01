@@ -1,6 +1,13 @@
 package dev.blockwright.orchestrator.api
 
+import dev.blockwright.orchestrator.api.dto.CreateSessionBody
+import dev.blockwright.orchestrator.api.dto.SessionBody
+import dev.blockwright.orchestrator.session.ApiEvent
+import dev.blockwright.orchestrator.session.ApiEventType
 import dev.blockwright.orchestrator.session.EndReason
+import dev.blockwright.protocol.ResourcePackPolicy
+import dev.blockwright.protocol.message.PackStatus
+import kotlinx.serialization.descriptors.elementNames
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
@@ -96,6 +103,29 @@ class OpenApiDocumentTest {
         for (reason in EndReason.entries) assertTrue("`${reason.wire}`" in docs, reason.wire)
         for (code in ApiErrorCode.entries) assertTrue("`${code.wire}`" in docs, code.wire)
     }
+
+    @Test
+    fun resourcePackPolicyAndEventSchemasMatchTheCode() {
+        val schemas = OpenApiResource.root["components"]!!.jsonObject["schemas"]!!.jsonObject
+        val policies = ResourcePackPolicy.entries.map { it.wire }
+        fun enumOf(schema: String, property: String) =
+            schemas[schema]!!.jsonObject["properties"]!!.jsonObject[property]!!.jsonObject["enum"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(policies, enumOf("CreateSession", "resourcePackPolicy"))
+        assertEquals(policies, enumOf("Session", "resourcePackPolicy"))
+        assertTrue("resourcePackPolicy" in schemas["Session"]!!.jsonObject["required"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(setOf("accept", "decline", "fail_download", "timeout"), policies.toSet())
+
+        assertEquals(ApiEventType.entries.map { it.serialName() }, enumOf("ApiEvent", "type"))
+        assertEquals(PackStatus.entries.map { it.name.lowercase() }, enumOf("ApiEvent", "status"))
+        assertEquals(CreateSessionBody.serializer().descriptor.elementNames.toSet(), schemas["CreateSession"]!!.jsonObject["properties"]!!.jsonObject.keys)
+        assertEquals(SessionBody.serializer().descriptor.elementNames.toSet(), schemas["Session"]!!.jsonObject["properties"]!!.jsonObject.keys)
+        val eventProperties = schemas["ApiEvent"]!!.jsonObject["properties"]!!.jsonObject
+        assertEquals(ApiEvent.serializer().descriptor.elementNames.toSet(), eventProperties.keys)
+        for (name in listOf("pack", "url", "hash", "prompt")) assertNotNull(eventProperties[name]!!.jsonObject["maxLength"], name)
+        assertEquals("false", schemas["ApiEvent"]!!.jsonObject["additionalProperties"]!!.jsonPrimitive.content)
+    }
+
+    private fun ApiEventType.serialName(): String = ApiEventType.serializer().descriptor.getElementName(ordinal)
 
     private fun docsFile(name: String): java.nio.file.Path {
         var dir: java.nio.file.Path? = java.nio.file.Path.of("").toAbsolutePath()

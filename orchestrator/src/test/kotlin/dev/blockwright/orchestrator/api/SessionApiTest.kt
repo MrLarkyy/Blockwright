@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.api
 import dev.blockwright.launcher.launch.OfflineUuid
 import dev.blockwright.orchestrator.pool.PoolConfig
 import dev.blockwright.orchestrator.session.ApiEventType
+import dev.blockwright.protocol.ResourcePackPolicy
 import dev.blockwright.protocol.message.Joined
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -43,6 +44,22 @@ class SessionApiTest {
     }
 
     @Test
+    fun theResourcePackPolicyDefaultsToAcceptAndReachesTheSpawner() {
+        fixture.run {
+            val default = client.call(HttpMethod.Post, "/v0/sessions", create("bot_1")).bodyAsText().json()
+            assertEquals("accept", default["resourcePackPolicy"]!!.jsonPrimitive.content)
+            assertEquals(ResourcePackPolicy.ACCEPT, fixture.harness.spawner.requests.single().resourcePackPolicy)
+
+            val body = """{"server":{"host":"127.0.0.1","port":25565},"username":"bot_2","resourcePackPolicy":"fail_download"}"""
+            val created = client.call(HttpMethod.Post, "/v0/sessions", body).bodyAsText().json()
+            assertEquals("fail_download", created["resourcePackPolicy"]!!.jsonPrimitive.content)
+            assertEquals(ResourcePackPolicy.FAIL_DOWNLOAD, fixture.harness.spawner.requests.last().resourcePackPolicy)
+            val got = client.call(HttpMethod.Get, "/v0/sessions/${created["id"]!!.jsonPrimitive.content}").bodyAsText().json()
+            assertEquals("fail_download", got["resourcePackPolicy"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test
     fun listAndClientsShowTheSession() {
         fixture.run {
             val id = client.call(HttpMethod.Post, "/v0/sessions", create()).bodyAsText().json()["id"]!!.jsonPrimitive.content
@@ -76,6 +93,7 @@ class SessionApiTest {
                 """{"server":{"host":"127.0.0.1","port":70000}}""",
                 """{"server":{"host":"127.0.0.1","port":25565},"username":"x y"}""",
                 """{"server":{"host":"127.0.0.1","port":25565},"profile":"nope"}""",
+                """{"server":{"host":"127.0.0.1","port":25565},"resourcePackPolicy":"bogus"}""",
                 """{"server":{"host":"127.0.0.1","port":25565},"surprise":1}""",
                 """{"server":{"host":"127.0.0.1"}}""",
                 "not json",

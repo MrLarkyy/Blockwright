@@ -44,6 +44,7 @@ class LauncherClientSpawner(
                     artifactDir = layout.dir(id),
                     control = control,
                     online = online,
+                    resourcePackPolicy = request.resourcePackPolicy,
                 ),
             )
         } catch (e: Exception) {

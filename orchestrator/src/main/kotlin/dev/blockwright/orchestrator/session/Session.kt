@@ -2,6 +2,7 @@ package dev.blockwright.orchestrator.session
 
 import dev.blockwright.orchestrator.control.AgentLink
 import dev.blockwright.orchestrator.pool.ClientHandle
+import dev.blockwright.protocol.ResourcePackPolicy
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -18,6 +19,7 @@ class Session internal constructor(
     val port: Int,
     val identity: SessionIdentity,
     val profile: String,
+    val resourcePackPolicy: ResourcePackPolicy,
     val createdAt: Instant,
 ) {
     private val lock = Any()

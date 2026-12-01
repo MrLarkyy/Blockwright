@@ -1056,6 +1056,16 @@
               "reference"
             ],
             "description": "Client launch profile; `logic` when absent."
+          },
+          "resourcePackPolicy": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline",
+              "fail_download",
+              "timeout"
+            ],
+            "description": "How the client answers every resource pack the server pushes; `accept` when absent. `accept` downloads the pack into a SHA-1 check only (size and time limited, never stored or applied) and reports loaded; `decline` refuses it; `fail_download` accepts and then reports a failed download; `timeout` accepts and never reports a result."
           }
         },
         "required": [
@@ -1141,6 +1151,15 @@
           "profile": {
             "type": "string"
           },
+          "resourcePackPolicy": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "decline",
+              "fail_download",
+              "timeout"
+            ]
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -1180,6 +1199,7 @@
           "uuid",
           "identity",
           "profile",
+          "resourcePackPolicy",
           "state",
           "createdAt"
         ],
@@ -1627,7 +1647,10 @@
               "disconnected",
               "screen_changed",
               "stopping",
-              "system_message"
+              "system_message",
+              "resource_pack_offered",
+              "resource_pack_status",
+              "resource_pack_removed"
             ]
           },
           "session": {
@@ -1639,7 +1662,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "On `session_ended`, `disconnected` and `stopping`. A `disconnected` may come before `session_ready`: the server or client refused the join."
+            "description": "On `session_ended`, `disconnected`, `stopping` and a failed `resource_pack_status` (reason: too_large, timeout, hash_mismatch, http_<code>, redirect_refused, io_error, too_many_packs or policy). A `disconnected` may come before `session_ready`: the server or client refused the join."
           },
           "player": {
             "type": "string",
@@ -1656,6 +1679,44 @@
           "key": {
             "type": "string",
             "description": "On `system_message` and `disconnected`: its first translation key, when it has one."
+          },
+          "pack": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "On the three `resource_pack_*` events: the pack UUID. Absent on `resource_pack_removed` when every pack was removed."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Only on `resource_pack_offered`: the pack URL without credentials."
+          },
+          "hash": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Only on `resource_pack_offered`: the SHA-1 the server gave, as sent (may be empty or malformed)."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Only on `resource_pack_offered`: the server requires the pack."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "downloaded",
+              "successfully_loaded",
+              "declined",
+              "failed_download",
+              "invalid_url",
+              "discarded",
+              "failed_reload"
+            ],
+            "description": "Only on `resource_pack_status`: the status the client sent the server."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Only on `resource_pack_offered`: the server's prompt text, when it gave one."
           }
         },
         "required": [
