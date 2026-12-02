@@ -2,13 +2,14 @@ package dev.blockwright.orchestrator.pool
 
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.control.AgentLink
+import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /** Spawns [FakeClient]s on a real [AgentEndpoint], following the real spawner's order: expect, listen, then start. */
-class FakeClientSpawner(private val endpoint: AgentEndpoint) : ClientSpawner {
+class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screenshotRoot: Path? = null) : ClientSpawner {
     private val started = LinkedBlockingQueue<FakeClient>()
     private val all = CopyOnWriteArrayList<FakeClient>()
 
@@ -30,7 +31,7 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint) : ClientSpawner {
             link.completeExceptionally(it)
             throw it
         }
-        return FakeClient(link, control).also {
+        return FakeClient(link, control, screenshotRoot?.resolve(id)).also {
             all += it
             started += it
         }

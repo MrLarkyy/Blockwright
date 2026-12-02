@@ -10,6 +10,8 @@ import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
+import dev.blockwright.protocol.message.Screenshot
+import dev.blockwright.protocol.message.ScreenshotTaken
 import kotlinx.coroutines.future.await
 import java.time.Instant
 import java.util.UUID
@@ -28,6 +30,7 @@ class SessionService(
     private val bus: EventBus,
     private val requestTimeout: Duration = 10.seconds,
     private val identities: Identities = Identities(),
+    private val screenshotTimeout: Duration = 120.seconds,
 ) {
     private val sessions = ConcurrentHashMap<String, Session>()
     private val retired = ArrayDeque<String>()
@@ -83,6 +86,32 @@ class SessionService(
         execute(id, { action.request(it) }, action.timeout(requestTimeout))
 
     suspend fun query(id: String, query: SessionQuery): AgentOutcome = execute(id, { query.request(it) }, requestTimeout)
+
+    /**
+     * Has the client render one frame offscreen and returns it in [format]. Only a `snapshot` session can; any other is
+     * refused here, before a request is sent. Invalid sizes throw [IllegalArgumentException]; the file the agent wrote is read
+     * from its directory by the request's own id and is gone afterwards, whatever the outcome.
+     */
+    suspend fun screenshot(id: String, width: Int?, height: Int?, format: ImageFormat): ScreenshotResult {
+        Screenshot(0, width ?: Screenshot.DEFAULT_WIDTH, height ?: Screenshot.DEFAULT_HEIGHT)
+        val session = get(id)
+        if (session.profile != SNAPSHOT_PROFILE) throw SessionException.UnsupportedProfile(id, session.profile)
+        var requestId = 0L
+        val outcome = execute(id, {
+            requestId = it
+            Screenshot(it, width ?: Screenshot.DEFAULT_WIDTH, height ?: Screenshot.DEFAULT_HEIGHT)
+        }, screenshotTimeout)
+        val directory = session.clientId?.let(pool::screenshotDir)
+        try {
+            val taken = (outcome as? AgentOutcome.Replied)?.reply as? ScreenshotTaken ?: return ScreenshotResult.Refused(outcome)
+            if (directory == null) throw SessionException.AgentFailed("the client has no screenshot directory")
+            val png = ScreenshotFiles.read(directory, requestId, taken.bytes)
+            val image = ScreenshotImage(ImageEncoder.encode(png, format), format, taken.frames, taken.framesTotal, taken.complete)
+            return ScreenshotResult.Taken(image)
+        } finally {
+            if (directory != null) ScreenshotFiles.delete(directory, requestId)
+        }
+    }
 
     /** Ends every session; the pool is closed separately. */
     fun close() {
@@ -158,6 +187,7 @@ class SessionService(
     private fun generatedName() = "bw_" + UUID.randomUUID().toString().take(GENERATED_SUFFIX)
 
     private companion object {
+        const val SNAPSHOT_PROFILE = "snapshot"
         const val MAX_PORT = 65535
         const val MAX_ENDED_KEPT = 100
         const val GENERATED_SUFFIX = 8

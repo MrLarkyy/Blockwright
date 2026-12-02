@@ -98,11 +98,13 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 | 409 | `identity_in_use` | a live session on the same server already holds that name or account, or a pool is used up |
 | 409 | `session_not_ready` | the session has not joined yet |
 | 409 | `not_in_world` | the client's player is not in a world |
+| 409 | `unsupported_profile` | the session's client profile cannot take screenshots (only `snapshot` can) |
 | 410 | `session_ended` | the session has ended |
 | 413 | `payload_too_large` | body over 64 KiB |
 | 422 | `move_failed` | the walk could not be completed |
 | 429 | `busy` | the client is busy with another action |
 | 500 | `internal_error` | a bug; the message names only the exception class |
+| 501 | `unsupported_format` | the screenshot format cannot be produced on this platform (`webp` without its native codec) |
 | 502 | `agent_error` | the agent answered with any other error (`internal_error`, `malformed`, `too_large`, ...) |
 | 503 | `pool_full` | `maxClients` clients already run |
 | 503 | `unavailable` | the server is shutting down |

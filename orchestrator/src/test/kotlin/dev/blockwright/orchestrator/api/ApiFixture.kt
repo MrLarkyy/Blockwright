@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -34,8 +35,10 @@ class ApiFixture(
     requestTimeout: Duration = 10.seconds,
     private val maxBodyBytes: Int = ApiConfig.DEFAULT_MAX_BODY_BYTES,
     eventCapacity: Int = EventBus.DEFAULT_CAPACITY,
+    screenshotRoot: Path? = null,
+    screenshotTimeout: Duration = 120.seconds,
 ) : AutoCloseable {
-    val harness = SessionHarness(poolConfig, requestTimeout, eventCapacity)
+    val harness = SessionHarness(poolConfig, requestTimeout, eventCapacity, screenshotRoot = screenshotRoot, screenshotTimeout = screenshotTimeout)
     val token = TEST_TOKEN
     lateinit var application: Application
         private set

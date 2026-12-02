@@ -35,6 +35,9 @@ private fun sessionCode(e: SessionException) = when (e) {
     is SessionException.NotReady -> ApiErrorCode.SESSION_NOT_READY
     is SessionException.Ended -> ApiErrorCode.SESSION_ENDED
     is SessionException.IdentityInUse -> ApiErrorCode.IDENTITY_IN_USE
+    is SessionException.UnsupportedProfile -> ApiErrorCode.UNSUPPORTED_PROFILE
+    is SessionException.UnsupportedFormat -> ApiErrorCode.UNSUPPORTED_FORMAT
+    is SessionException.AgentFailed -> ApiErrorCode.AGENT_ERROR
 }
 
 private val errorSent = AttributeKey<Boolean>("blockwright.errorSent")

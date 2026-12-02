@@ -56,10 +56,15 @@ class LauncherClientSpawner(
 
     private class ProcessClient(private val process: ClientProcess, override val link: CompletableFuture<AgentLink>) : PooledClient {
         override val pid: Long = process.pid
+        override val screenshotDir: Path = process.runDir.resolve(ClientProcess.GAME_DIR).resolve(SCREENSHOT_DIR)
         override val exited: CompletableFuture<Int?> = process.onExit()
 
         override fun stop() {
             process.stop()
         }
+    }
+
+    private companion object {
+        const val SCREENSHOT_DIR = "blockwright-screenshots"
     }
 }
