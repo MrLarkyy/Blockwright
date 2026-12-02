@@ -3,3 +3,4 @@
 *.cmd text eol=crlf
 *.jar binary
 *.png binary
+cli/src/bundled/dist/bin/blockwright text eol=lf

@@ -5,7 +5,8 @@ does and which exit code means what; the other pages link here instead of repeat
 
 ## Install
 
-Download the archive for your system (Windows x64 `.zip`, Linux x64 `.tar.gz`), extract it anywhere and run
+Download the archive for your system (`blockwright-VERSION-windows-x64.zip` or `blockwright-VERSION-linux-x64.tar.gz`,
+built by CI for each system), extract it anywhere and run
 `bin/blockwright` (`bin\blockwright.bat` on Windows). It carries its own Java 25 runtime in `runtime/`: **no Java
 installation is needed**, and the launcher ignores `JAVA_HOME` and `PATH`. The client's own JVM is the same runtime.
 It holds our agent (`agent/blockwright-agent.jar`) and no Minecraft file: the client is downloaded into your cache the
@@ -15,7 +16,8 @@ first time a session starts.
 blockwright --version
 ```
 
-Developers can build and run the plain distribution with `./gradlew :cli:installDist`
+Developers can build the bundle with `./gradlew :cli:bundledDistZip` or `:cli:bundledDistTar` (it links the runtime of
+the system it is built on), or the plain distribution with `./gradlew :cli:installDist`
 (`cli/build/install/blockwright/bin/blockwright`); that script needs Java 25 in `JAVA_HOME` or first on the `PATH`.
 
 Extra JVM options go in `BLOCKWRIGHT_OPTS` (for example `-Xmx2g`).

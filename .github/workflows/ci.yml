@@ -41,6 +41,79 @@ jobs:
             **/build/reports/tests
             **/build/test-results
 
+  # The bundle users download: its own Java runtime, built and tested on the OS it is for (jlink links the host only).
+  package:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            task: bundledDistTar
+            archive: tar.gz
+          - os: windows-latest
+            task: bundledDistZip
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew :cli:bundledTest :cli:${{ matrix.task }} --console=plain --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blockwright-${{ matrix.os }}
+          path: cli/build/distributions/*.${{ matrix.archive }}
+          if-no-files-found: error
+
+  # No Java anywhere: a container without it on Linux, a PATH stripped of every Java on Windows.
+  package-smoke-linux:
+    needs: package
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 15
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tar gzip
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: blockwright-ubuntu-latest
+          path: dist
+      - run: |
+          mkdir bundle
+          tar -xzf dist/*.tar.gz -C bundle --strip-components=1
+          bash .github/scripts/smoke-cli.sh bundle
+
+  package-smoke-windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: blockwright-windows-latest
+          path: dist
+      - run: |
+          unset JAVA_HOME JAVA_HOME_8_X64 JAVA_HOME_11_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64 JDK_HOME
+          PATH=$(echo "$PATH" | tr ':' '\012' | grep -v -i -E 'jdk|java|temurin|jvm' | paste -sd:)
+          export PATH
+          mkdir bundle
+          unzip -q dist/*.zip -d bundle
+          bash .github/scripts/smoke-cli.sh bundle/*
+
   bench:
     needs: build
     runs-on: ubuntu-latest
@@ -125,6 +198,11 @@ jobs:
       - name: Control channel (orchestrator drives a logic client, no display)
         if: ${{ !cancelled() }}
         run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+      - name: Headless client on the bundled runtime
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :cli:installBundledDist --console=plain --no-daemon
+          env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :launcher:integrationTest --tests '*HeadlessClient*' -Pblockwright.acceptEula=true -Pblockwright.it.javaHome="$PWD/cli/build/install/blockwright-bundled/runtime" --console=plain --no-daemon
       # Xorg with the dummy driver and every GLX configuration as a visual (.github/xorg-dummy.conf), Mesa's llvmpipe
       # for software GL. It has no sRGB-capable visual: the agent's sRGB fallback reports an alert in the reference.
       - name: Start a virtual display with Mesa

@@ -46,8 +46,123 @@ dependencies {
 }
 
 tasks.test {
+    useJUnitPlatform { excludeTags("bundled") }
     dependsOn(tasks.installDist)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     val installDir = layout.buildDirectory.dir("install/blockwright")
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.install=${installDir.get().asFile.absolutePath}") })
 }
+
+// The bundled distribution: the same program with its own Java runtime, for users without a Java installation. The
+// Minecraft client runs on this runtime too (JavaRuntime.current()), so the list covers the client, not only the CLI.
+val runtimeModules = listOf(
+    "java.se", "jdk.unsupported", "jdk.zipfs", "jdk.jfr", "jdk.management", "jdk.management.jfr",
+    "jdk.naming.dns", "jdk.charsets", "jdk.localedata", "jdk.net",
+)
+
+val hostClassifier: String = run {
+    val os = System.getProperty("os.name").lowercase().let { if (it.startsWith("windows")) "windows" else if (it.startsWith("mac")) "macos" else "linux" }
+    val arch = System.getProperty("os.arch").lowercase().let { if (it == "amd64" || it == "x86_64") "x64" else it }
+    "$os-$arch"
+}
+
+val toolchainHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    .map { it.metadata.installationPath.asFile }
+
+val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
+    description = "Links the Java runtime the bundled distribution carries (the JDK's own modules only)."
+    val output = layout.buildDirectory.dir("jlink/runtime")
+    outputs.dir(output)
+    inputs.property("modules", runtimeModules)
+    inputs.property("javaHome", toolchainHome.map { it.path })
+    doFirst {
+        val exe = if (System.getProperty("os.name").startsWith("Windows")) "jlink.exe" else "jlink"
+        delete(output)
+        commandLine(
+            toolchainHome.get().resolve("bin/$exe").path,
+            "--add-modules", runtimeModules.joinToString(","),
+            "--output", output.get().asFile.path,
+            "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-6", "--generate-cds-archive",
+        )
+    }
+    // The client runs with compact object headers (LaunchProfile), which need an archive of their own (classes_coh.jsa).
+    doLast {
+        val exe = if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java"
+        val dump = ProcessBuilder(output.get().asFile.resolve("bin/$exe").path, "-XX:+UseCompactObjectHeaders", "-Xshare:dump")
+            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.INHERIT).start()
+        check(dump.waitFor() == 0) { "dumping the compact-headers CDS archive failed" }
+    }
+}
+
+// A manifest only: the scripts start `java -jar` on it so the class path order is the one Gradle computed.
+val blockwrightLauncherJar = tasks.register<Jar>("blockwrightLauncherJar") {
+    archiveFileName = "blockwright-launcher.jar"
+    val classPath = provider { (listOf(tasks.jar.get().archiveFileName.get()) + configurations.runtimeClasspath.get().files.map { it.name }).joinToString(" ") }
+    manifest {
+        attributes(
+            "Main-Class" to application.mainClass,
+            "Class-Path" to classPath,
+        )
+    }
+}
+
+distributions {
+    create("bundled") {
+        distributionBaseName = "blockwright-bundled"
+        contents {
+            into("lib") {
+                from(tasks.jar)
+                from(configurations.runtimeClasspath)
+                from(blockwrightLauncherJar)
+            }
+            into("agent") {
+                from(agentJar)
+                rename { "blockwright-agent.jar" }
+            }
+            // bin/ comes from src/bundled/dist, which the distribution plugin adds by itself.
+            into("runtime") { from(jlinkRuntime) }
+            filesMatching(listOf("bin/*", "runtime/bin/*", "runtime/lib/jspawnhelper")) {
+                permissions { unix("rwxr-xr-x") }
+            }
+        }
+    }
+}
+
+tasks.named<AbstractArchiveTask>("bundledDistZip") {
+    archiveBaseName = "blockwright"
+    archiveClassifier = hostClassifier
+}
+
+tasks.named<Tar>("bundledDistTar") {
+    archiveBaseName = "blockwright"
+    archiveClassifier = hostClassifier
+    compression = Compression.GZIP
+    archiveExtension = "tar.gz"
+}
+
+val bundledTest = tasks.register<Test>("bundledTest") {
+    description = "Runs the distribution tests against the bundled distribution and its own runtime."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    dependsOn("installBundledDist")
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("*BundledDistributionTest")
+        includeTestsMatching("*DistributionContentTest")
+        includeTestsMatching("*McpStdioLaunchTest")
+    }
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    val installDir = layout.buildDirectory.dir("install/blockwright-bundled")
+    jvmArgumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(
+                "-Dblockwright.install=${installDir.get().asFile.absolutePath}",
+                "-Dblockwright.runtimeModules=${runtimeModules.joinToString(",")}",
+            )
+        },
+    )
+    testLogging { events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED, org.gradle.api.tasks.testing.logging.TestLogEvent.SKIPPED) }
+}
+
+tasks.check { dependsOn(bundledTest) }
