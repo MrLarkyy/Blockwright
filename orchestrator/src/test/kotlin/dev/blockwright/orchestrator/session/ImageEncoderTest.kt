@@ -1,0 +1,47 @@
+package dev.blockwright.orchestrator.session
+
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+
+class ImageEncoderTest {
+    @Test
+    fun `png passes through unchanged`() {
+        val png = Images.png()
+        assertSame(png, ImageEncoder.encode(png, ImageFormat.PNG))
+    }
+
+    @Test
+    fun `webp is a riff webp container`() {
+        val webp = ImageEncoder.encode(Images.png(), ImageFormat.WEBP)
+        assertEquals("RIFF", String(webp, 0, 4, Charsets.US_ASCII))
+        assertEquals("WEBP", String(webp, 8, 4, Charsets.US_ASCII))
+    }
+
+    @Test
+    fun `bytes that are not an image are an agent failure`() {
+        assertThrows(SessionException.AgentFailed::class.java) { ImageEncoder.encode(byteArrayOf(1, 2, 3), ImageFormat.WEBP) }
+    }
+
+    @Test
+    fun `the format names are png and webp and nothing else`() {
+        assertEquals(ImageFormat.PNG, ImageFormat.parse(null))
+        assertEquals(ImageFormat.WEBP, ImageFormat.parse("webp"))
+        assertThrows(IllegalArgumentException::class.java) { ImageFormat.parse("gif") }
+        assertArrayEquals(arrayOf("image/png", "image/webp"), ImageFormat.entries.map { it.contentType }.toTypedArray())
+    }
+}
+
+/** Our own synthetic pictures; nothing from the game. */
+object Images {
+    fun png(width: Int = 32, height: Int = 24): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, if ((x / 4 + y / 4) % 2 == 0) 0xC03020 else 0x2060A0)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+}

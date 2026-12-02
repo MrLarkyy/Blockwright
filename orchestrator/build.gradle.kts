@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.snakeyaml.engine)
     implementation(libs.json.schema.validator)
+    implementation(libs.webp.imageio)
     // The fake client, its spawner and the stand-in agent, shared with the mcp module's tests.
     testFixturesImplementation(project(":launcher"))
     testFixturesImplementation(project(":protocol"))
