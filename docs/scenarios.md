@@ -53,6 +53,8 @@ every outcome. The `console` and `op` steps need a Paper server managed by the t
 line has none, so a file with them is invalid there. Use the library (`ScenarioRunner` with a `ProcessScenarioServer`)
 for those.
 
+Exit codes of every command: [cli.md](cli.md). For `run`:
+
 | exit code | meaning |
 |---|---|
 | 0 | `passed` |
