@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -171,6 +172,24 @@ class ScreenshotCaptureTest {
         frame(capture, rendered = false)
         assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
         assertFalse(capture.active)
+    }
+
+    @Test
+    fun `an image that arrives after the capture failed is closed and answers nothing`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        now = CaptureLimits().totalTimeoutMillis
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        val late = FakeImage()
+        host.deliver(late)
+        assertTrue(late.closed)
+        assertNull(replies.poll())
+        assertFalse(capture.active)
+        capture.begin(2)
+        assertTrue(capture.active)
     }
 
     @Test

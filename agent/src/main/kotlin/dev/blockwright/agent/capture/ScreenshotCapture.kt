@@ -101,7 +101,7 @@ class ScreenshotCapture(
     private fun awaitRenderedFrame(current: Job) {
         if (frames.total <= current.renderedFrom) return
         current.phase = Phase.READBACK
-        host.readback({ current.image = it }, { current.readbackError = it })
+        host.readback({ if (current.replied.get()) it.close() else current.image = it }, { current.readbackError = it })
     }
 
     private fun awaitReadback(current: Job) {
