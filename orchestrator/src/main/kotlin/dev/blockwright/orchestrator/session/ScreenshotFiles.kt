@@ -11,6 +11,8 @@ import java.nio.file.attribute.BasicFileAttributes
  * never from anything the agent sent; a link, a special file or a size the agent did not announce is refused.
  */
 object ScreenshotFiles {
+    /** The agent's screenshot directory under its game directory. */
+    const val DIRECTORY = "blockwright-screenshots"
     const val MAX_BYTES: Long = 32L * 1024 * 1024
 
     fun path(directory: Path, requestId: Long): Path = directory.resolve("$requestId.png")

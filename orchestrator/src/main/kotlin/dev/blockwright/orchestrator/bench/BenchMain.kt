@@ -20,7 +20,8 @@ object BenchMain {
         out: PrintStream,
         err: PrintStream,
         runner: BenchRunner = BenchRunner(),
-        targets: (String) -> BenchTarget? = BenchTargets::forProfile,
+        targets: (String) -> BenchTarget? = { BenchTargets.forProfile(it) },
+        reasons: (String) -> String? = { BenchTargets.unavailableReason(it) },
     ): Int {
         val startedAt = Instant.now()
         val options: BenchOptions
@@ -34,7 +35,7 @@ object BenchMain {
             return EXIT_CONFIG
         }
         val names = options.profile?.let { listOf(it) } ?: budgets.profiles.keys.sorted()
-        val results = names.map { name -> measure(runner, targets, name, budgets.profiles.getValue(name)) }
+        val results = names.map { name -> measure(runner, targets, name, budgets.profiles.getValue(name), reasons, out) }
         val gate = BudgetGate(options.strict)
         val verdicts = results.flatMap(gate::evaluate)
         val report = ReportBuilder.build(results, verdicts, options.strict, startedAt)
@@ -44,8 +45,18 @@ object BenchMain {
         return if (report.passed) EXIT_PASS else EXIT_BREACH
     }
 
-    private fun measure(runner: BenchRunner, targets: (String) -> BenchTarget?, name: String, config: ProfileBudget): ProfileResult {
-        val target = targets(name) ?: return ProfileResult(name, config, false, emptyMap())
+    private fun measure(
+        runner: BenchRunner,
+        targets: (String) -> BenchTarget?,
+        name: String,
+        config: ProfileBudget,
+        reasons: (String) -> String?,
+        out: PrintStream,
+    ): ProfileResult {
+        val target = targets(name) ?: run {
+            reasons(name)?.let { out.println("profile $name not run: $it") }
+            return ProfileResult(name, config, false, emptyMap())
+        }
         return target.use { runner.run(name, config, it) }
     }
 }

@@ -54,6 +54,7 @@ tasks.register<JavaExec>("bench") {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
+    providers.gradleProperty("bench.artefactDir").orNull?.let { systemProperty("blockwright.bench.artefactDir", it) }
     outputs.upToDateWhen { false }
 }
 
