@@ -9,6 +9,7 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     val reload = CompletableFuture<Unit>()
     val calls = mutableListOf<String>()
     var sectionsReadyAfter = 0
+    override var overlayShown = false
     var failBegin = false
     private var sectionChecks = 0
     private var onImage: ((CapturedImage) -> Unit)? = null

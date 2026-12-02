@@ -14,8 +14,11 @@ interface CaptureHost {
     /** Asks for the render assets and reloads the resources; completes when the reload finished. */
     fun reloadResources(): CompletableFuture<*>
 
-    /** The world around the player is meshed and visible. */
+    /** The world around the player is meshed and visible */
     fun sectionsReady(): Boolean
+
+    /** A loading overlay is still drawn over the world (the reload future completes while it fades out). */
+    val overlayShown: Boolean
 
     /** Hides the GUI and sizes the main render target; [endRender] undoes both and may be called without a begin. */
     fun beginRender(width: Int, height: Int)

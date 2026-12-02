@@ -110,7 +110,7 @@ class ScreenshotCaptureTest {
         val capture = capture()
         host.resourcesLoaded = false
         capture.begin()
-        now = CaptureLimits().reloadTimeoutMillis + 1
+        now = CaptureLimits().meshingDeadlineMillis
         frame(capture)
         assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
         assertFalse(capture.active)
@@ -131,6 +131,46 @@ class ScreenshotCaptureTest {
         val taken = replies.poll() as ScreenshotTaken
         assertFalse(taken.complete)
         assertEquals(302, taken.frames)
+    }
+
+    @Test
+    fun `a loading overlay over a meshed world is waited out`(): Unit {
+        val capture = capture()
+        host.overlayShown = true
+        capture.begin()
+        repeat(5) { frame(capture) }
+        assertTrue(host.calls.isEmpty())
+        host.overlayShown = false
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+    }
+
+    @Test
+    fun `an overlay that never leaves ends meshing at its deadline and the capture is incomplete`(): Unit {
+        val capture = capture()
+        host.overlayShown = true
+        capture.begin()
+        frame(capture)
+        assertTrue(host.calls.isEmpty())
+        now = CaptureLimits().meshingDeadlineMillis
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        host.deliver(FakeImage())
+        frame(capture)
+        assertFalse((replies.poll() as ScreenshotTaken).complete)
+    }
+
+    @Test
+    fun `a readback past the total deadline answers an error before the api gives up`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        now = CaptureLimits().totalTimeoutMillis
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
     }
 
     @Test

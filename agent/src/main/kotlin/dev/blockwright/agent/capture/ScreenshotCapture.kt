@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * One screenshot at a time: reload the render assets (the first time), render frames until the world is meshed, render one
  * frame at the requested size, copy it, put the client back, then encode on [encoder]. The client thread drives it through
- * [start], [onFrameEnd] and [tick]; [active] is what makes the profile render at all.
+ * [start], [onFrameEnd] and [tick]; [active] is what makes the profile render at all. Every capture ends, with an image or an
+ * error, within [CaptureLimits.totalTimeoutMillis] of [start] plus the encode, so the caller's own timeout never fires first.
  */
 class ScreenshotCapture(
     private val host: CaptureHost,
@@ -81,14 +82,14 @@ class ScreenshotCapture(
         when {
             reload.isCompletedExceptionally -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload failed")
             reload.isDone -> current.phase = Phase.MESHING
-            nowMillis() - current.startedAt > limits.reloadTimeoutMillis -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload took too long")
+            nowMillis() >= current.startedAt + limits.meshingDeadlineMillis -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload took too long")
         }
     }
 
     private fun mesh(current: Job) {
         current.meshingFrames++
-        val ready = host.sectionsReady()
-        if (ready || current.meshingFrames >= limits.maxMeshingFrames) {
+        val ready = !host.overlayShown && host.sectionsReady()
+        if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
             current.complete = ready
             current.rendering = true
             host.beginRender(current.request.width, current.request.height)
@@ -114,7 +115,7 @@ class ScreenshotCapture(
                 release(current)
                 encode(current, image)
             }
-            current.readbackFrames >= limits.maxReadbackFrames -> fail(current, ErrorCode.INTERNAL_ERROR, "the frame readback took too long")
+            current.readbackFrames >= limits.maxReadbackFrames || nowMillis() >= current.startedAt + limits.totalTimeoutMillis -> fail(current, ErrorCode.INTERNAL_ERROR, "the frame readback took too long")
         }
     }
 

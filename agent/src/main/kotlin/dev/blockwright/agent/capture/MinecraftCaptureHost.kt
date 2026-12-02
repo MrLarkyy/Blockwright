@@ -23,6 +23,8 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
 
     override fun sectionsReady(): Boolean = client().levelRenderer.hasRenderedAllSections()
 
+    override val overlayShown: Boolean get() = client().gui.overlay() != null
+
     override fun beginRender(width: Int, height: Int) {
         val minecraft = client()
         val window = minecraft.window
