@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
@@ -55,6 +56,9 @@ class ClientPool(private val spawner: ClientSpawner, private val config: PoolCon
     }
 
     fun health(): List<ClientStatus> = entries.values.map { ClientStatus(it.id, it.health, it.pid) }
+
+    /** Where the agent of client [id] writes its screenshots; null for an unknown or not yet started client. */
+    fun screenshotDir(id: String): Path? = entries[id]?.launched?.getNow(null)?.screenshotDir
 
     /** Ends and stops every client, waits for them, then refuses further spawns. */
     override fun close() {

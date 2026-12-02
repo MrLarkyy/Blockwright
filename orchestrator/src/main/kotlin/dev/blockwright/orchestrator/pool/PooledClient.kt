@@ -1,6 +1,7 @@
 package dev.blockwright.orchestrator.pool
 
 import dev.blockwright.orchestrator.control.AgentLink
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
 /** One started client as the pool sees it: its control link to come, its process exit and the way to stop it. */
@@ -12,6 +13,9 @@ interface PooledClient {
 
     /** Completes with the exit code (null if unknown) when the client process ends. */
     val exited: CompletableFuture<Int?>
+
+    /** Where the client's agent writes the screenshots it takes; null for a client that cannot take any. */
+    val screenshotDir: Path? get() = null
 
     /** Ends the client and frees what it holds; idempotent, may block. */
     fun stop()

@@ -10,6 +10,7 @@ import dev.blockwright.orchestrator.pool.PoolConfig
 import dev.blockwright.protocol.message.Joined
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -19,21 +20,23 @@ class SessionHarness(
     requestTimeout: Duration = 10.seconds,
     eventCapacity: Int = EventBus.DEFAULT_CAPACITY,
     accounts: AccountSource? = null,
+    screenshotRoot: Path? = null,
+    screenshotTimeout: Duration = 120.seconds,
 ) : AutoCloseable {
     val endpoint = AgentEndpoint()
-    val spawner = FakeClientSpawner(endpoint)
+    val spawner = FakeClientSpawner(endpoint, screenshotRoot)
     val pool = ClientPool(spawner, config)
     val bus = EventBus(eventCapacity)
-    val service = SessionService(pool, bus, requestTimeout, Identities(accounts))
+    val service = SessionService(pool, bus, requestTimeout, Identities(accounts), screenshotTimeout)
     private val events = bus.subscribe()
 
     class Running(val session: Session, val client: FakeClient, val agent: TestAgentClient)
 
-    fun create(name: String = "bot_1"): Session = service.create(SessionRequest("127.0.0.1", 25565, name))
+    fun create(name: String = "bot_1", profile: String? = null): Session = service.create(SessionRequest("127.0.0.1", 25565, name, profile))
 
     /** A session whose agent said hello and joined, with the `session_ready` event consumed. */
-    fun ready(): Running {
-        val session = create()
+    fun ready(profile: String? = null): Running {
+        val session = create(profile = profile)
         val client = spawner.next()
         val agent = client.connect()
         agent.send(Joined("bot_1"))

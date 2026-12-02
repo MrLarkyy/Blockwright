@@ -36,8 +36,21 @@ A cached version JSON is reused without network while it is younger than the `Re
 |---|---|---|---|---|---|
 | `LOGIC` | none | no-op device | off | not loaded | correctness tests, bench `logic` |
 | `REFERENCE` | real window | OpenGL | on | loaded | the parity baseline only |
+| `SNAPSHOT` | real window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
 
-Both profiles run the same agent, `options.txt`, JVM heap and quick-play join; only the cuts differ.
+All profiles run the same agent, `options.txt`, JVM heap and quick-play join; only the cuts differ.
+
+### What `snapshot` does
+
+`SNAPSHOT` needs a display, like `REFERENCE`: on Linux `DISPLAY` must name an X server with GLX (a virtual one such as
+`xvfb-run -a -s "-screen 0 1280x720x24"` works; set `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe` for Mesa's software
+renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
+and the render-only reload listeners, but not the GPU and window cuts: the real OpenGL backend runs. While no
+screenshot is being taken the frame is not rendered and not presented, so an idle client costs about what a `logic` client
+does. The first screenshot reloads the resource packs once with the render listeners registered (the client
+then renders like `reference` from there on), waits for the visible sections to be meshed and renders one frame at the
+requested size with the HUD hidden. The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
+[http-api.md](http-api.md#screenshots). The agent property `blockwright.profile` is `snapshot`.
 
 ### What `logic` cuts
 
@@ -93,7 +106,7 @@ not overridden (a loopback `servicesUrl` on the `OnlineAccess` is a test seam). 
 
 | name | set by | meaning |
 |---|---|---|
-| `blockwright.profile` | launcher | `logic` or `reference` |
+| `blockwright.profile` | launcher | `logic`, `reference` or `snapshot` |
 | `blockwright.parentPid` | launcher | the owning JVM, watched by the agent |
 | `blockwright.statusToken` | launcher | prefix secret of the status lines |
 | `blockwright.trace.out`, `blockwright.trace.script` | launcher | the movement trace (only with `trace`) |
@@ -212,11 +225,12 @@ client and the Fabric runtime into the cache next to the default one (`blockwrig
 `-Dblockwright.it.cacheDir=<dir>`) and build the agent jar first. `HeadlessClientIntegrationTest` (join without
 display, 30 s in the world, graceful stop, a refused join failing fast), `ClientParentDeathIntegrationTest` (the client
 exits within 20 s after its parent is killed) and `MovementParityIntegrationTest` (needs a display for the reference:
-skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure). The control channel is covered
+skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure; it compares `reference` with `logic` and with `snapshot`). The control channel is covered
 by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
 it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
 expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows and Linux only on a manual
 `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg display (dummy driver, every
 GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software renderer, using the sRGB
-fallback below.
+fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator and the `snapshot` bench
+on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and uploads the screenshots.

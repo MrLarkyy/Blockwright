@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":4,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":4}
+{"type":"hello","version":5,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":5}
 ```
 
 ## Requests (orchestrator to agent)
@@ -45,6 +45,8 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"get_loaded_chunks","id":8}
 {"type":"get_visible_entities","id":9,"radius":64}
 {"type":"get_current_screen","id":10}
+{"type":"screenshot","id":40,"width":854,"height":480}
+{"type":"screenshot","id":41,"width":640,"height":360}
 ```
 
 | request | effect | reply |
@@ -59,6 +61,7 @@ Each carries a number `id`; the reply carries the same `id`.
 | `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
 | `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
 | `get_current_screen` | the open screen's class name and title (cut at 256 characters); answered also outside a world | `current_screen` |
+| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) with the HUD hidden, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture |
 
 Coordinates must be finite and within ±30,000,000. A request that breaks a limit gets `invalid_message` with its `id`.
 
@@ -73,7 +76,9 @@ Coordinates must be finite and within ±30,000,000. A request that breaks a limi
 {"type":"visible_entities","id":14,"entities":[{"id":5,"type":"minecraft:cow","uuid":"u-2","name":"Cow","x":1.0,"y":2.0,"z":3.0}]}
 {"type":"current_screen","id":15,"screen":"TitleScreen","title":"Title"}
 {"type":"current_screen","id":16}
+{"type":"screenshot_taken","id":41,"width":640,"height":360,"bytes":1234,"frames":3,"framesTotal":17,"complete":true}
 {"type":"error","code":"not_in_world","message":"no world","id":7}
+{"type":"error","code":"unsupported","message":"screenshots need the snapshot profile","id":42}
 {"type":"error","code":"version_mismatch","message":"x"}
 ```
 
@@ -88,6 +93,25 @@ tree (the server hides commands the player may not use, so this also fits a mist
 `no_permission`; a red first line is `failed`; any other feedback is `ok`; none is `no_feedback`. Every message received
 during the window counts, whoever caused it. `suggestions` has at most 128 entries of at most 128 characters (`truncated`
 when there were more); `start` and `length` mark the span of `text` an entry replaces.
+
+## Screenshots
+
+An image does not fit a text frame, so `screenshot_taken` only announces it: the PNG of request `id` is the file
+`blockwright-screenshots/<id>.png` in the client's game directory, `bytes` long. The agent writes it to a temporary name
+and moves it into place atomically, then replies; a capture dropped by a disconnect or by leaving the world deletes its
+temporary file. The orchestrator never trusts a path from the agent: it derives the file from its own request `id` and the
+client's run directory, reads it without following links, at most 32 MiB, checks that its size is `bytes` and deletes it
+afterwards, whatever the outcome.
+
+A capture runs on the client thread, one at a time. The first one in a client reloads the render assets and the loading overlay has to be gone before the
+world counts as meshed. The whole capture is bounded by 100 s from the request (below the API's 120 s, so the answer, an image or an
+error, always arrives first; the reload and the meshing stop at 80 s). It renders frames until every visible section is meshed,
+at most 300 frames or 80 s; `complete` is `false` when it gave up
+before that. The frame for the image is rendered at the requested size, read back and encoded on a separate thread (a
+readback that takes more than 600 frames fails with `internal_error`). `frames` counts the frames rendered since the request
+arrived, `framesTotal` all frames the client rendered since it started: between captures a snapshot client renders and
+presents nothing, so `framesTotal` of one capture equals `framesTotal - frames` of the next. A reply is `internal_error` when the
+image could not be read back or written.
 
 ## Events (agent to orchestrator)
 
@@ -139,7 +163,8 @@ replacement of the same `id` is dropped without a status.
 | `malformed` | not valid JSON for that type: missing, extra or mistyped field |
 | `invalid_message` | valid JSON that breaks a limit above, or a message the agent does not accept (a reply or an event sent to it) |
 | `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
-| `busy` | 64 requests are already waiting, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
+| `unsupported` | the request needs a profile that is not running (`screenshot` outside `snapshot`) |
+| `busy` | 64 requests are already waiting, `screenshot` while another capture runs, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
 | `move_failed` | the walk timed out, made no progress or lost the player |
 | `no_answer` | a `suggest` got no answer within 100 ticks, or the completion failed |
 | `internal_error` | the agent failed while serving the request; the message names only the exception class |
@@ -173,5 +198,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `4` (`level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `5` (`screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

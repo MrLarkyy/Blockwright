@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.snakeyaml.engine)
     implementation(libs.json.schema.validator)
+    implementation(libs.webp.imageio)
     // The fake client, its spawner and the stand-in agent, shared with the mcp module's tests.
     testFixturesImplementation(project(":launcher"))
     testFixturesImplementation(project(":protocol"))
@@ -53,6 +54,7 @@ tasks.register<JavaExec>("bench") {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
+    providers.gradleProperty("bench.artefactDir").orNull?.let { systemProperty("blockwright.bench.artefactDir", it) }
     outputs.upToDateWhen { false }
 }
 

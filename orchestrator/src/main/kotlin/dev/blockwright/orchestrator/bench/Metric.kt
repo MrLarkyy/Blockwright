@@ -6,6 +6,7 @@ enum class Metric(val key: String, val unit: String) {
     Pss("pssMiB", "MiB"),
     CpuIdle("cpuIdlePercent", "%"),
     CpuActive("cpuActivePercent", "%"),
+    ScreenshotFirst("screenshotFirstMs", "ms"),
     ScreenshotP95("screenshotP95Ms", "ms"),
     ;
 

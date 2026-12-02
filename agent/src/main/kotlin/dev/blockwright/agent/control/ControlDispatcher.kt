@@ -14,6 +14,7 @@ import dev.blockwright.protocol.message.GetPlayerState
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.Use
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -52,6 +53,7 @@ class ControlDispatcher(
     private fun handle(request: AgentRequest) {
         try {
             val game = game.value
+            if (request is Screenshot && !game.canScreenshot) throw ControlFailure(ErrorCode.UNSUPPORTED, "screenshots need the snapshot profile")
             if (!game.inWorld && request !is GetCurrentScreen) throw ControlFailure(ErrorCode.NOT_IN_WORLD, "the client is not in a world")
             execute(game, request)
         } catch (e: ControlFailure) {
@@ -74,6 +76,7 @@ class ControlDispatcher(
             is Command -> game.command(request, reply)
             is Suggest -> game.suggest(request, reply)
             is MoveTo -> game.moveTo(request, reply)
+            is Screenshot -> game.screenshot(request, reply)
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.blockwright.agent.control
 
+import dev.blockwright.agent.capture.ScreenshotCapture
 import dev.blockwright.agent.mixin.MinecraftAccessor
 import dev.blockwright.agent.trace.MovementTracer
 import dev.blockwright.protocol.message.ChunkCoord
@@ -13,6 +14,7 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.VisibleEntities
 import net.minecraft.client.Minecraft
@@ -29,11 +31,14 @@ class MinecraftGameControl(
     private val client: () -> Minecraft?,
     private val mover: MoveToController,
     private val tracing: () -> Boolean,
+    private val capture: ScreenshotCapture? = null,
 ) : GameControl {
     private val window = CommandWindow()
     private val poll = SuggestionPoll()
 
     override val inWorld: Boolean get() = client()?.let { it.player != null && it.level != null } == true
+
+    override val canScreenshot: Boolean get() = capture != null
 
     override fun currentScreen(id: Long): CurrentScreen {
         val screen = client()?.gui?.screen() ?: return CurrentScreen(id)
@@ -115,6 +120,13 @@ class MinecraftGameControl(
     override fun tick() {
         window.tick(inWorld)
         poll.tick(inWorld)
+        capture?.tick(inWorld)
+    }
+
+    override fun screenshot(request: Screenshot, finished: (ControlMessage) -> Unit) {
+        val capture = capture ?: throw ControlFailure(ErrorCode.UNSUPPORTED, "screenshots need the snapshot profile")
+        world()
+        capture.start(request, finished)
     }
 
     override fun moveTo(request: MoveTo, finished: (ControlMessage) -> Unit) {

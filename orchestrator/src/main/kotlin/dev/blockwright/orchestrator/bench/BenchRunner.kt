@@ -56,16 +56,17 @@ class BenchRunner(
         return running + (Metric.ColdStart to value(starts.first())) + (Metric.WarmStart to warmStart)
     }
 
-    private fun metricsWhileRunning(config: ProfileBudget, clients: List<BenchClient>, timeout: Duration) = mapOf(
-        Metric.Pss to attempt { Measurement.combine(clients.map { pss(it.pid) }) { it.max() } },
-        Metric.CpuIdle to attempt { cpuWindow(clients, config.idleSeconds.seconds, load = false) },
-        Metric.CpuActive to
+    /** Screenshots first: the later metrics then describe a client that has rendered, and the first frame is not skewed by the CPU windows. */
+    private fun metricsWhileRunning(config: ProfileBudget, clients: List<BenchClient>, timeout: Duration): Map<Metric, Measurement> {
+        val metrics = LinkedHashMap<Metric, Measurement>()
+        metrics += screenshotMetrics(config, clients.first(), timeout)
+        metrics[Metric.Pss] = attempt { Measurement.combine(clients.map { pss(it.pid) }) { it.max() } }
+        metrics[Metric.CpuIdle] = attempt { cpuWindow(clients, config.idleSeconds.seconds, load = false) }
+        metrics[Metric.CpuActive] =
             if (clients.all { it.supportsLoad }) attempt { cpuWindow(clients, config.activeSeconds.seconds, load = true) }
-            else Measurement.NotRun("the client cannot generate load yet"),
-        Metric.ScreenshotP95 to
-            if (config.screenshots == 0) Measurement.NotRun("screenshots: 0 in the budgets file")
-            else attempt { screenshots(clients.first(), config.screenshots, timeout) },
-    )
+            else Measurement.NotRun("the client cannot generate load yet")
+        return metrics
+    }
 
     private fun start(target: BenchTarget, workDir: Path, timeout: Duration, clients: MutableList<BenchClient>): Double {
         val mark = timeSource.markNow()
@@ -89,14 +90,31 @@ class BenchRunner(
         }
     }
 
-    private fun screenshots(client: BenchClient, count: Int, timeout: Duration): Measurement {
-        val samples = List(count) {
-            val mark = timeSource.markNow()
-            client.screenshot(timeout)
-            mark.elapsedNow().toDouble(DurationUnit.MILLISECONDS)
+    /** The first shot pays the one-time resource reload and meshing, so it is reported alone; the P95 covers shots 2..N. */
+    private fun screenshotMetrics(config: ProfileBudget, client: BenchClient, timeout: Duration): Map<Metric, Measurement> {
+        if (config.screenshots == 0) {
+            val skipped = Measurement.NotRun("screenshots: 0 in the budgets file")
+            return mapOf(Metric.ScreenshotFirst to skipped, Metric.ScreenshotP95 to skipped)
         }
-        return value(percentile95(samples), samples)
+        val samples = mutableListOf<Double>()
+        try {
+            repeat(config.screenshots) {
+                val mark = timeSource.markNow()
+                client.screenshot(timeout)
+                samples += mark.elapsedNow().toDouble(DurationUnit.MILLISECONDS)
+            }
+        } catch (e: BenchException) {
+            return screenshotFailure(samples, e)
+        } catch (e: IOException) {
+            return screenshotFailure(samples, e)
+        }
+        val warm = samples.drop(1)
+        val steady = if (warm.isEmpty()) Measurement.NotRun("needs at least 2 screenshots") else value(percentile95(warm), warm)
+        return mapOf(Metric.ScreenshotFirst to value(samples.first()), Metric.ScreenshotP95 to steady)
     }
+
+    private fun screenshotFailure(done: List<Double>, error: Exception): Map<Metric, Measurement> =
+        mapOf(Metric.ScreenshotFirst to (done.firstOrNull()?.let(::value) ?: failed(error)), Metric.ScreenshotP95 to failed(error))
 
     private fun startFailure(starts: List<Double>, error: Exception): Map<Metric, Measurement> {
         val reason = Measurement.Failed("client did not start: ${error.message ?: error.javaClass.simpleName}")

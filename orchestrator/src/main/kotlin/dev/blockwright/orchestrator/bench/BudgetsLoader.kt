@@ -43,6 +43,12 @@ object BudgetsLoader {
             check(metric != Metric.WarmStart || warmSamples > 0) {
                 "profile $name: budget '$key' needs a warm sample, set clients > 1 or warmRuns > 0"
             }
+            check(metric != Metric.ScreenshotP95 || profile.screenshots >= 2) {
+                "profile $name: budget '$key' needs at least 2 screenshots (the first is reported as screenshotFirstMs)"
+            }
+            check(metric != Metric.ScreenshotFirst || profile.screenshots >= 1) {
+                "profile $name: budget '$key' needs at least 1 screenshot"
+            }
         }
     }
 

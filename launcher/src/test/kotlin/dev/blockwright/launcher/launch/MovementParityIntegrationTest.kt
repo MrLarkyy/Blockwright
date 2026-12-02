@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Game logic parity: the same scripted input on the same server, once with every cut off and a real window
- * (REFERENCE), once in the logic profile, must give the same per-tick movement. The reference needs a display:
+ * (REFERENCE), once in the logic profile and once in the snapshot profile, must give the same per-tick movement. The reference needs a display:
  * without one the test is skipped, unless `-Pblockwright.requireParity=true` (CI) turns that into a failure.
  */
 @Tag("integration")
@@ -22,7 +22,7 @@ class MovementParityIntegrationTest {
     private val policy = DownloadPolicy()
 
     @Test
-    fun logicProfileMovesExactlyLikeTheReferenceClient() {
+    fun logicAndSnapshotProfilesMoveExactlyLikeTheReferenceClient() {
         val agent = RealClients.requireEulaAndAgent()
         if (!displayAvailable()) {
             if (System.getProperty("blockwright.requireParity") == "true") fail("no display for the reference client, and parity is required")
@@ -35,11 +35,14 @@ class MovementParityIntegrationTest {
                 val launcher = RealClients.launcher(transport)
                 val reference = trace(launcher, RealClients.config(version, agent, server, LaunchProfile.REFERENCE, "bwref", dir.resolve("reference"), TraceRequest(dir.resolve("reference.trace"))))
                 val logic = trace(launcher, RealClients.config(version, agent, server, LaunchProfile.LOGIC, "bwlogic", dir.resolve("logic"), TraceRequest(dir.resolve("logic.trace"))))
+                val snapshot = trace(launcher, RealClients.config(version, agent, server, LaunchProfile.SNAPSHOT, "bwsnap", dir.resolve("snapshot"), TraceRequest(dir.resolve("snapshot.trace"))))
 
                 assertEquals(TraceScripts.WALK_JUMP_STRAFE_TICKS + 1, reference.size, "reference trace length")
                 assertTrue(reference.drop(1).any { it.split(' ')[3].toDouble() != 0.0 }, "the reference player never moved")
-                val differences = TraceComparison.differences(reference, logic)
-                assertTrue(differences.isEmpty(), "movement differs:\n" + differences.take(10).joinToString("\n"))
+                mapOf("logic" to logic, "snapshot" to snapshot).forEach { (name, actual) ->
+                    val differences = TraceComparison.differences(reference, actual)
+                    assertTrue(differences.isEmpty(), "movement differs in the $name profile:\n" + differences.take(10).joinToString("\n"))
+                }
             }
         }
     }

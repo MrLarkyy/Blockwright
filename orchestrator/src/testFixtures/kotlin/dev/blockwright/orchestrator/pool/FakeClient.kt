@@ -7,12 +7,17 @@ import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Welcome
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A client without a process: the test plays its agent over a real control connection and decides when it exits. */
-class FakeClient(override val link: CompletableFuture<AgentLink>, private val control: ControlEndpoint) : PooledClient {
+class FakeClient(
+    override val link: CompletableFuture<AgentLink>,
+    private val control: ControlEndpoint,
+    override val screenshotDir: Path? = null,
+) : PooledClient {
     override val pid: Long = 4242
     override val exited = CompletableFuture<Int?>()
     val stops = AtomicInteger()

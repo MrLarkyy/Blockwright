@@ -81,7 +81,8 @@ class BenchRunnerTest {
         assertEquals(50.0, value(result, Metric.CpuIdle).aggregate)
         assertEquals(50.0, value(result, Metric.CpuActive).aggregate)
         assertEquals(2, target.clients.take(2).sumOf { it.loads })
-        assertEquals(10, value(result, Metric.ScreenshotP95).samples.size)
+        assertEquals(9, value(result, Metric.ScreenshotP95).samples.size)
+        assertEquals(10.0, value(result, Metric.ScreenshotFirst).aggregate)
     }
 
     @Test
@@ -133,6 +134,7 @@ class BenchRunnerTest {
         val target = FakeTarget()
         val result = runner().run("fake", config.copy(screenshots = 0), target)
         assertInstanceOf(Measurement.NotRun::class.java, result.metrics.getValue(Metric.ScreenshotP95))
+        assertInstanceOf(Measurement.NotRun::class.java, result.metrics.getValue(Metric.ScreenshotFirst))
         value(result, Metric.ColdStart)
         assertThrows<IllegalArgumentException> { BenchRunner.percentile95(emptyList()) }
     }
@@ -180,5 +182,54 @@ class BenchRunnerTest {
         }
         val failed = runner().run("failing", config, failing)
         Metric.entries.forEach { assertInstanceOf(Measurement.Failed::class.java, failed.metrics.getValue(it), it.name) }
+    }
+
+    private fun shotTarget(events: MutableList<String>, costs: List<Duration>, failAt: Int = -1) = object : BenchTarget {
+        override val profile = "shots"
+        override fun launch(workDir: Path): BenchClient = object : BenchClient {
+            override val pid = 1L
+            private var taken = 0
+            override fun awaitReady(timeout: Duration) = Unit
+            override fun screenshot(timeout: Duration) {
+                events += "shot"
+                if (taken == failAt) throw BenchException("shot failed")
+                time += costs[taken++ % costs.size]
+            }
+            override fun startLoad() { events += "load" }
+            override fun stopLoad() = Unit
+            override fun close() = Unit
+        }
+    }
+
+    @Test
+    fun theFirstScreenshotIsReportedAloneAndTheP95CoversTheRest() {
+        val costs = listOf(5000.milliseconds) + (1..9).map { (it * 10).milliseconds }
+        val result = runner().run("shots", config.copy(clients = 1, warmRuns = 0), shotTarget(mutableListOf(), costs))
+        assertEquals(5000.0, value(result, Metric.ScreenshotFirst).aggregate)
+        assertEquals(90.0, value(result, Metric.ScreenshotP95).aggregate)
+        assertEquals((1..9).map { it * 10.0 }, value(result, Metric.ScreenshotP95).samples)
+    }
+
+    @Test
+    fun aSingleScreenshotHasNoP95() {
+        val result = runner().run("shots", config.copy(screenshots = 1), shotTarget(mutableListOf(), listOf(70.milliseconds)))
+        assertEquals(70.0, value(result, Metric.ScreenshotFirst).aggregate)
+        assertInstanceOf(Measurement.NotRun::class.java, result.metrics.getValue(Metric.ScreenshotP95))
+    }
+
+    @Test
+    fun aFailingScreenshotKeepsTheFirstAndFailsTheP95() {
+        val result = runner().run("shots", config.copy(clients = 1), shotTarget(mutableListOf(), listOf(40.milliseconds), failAt = 2))
+        assertEquals(40.0, value(result, Metric.ScreenshotFirst).aggregate)
+        assertInstanceOf(Measurement.Failed::class.java, result.metrics.getValue(Metric.ScreenshotP95))
+        value(result, Metric.Pss)
+    }
+
+    @Test
+    fun screenshotsRunBeforePssAndTheCpuWindows() {
+        val events = mutableListOf<String>()
+        val ordered = BenchRunner(time, { events += "pss"; Measurement.Value(listOf(1.0), 1.0) }, { cpuClock }, { events += "window"; time += it; cpuClock += it / 2 })
+        ordered.run("shots", config.copy(clients = 1, warmRuns = 0, screenshots = 2), shotTarget(events, listOf(10.milliseconds)))
+        assertEquals(listOf("shot", "shot", "pss", "window", "load", "window"), events)
     }
 }
