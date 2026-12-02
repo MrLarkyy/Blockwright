@@ -96,17 +96,19 @@ class SessionService(
         Screenshot(0, width ?: Screenshot.DEFAULT_WIDTH, height ?: Screenshot.DEFAULT_HEIGHT)
         val session = get(id)
         if (session.profile != SNAPSHOT_PROFILE) throw SessionException.UnsupportedProfile(id, session.profile)
+        val wantedWidth = width ?: Screenshot.DEFAULT_WIDTH
+        val wantedHeight = height ?: Screenshot.DEFAULT_HEIGHT
         var requestId = 0L
         val outcome = execute(id, {
             requestId = it
-            Screenshot(it, width ?: Screenshot.DEFAULT_WIDTH, height ?: Screenshot.DEFAULT_HEIGHT)
+            Screenshot(it, wantedWidth, wantedHeight)
         }, screenshotTimeout)
         val directory = session.clientId?.let(pool::screenshotDir)
         try {
             val taken = (outcome as? AgentOutcome.Replied)?.reply as? ScreenshotTaken ?: return ScreenshotResult.Refused(outcome)
             if (directory == null) throw SessionException.AgentFailed("the client has no screenshot directory")
             val png = ScreenshotFiles.read(directory, requestId, taken.bytes)
-            val image = ScreenshotImage(ImageEncoder.encode(png, format), format, taken.frames, taken.framesTotal, taken.complete)
+            val image = ScreenshotImage(ImageEncoder.encode(png, format, wantedWidth, wantedHeight), format, taken.frames, taken.framesTotal, taken.complete)
             return ScreenshotResult.Taken(image)
         } finally {
             if (directory != null) ScreenshotFiles.delete(directory, requestId)

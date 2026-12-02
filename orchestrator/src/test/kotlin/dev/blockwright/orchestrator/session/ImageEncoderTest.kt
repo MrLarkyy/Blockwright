@@ -13,19 +13,32 @@ class ImageEncoderTest {
     @Test
     fun `png passes through unchanged`() {
         val png = Images.png()
-        assertSame(png, ImageEncoder.encode(png, ImageFormat.PNG))
+        assertSame(png, ImageEncoder.encode(png, ImageFormat.PNG, 32, 24))
     }
 
     @Test
     fun `webp is a riff webp container`() {
-        val webp = ImageEncoder.encode(Images.png(), ImageFormat.WEBP)
+        val webp = ImageEncoder.encode(Images.png(), ImageFormat.WEBP, 32, 24)
         assertEquals("RIFF", String(webp, 0, 4, Charsets.US_ASCII))
         assertEquals("WEBP", String(webp, 8, 4, Charsets.US_ASCII))
     }
 
     @Test
     fun `bytes that are not an image are an agent failure`() {
-        assertThrows(SessionException.AgentFailed::class.java) { ImageEncoder.encode(byteArrayOf(1, 2, 3), ImageFormat.WEBP) }
+        assertThrows(SessionException.AgentFailed::class.java) { ImageEncoder.encode(byteArrayOf(1, 2, 3), ImageFormat.WEBP, 32, 24) }
+    }
+
+    @Test
+    fun `a picture of another size than requested is refused before decoding`() {
+        assertThrows(SessionException.AgentFailed::class.java) { ImageEncoder.encode(Images.png(32, 24), ImageFormat.WEBP, 64, 24) }
+    }
+
+    @Test
+    fun `a header announcing more than 3840x2160 is refused without decoding it`() {
+        val header = Images.png().copyOf(24)
+        header[16] = 0x7F
+        val failure = assertThrows(SessionException.AgentFailed::class.java) { ImageEncoder.encode(header, ImageFormat.WEBP, 32, 24) }
+        assertEquals("the screenshot is larger than 3840x2160", failure.message)
     }
 
     @Test

@@ -89,8 +89,8 @@ class ScreenshotApiTest {
         val f = fixture()
         f.run {
             val running = f.harness.ready("snapshot")
-            f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
-            val response = client.call(HttpMethod.Get, path(running.session.id, "?format=webp"))
+            f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png(32, 24)))
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?format=webp&width=32&height=24"))
             assertEquals(HttpStatusCode.OK, response.status)
             assertEquals("image/webp", response.headers["Content-Type"])
             assertEquals("WEBP", String(response.readRawBytes(), 8, 4, Charsets.US_ASCII))
