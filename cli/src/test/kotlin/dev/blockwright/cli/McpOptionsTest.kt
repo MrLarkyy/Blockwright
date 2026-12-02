@@ -82,7 +82,7 @@ class McpOptionsTest {
         val cli = BlockwrightCli(emptyMap(), java.io.InputStream.nullInputStream(), ByteArrayOutputStream(), PrintStream(err))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("mcp", "--bogus")))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("mcp", "--api-url", "http://127.0.0.1:9")))
-        assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("serve")))
+        assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("bogus")))
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(emptyList()))
         assertTrue(err.toString().contains("usage:"))
     }

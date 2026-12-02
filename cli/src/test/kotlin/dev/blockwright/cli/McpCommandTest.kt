@@ -31,8 +31,11 @@ class McpCommandTest {
     private val stdout = ByteArrayOutputStream()
     private val stderr = ByteArrayOutputStream()
 
-    private fun run(options: McpOptions, stdin: InputStream = InputStream.nullInputStream()): Int =
-        McpCommand(options, stdin, stdout, PrintStream(stderr, true)).run()
+    private fun run(
+        options: McpOptions,
+        stdin: InputStream = InputStream.nullInputStream(),
+        stop: () -> StopSignal = { StopSignal { _, _ -> null } },
+    ): Int = McpCommand(options, stdin, stdout, PrintStream(stderr, true), stop).run()
 
     private fun lines(stream: ByteArrayOutputStream) = stream.toString().lines().filter { it.isNotBlank() }
 
@@ -157,20 +160,21 @@ class McpCommandTest {
         }
     }
 
-    /** Runs the blocking `--http` command on its own thread, hands over the printed URL, always interrupts and joins it. */
+    /** Runs the blocking `--http` command on its own thread, hands over the printed URL, always stops and joins it; it must exit 0. */
     private fun <T> withHttpCommand(options: McpOptions, body: (String) -> T): T {
         val exit = CompletableFuture<Int>()
-        val thread = Thread({ exit.complete(run(options)) }, "mcp-http-command")
+        val stop = StopSignal { _, _ -> null }
+        val thread = Thread({ exit.complete(run(options, stop = { stop })) }, "mcp-http-command")
         thread.isDaemon = true
         thread.start()
         try {
             val url = awaitStderr(Regex("""MCP server at (\S+)"""))
             return body(url)
         } finally {
-            thread.interrupt()
+            stop.stop()
             thread.join(TimeUnit.SECONDS.toMillis(20))
-            assertFalse(thread.isAlive, "the command did not return after the interrupt")
-            assertTrue(exit.isDone)
+            assertFalse(thread.isAlive, "the command did not return after the stop")
+            assertEquals(BlockwrightCli.EXIT_OK, exit.getNow(-1), stderr.toString())
         }
     }
 

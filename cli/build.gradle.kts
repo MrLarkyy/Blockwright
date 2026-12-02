@@ -34,6 +34,7 @@ distributions {
 val buildProperties = tasks.register<WriteProperties>("buildProperties") {
     destinationFile = layout.buildDirectory.file("generated/blockwright-build.properties")
     property("minecraftVersion", libs.versions.minecraft.get())
+    property("version", project.version.toString())
 }
 
 tasks.processResources {

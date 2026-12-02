@@ -14,18 +14,19 @@ import java.io.OutputStream
 import java.io.PrintStream
 import java.net.URI
 import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
 
 /**
  * `blockwright mcp`: the MCP tools over stdio or loopback HTTP, in front of a remote API or, by default, one started
  * in this process. Everything opened is closed once, in reverse order (MCP side, API client, API), whether stdin ends,
- * startup fails or the JVM is told to stop.
+ * startup fails or the JVM is told to stop. Exit codes: 0 stdin ended (stdio) or Ctrl+C/SIGTERM (`--http`), 1 startup
+ * failure. [stopSignal] is made only for `--http`.
  */
-class McpCommand(
+internal class McpCommand(
     private val options: McpOptions,
     private val protocolIn: InputStream,
     private val protocolOut: OutputStream,
     private val err: PrintStream,
+    private val stopSignal: () -> StopSignal = ::StopSignal,
 ) {
     private val resources = ReverseCloser { err.println("blockwright: $it") }
 
@@ -72,6 +73,6 @@ class McpCommand(
         val http = McpHttpServer(server, token, port = options.port).let(resources::add)
         err.println("blockwright: MCP server at ${http.url}")
         if (options.mcpToken == null) err.println("blockwright: bearer token for this run: ${token.reveal()}")
-        CountDownLatch(1).await()
+        stopSignal().use { it.await() }
     }
 }
