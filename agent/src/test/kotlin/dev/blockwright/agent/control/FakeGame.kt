@@ -9,12 +9,13 @@ import dev.blockwright.protocol.message.LoadedChunks
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Suggest
 import dev.blockwright.protocol.message.Suggestions
 import dev.blockwright.protocol.message.VisibleEntities
 import java.util.concurrent.CompletableFuture
 
-class FakeGame(override var inWorld: Boolean = true) : GameControl {
+class FakeGame(override var inWorld: Boolean = true, override var canScreenshot: Boolean = true) : GameControl {
     val calls = mutableListOf<String>()
     var failure: RuntimeException? = null
     var entities: List<EntityInfo> = emptyList()
@@ -60,6 +61,11 @@ class FakeGame(override var inWorld: Boolean = true) : GameControl {
     override fun tick() {
         window.tick(inWorld)
         poll.tick(inWorld)
+    }
+
+    override fun screenshot(request: Screenshot, finished: (ControlMessage) -> Unit) {
+        record("screenshot:${request.width}x${request.height}")
+        finish = finished
     }
 
     override fun moveTo(request: MoveTo, finished: (ControlMessage) -> Unit) {

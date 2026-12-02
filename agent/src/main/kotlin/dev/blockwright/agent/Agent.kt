@@ -1,5 +1,8 @@
 package dev.blockwright.agent
 
+import dev.blockwright.agent.capture.FrameCounter
+import dev.blockwright.agent.capture.MinecraftCaptureHost
+import dev.blockwright.agent.capture.ScreenshotCapture
 import dev.blockwright.agent.control.ControlClient
 import dev.blockwright.agent.control.ControlSetup
 import dev.blockwright.agent.control.MinecraftGameControl
@@ -22,6 +25,9 @@ import net.minecraft.client.Minecraft
 import java.io.InputStream
 import java.io.PrintStream
 import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 
 /** The agent's process-wide state; the mixins reach it through the Kotlin hooks that delegate here. */
@@ -49,6 +55,13 @@ object Agent {
 
     /** The walk a `move_to` request runs; it only holds keys, see [MoveToController]. */
     val mover = MoveToController()
+
+    /** Frames the client really rendered since it started; a skipped frame does not count. */
+    val frames = FrameCounter()
+
+    /** Set in the snapshot profile only: the on-demand screenshot, and the thing that lets the client render while it runs. */
+    @Volatile var capture: ScreenshotCapture? = null
+        private set
 
     /** Set when the launcher gave the client a control endpoint (`blockwright.control.url`). */
     @Volatile var control: ControlClient? = null
@@ -101,7 +114,10 @@ object Agent {
         status.emit(StatusLines.STARTING, mapOf("profile" to profile.property))
         StdinEofWatcher(stdin) { shutdown.request("stdin-closed") }.start()
         parentPid?.let { ParentWatchdog(it) { shutdown.request("parent-exited") }.start() }
-        val game = lazy { MinecraftGameControl({ client }, mover, { tracer?.isActive == true }) }
+        if (profile == AgentProfile.SNAPSHOT) {
+            capture = ScreenshotCapture(MinecraftCaptureHost { client ?: error("the client has not started") }, frames, encoderThread())
+        }
+        val game = lazy { MinecraftGameControl({ client }, mover, { tracer?.isActive == true }, capture) }
         control = ControlSetup.create(
             controlUrl, controlToken, profile.property.orEmpty(), game,
             { shutdown.request(it) },
@@ -113,6 +129,13 @@ object Agent {
     /** The client once its first tick ran; a stop requested before that halts the still-starting JVM. */
     @Volatile var client: Minecraft? = null
         internal set
+
+    // One thread that exits when idle: a snapshot client that never takes a screenshot holds none.
+    private fun encoderThread() = ThreadPoolExecutor(1, 1, ENCODER_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) {
+        Thread(it, "blockwright-screenshot-encoder").apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
+
+    private const val ENCODER_IDLE_SECONDS = 5L
 
     private fun stopClient(): Boolean {
         val minecraft = client ?: return false

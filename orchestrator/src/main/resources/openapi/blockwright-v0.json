@@ -902,6 +902,129 @@
         }
       }
     },
+    "/v0/sessions/{sessionId}/screenshot": {
+      "get": {
+        "operationId": "takeScreenshot",
+        "summary": "One frame rendered by the client, as an image",
+        "description": "Only a session of the `snapshot` profile can; any other answers 409 `unsupported_profile` without asking the client. The first call of a session loads the render assets and can take a minute. The image is the raw body; `Blockwright-Frames` is the number of frames rendered for it, `Blockwright-Frames-Total` all frames the client rendered, `Blockwright-Complete` is `false` when the world was not fully meshed when the frame was taken.",
+        "tags": [
+          "state"
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 3840,
+              "default": 854
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 2160,
+              "default": 480
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "png",
+                "webp"
+              ],
+              "default": "png"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Blockwright-Frames": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Blockwright-Frames-Total": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Blockwright-Complete": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/Gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotImplemented"
+          },
+          "502": {
+            "$ref": "#/components/responses/AgentError"
+          },
+          "504": {
+            "$ref": "#/components/responses/AgentTimeout"
+          }
+        }
+      }
+    },
     "/v0/sessions/{sessionId}/events": {
       "get": {
         "operationId": "listEvents",
@@ -1053,9 +1176,10 @@
             "type": "string",
             "enum": [
               "logic",
-              "reference"
+              "reference",
+              "snapshot"
             ],
-            "description": "Client launch profile; `logic` when absent."
+            "description": "Client launch profile; `logic` when absent. Only `snapshot` can take screenshots."
           },
           "resourcePackPolicy": {
             "type": "string",
@@ -1818,7 +1942,7 @@
         }
       },
       "Conflict": {
-        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`) or the name is already used by a live session on that server (`identity_in_use`).",
+        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`), the session's profile cannot take screenshots (`unsupported_profile`) or the name is already used by a live session on that server (`identity_in_use`).",
         "content": {
           "application/json": {
             "schema": {
@@ -1839,6 +1963,16 @@
       },
       "MoveFailed": {
         "description": "The walk could not be completed (`move_failed`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotImplemented": {
+        "description": "The requested image format is not available in this build (`unsupported_format`).",
         "content": {
           "application/json": {
             "schema": {

@@ -20,6 +20,7 @@ import dev.blockwright.protocol.message.GetPlayerState
 import dev.blockwright.protocol.message.GetVisibleEntities
 import dev.blockwright.protocol.message.LookAt
 import dev.blockwright.protocol.message.MoveTo
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Use
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -216,5 +217,32 @@ class ControlDispatcherTest {
         assertTrue(replies.isEmpty())
         game.finish!!(Done(1))
         assertEquals(listOf<ControlMessage>(Done(1)), replies)
+    }
+
+    @Test
+    fun `a screenshot reaches the game and its reply is forwarded`(): Unit {
+        dispatcher.submit(Screenshot(5, 640, 360))
+        dispatcher.drain()
+        assertEquals(listOf("screenshot:640x360"), game.calls)
+        game.finish!!(Done(5))
+        assertEquals(listOf<ControlMessage>(Done(5)), replies)
+    }
+
+    @Test
+    fun `a screenshot on a profile that cannot take one is unsupported even outside a world`(): Unit {
+        game.canScreenshot = false
+        game.inWorld = false
+        dispatcher.submit(Screenshot(5))
+        dispatcher.drain()
+        assertEquals(ErrorCode.UNSUPPORTED, (replies.single() as ErrorMessage).code)
+        assertTrue(game.calls.isEmpty())
+    }
+
+    @Test
+    fun `a screenshot outside a world is not_in_world`(): Unit {
+        game.inWorld = false
+        dispatcher.submit(Screenshot(5))
+        dispatcher.drain()
+        assertEquals(ErrorCode.NOT_IN_WORLD, (replies.single() as ErrorMessage).code)
     }
 }

@@ -26,6 +26,7 @@ fun Application.blockwrightApi(
         sessionRoutes(service, maxBodyBytes)
         actionRoutes(service, maxBodyBytes)
         stateRoutes(service)
+        screenshotRoutes(service)
         eventRoutes(bus, service)
     }
 }

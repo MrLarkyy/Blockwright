@@ -25,7 +25,7 @@ class OpenApiOperationsTest {
         assertEquals(
             setOf(
                 "list_clients", "create_session", "list_sessions", "get_session", "end_session", "move_to", "look_at", "use", "attack",
-                "send_chat", "run_command", "suggest_command", "get_player_state", "get_loaded_chunks", "get_visible_entities", "get_current_screen", "list_events",
+                "send_chat", "run_command", "suggest_command", "get_player_state", "get_loaded_chunks", "get_visible_entities", "get_current_screen", "take_screenshot", "list_events",
             ),
             expected,
         )

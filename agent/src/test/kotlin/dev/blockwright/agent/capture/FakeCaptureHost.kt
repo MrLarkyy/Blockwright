@@ -1,0 +1,55 @@
+package dev.blockwright.agent.capture
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+
+class FakeCaptureHost(override val directory: Path) : CaptureHost {
+    override var resourcesLoaded = false
+    val reload = CompletableFuture<Unit>()
+    val calls = mutableListOf<String>()
+    var sectionsReadyAfter = 0
+    override var overlayShown = false
+    var failBegin = false
+    private var sectionChecks = 0
+    private var onImage: ((CapturedImage) -> Unit)? = null
+    private var onFailure: ((String) -> Unit)? = null
+
+    override fun reloadResources(): CompletableFuture<*> = reload.also { calls += "reload" }
+
+    override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter
+
+    override fun beginRender(width: Int, height: Int) {
+        calls += "begin:${width}x$height"
+        if (failBegin) throw IllegalStateException("begin failed")
+    }
+
+    override fun endRender() {
+        calls += "end"
+    }
+
+    override fun readback(onImage: (CapturedImage) -> Unit, onFailure: (String) -> Unit) {
+        calls += "readback"
+        this.onImage = onImage
+        this.onFailure = onFailure
+    }
+
+    fun deliver(image: CapturedImage) = onImage!!(image)
+
+    fun failReadback() = onFailure!!("boom")
+}
+
+class FakeImage(override val width: Int = 640, override val height: Int = 360, private val gate: java.util.concurrent.CountDownLatch? = null) : CapturedImage {
+    var writer: Thread? = null
+    var closed = false
+
+    override fun writePng(target: Path) {
+        writer = Thread.currentThread()
+        gate?.await()
+        Files.writeString(target, "png-bytes")
+    }
+
+    override fun close() {
+        closed = true
+    }
+}

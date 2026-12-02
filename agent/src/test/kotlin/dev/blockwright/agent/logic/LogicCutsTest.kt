@@ -34,6 +34,27 @@ class LogicCutsTest {
     }
 
     @Test
+    fun wantedRenderResourcesKeepRenderListenersButNeverSounds() {
+        assertTrue(LogicCuts.keepsListener("net.minecraft.client.renderer.texture.TextureManager", renderResources = true))
+        assertTrue(LogicCuts.keepsListener("net.minecraft.client.resources.GrassColorReloadListener", renderResources = true))
+        assertFalse(LogicCuts.keepsListener("net.minecraft.client.sounds.SoundManager", renderResources = true))
+        assertTrue(LogicCuts.keepsListener("net.minecraft.client.resources.language.LanguageManager", renderResources = true))
+    }
+
+    @Test
+    fun theFirstWantFlipsTheFlagAndLaterOnesDoNot() {
+        LogicCuts.resetRenderResources()
+        try {
+            assertFalse(LogicCuts.renderResourcesWanted)
+            assertTrue(LogicCuts.wantRenderResources())
+            assertFalse(LogicCuts.wantRenderResources())
+            assertTrue(LogicCuts.renderResourcesWanted)
+        } finally {
+            LogicCuts.resetRenderResources()
+        }
+    }
+
+    @Test
     fun countsOnlyRenderAndSoundAssetPaths() {
         for (path in listOf("textures/block/stone.png", "textures", "models/block/a.json", "blockstates/stone.json", "items/x.json", "atlases/blocks.json", "sounds/a.ogg", "sounds.json")) {
             assertTrue(LogicCuts.isRenderAsset(path), path)

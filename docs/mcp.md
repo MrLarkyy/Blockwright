@@ -69,5 +69,5 @@ arguments. A new API operation therefore appears as a tool without a change here
 A 2xx answer becomes text content (a `image/*` answer becomes image content). Any other status is an error result
 carrying the API's error body unchanged (`session_ended`, `busy`, `agent_timeout`, ...); an unreachable API is
 `api_unreachable`. `run_command` takes `command` and an optional `feedbackTicks` (0-200) and answers `status` plus the `feedback` lines;
-`suggest_command` takes `text` and answers the client's completions. Events are polled with `list_events` (the last 256
+`suggest_command` takes `text` and answers the client's completions. `take_screenshot` takes `sessionId` and optional `width`, `height` and `format` (`png` or `webp`) and answers an image; only a session created with `profile: snapshot` can take one (`http-api.md`), any other is an `unsupported_profile` error result. Events are polled with `list_events` (the last 256
 per session are kept); its `system_message` events carry the server's system messages.

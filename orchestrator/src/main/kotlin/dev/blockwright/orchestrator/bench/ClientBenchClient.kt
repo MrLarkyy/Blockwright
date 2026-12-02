@@ -5,13 +5,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
 /**
- * A real client under the bench: ready means joined. It has no screenshot and no load generation yet (BW-14 adds the
- * control channel), so those metrics are not run. Closing stops it gracefully and untracks it from the reaper.
+ * A real client under the bench: ready means joined. It takes screenshots only with a [screenshotter] (a snapshot client
+ * on the control channel) and has no load generation yet, so those metrics are not run. Closing stops it gracefully and
+ * untracks it from the reaper.
  */
 class ClientBenchClient(
     override val pid: Long,
     private val awaitJoined: (Duration) -> Unit,
     private val stop: () -> Unit,
+    private val screenshotter: BenchScreenshotter? = null,
 ) : BenchClient {
     private val closed = AtomicBoolean(false)
 
@@ -26,7 +28,8 @@ class ClientBenchClient(
 
     override fun awaitReady(timeout: Duration) = awaitJoined(timeout)
 
-    override fun screenshot(timeout: Duration) = throw BenchException("client $pid cannot take screenshots yet")
+    override fun screenshot(timeout: Duration) =
+        screenshotter?.take(timeout) ?: throw BenchException("client $pid cannot take screenshots on this profile")
 
     override fun startLoad() = throw BenchException("client $pid cannot generate load yet")
 
@@ -44,6 +47,7 @@ class ClientBenchClient(
     }
 
     companion object {
-        fun of(process: ClientProcess) = ClientBenchClient(process.pid, { process.awaitJoined(it) }, { process.stop() })
+        fun of(process: ClientProcess, screenshotter: BenchScreenshotter? = null) =
+            ClientBenchClient(process.pid, { process.awaitJoined(it) }, { process.stop() }, screenshotter)
     }
 }

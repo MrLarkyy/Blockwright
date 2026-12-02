@@ -24,12 +24,15 @@ import org.lwjgl.sdl.SDLVideo
 
 /**
  * The only entry points of the mixins: each mixin hooks one place in the client and calls one function here,
- * which decides from the profile. Nothing is cut unless the profile is logic; error boxes are replaced by status
- * lines in both launcher profiles.
+ * which decides from the profile. Nothing is cut in the reference profile; the snapshot profile cuts what logic cuts
+ * except the window and the GPU, and renders only while a screenshot is taken; error boxes are replaced by status
+ * lines in every launcher profile.
  */
 object AgentHooks {
     private const val CHUNK_SHIFT = 4
-    private val cutsActive: Boolean get() = Agent.profile.cutsActive
+    private val cutsNonRender: Boolean get() = Agent.profile.cutsNonRender
+    private val cutsGpu: Boolean get() = Agent.profile.cutsGpu
+    private val capturing: Boolean get() = Agent.capture?.active == true
 
     private val srgbFallback = SrgbFallback(
         srgbAttribute = SDLVideo.SDL_GL_FRAMEBUFFER_SRGB_CAPABLE,
@@ -41,21 +44,42 @@ object AgentHooks {
 
     @JvmStatic
     fun beforeSdlInit() {
-        if (cutsActive) HeadlessDisplay.configure()
+        if (cutsGpu) HeadlessDisplay.configure()
     }
 
     /** Null keeps Minecraft's own backends (OpenGL, Vulkan). */
     @JvmStatic
-    fun replacementBackends(): Array<GpuBackend>? = if (cutsActive) arrayOf(NoopGpuBackend()) else null
+    fun replacementBackends(): Array<GpuBackend>? = if (cutsGpu) arrayOf(NoopGpuBackend()) else null
 
     @JvmStatic
-    fun skipsRender(): Boolean = cutsActive
+    fun skipsRender(): Boolean = cutsGpu || (cutsNonRender && !capturing)
+
+    /** The snapshot client shows nothing between screenshots: no blit into the window, no swap. */
+    @JvmStatic
+    fun skipsPresent(): Boolean = cutsNonRender && !cutsGpu && !capturing
+
+    @JvmStatic
+    fun onFrameRendered() = Agent.frames.onRendered()
+
+    /** End of every frame loop pass, rendered or skipped: the capture state machine advances here. */
+    @JvmStatic
+    fun onFrameEnd() {
+        Agent.capture?.onFrameEnd()
+    }
 
     @JvmStatic
     fun onSkippedExtract() = HeadlessFrame.onSkippedExtract(Minecraft.getInstance())
 
     @JvmStatic
-    fun keepsReloadListener(listener: Any): Boolean = !cutsActive || LogicCuts.keepsListener(listener.javaClass.name)
+    fun keepsReloadListener(listener: Any): Boolean = !cutsGpu || LogicCuts.keepsListener(listener.javaClass.name)
+
+    /** The snapshot profile registers every listener and leaves the render ones out of each reload until a screenshot wants them. */
+    @JvmStatic
+    fun <T : Any> reloadListeners(listeners: List<T>): List<T> {
+        if (!cutsNonRender || cutsGpu) return listeners
+        val wanted = LogicCuts.renderResourcesWanted
+        return listeners.filter { LogicCuts.keepsListener(it.javaClass.name, wanted) }
+    }
 
     @JvmStatic
     fun recordResourceLookup(path: String) = LogicCuts.recordLookup(path)
@@ -63,7 +87,7 @@ object AgentHooks {
     /** True when the sound library must not load. */
     @JvmStatic
     fun blocksSoundLibrary(): Boolean {
-        if (!cutsActive) return false
+        if (!cutsNonRender) return false
         LogicCuts.recordBlockedSoundLoad()
         return true
     }
@@ -74,19 +98,19 @@ object AgentHooks {
 
     /** True when the Realms feature-flag call must not be made: a bot has no use for it, and it would carry the access token to Mojang. */
     @JvmStatic
-    fun blocksRealms(): Boolean = cutsActive
+    fun blocksRealms(): Boolean = cutsNonRender
 
     @JvmStatic
     fun withAccessToken(args: Array<String>): Array<String> =
         AccessTokenArgs.apply(args, System.getenv(AgentProperties.ACCESS_TOKEN_ENV))
 
     @JvmStatic
-    fun cutsParticles(): Boolean = cutsActive
+    fun cutsParticles(): Boolean = cutsNonRender
 
-    /** In logic the level is ready once the chunk under the player arrived; there is no section to compile. */
+    /** In logic and snapshot the level is ready once the chunk under the player arrived; there is no section to compile. */
     @JvmStatic
     fun playerChunkReceived(level: ClientLevel, player: LocalPlayer): Boolean =
-        cutsActive && level.hasChunk(player.blockX shr CHUNK_SHIFT, player.blockZ shr CHUNK_SHIFT)
+        cutsNonRender && level.hasChunk(player.blockX shr CHUNK_SHIFT, player.blockZ shr CHUNK_SHIFT)
 
     @JvmStatic
     fun onTickEnd(minecraft: Minecraft) = ClientTicker.onTickEnd(minecraft)

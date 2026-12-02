@@ -1,0 +1,193 @@
+package dev.blockwright.orchestrator.api
+
+import dev.blockwright.orchestrator.session.Images
+import dev.blockwright.protocol.message.ErrorCode
+import dev.blockwright.protocol.message.ErrorMessage
+import dev.blockwright.protocol.message.Screenshot
+import dev.blockwright.protocol.message.ScreenshotTaken
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
+
+class ScreenshotApiTest {
+    @TempDir lateinit var root: Path
+    private var fixture: ApiFixture? = null
+
+    @AfterEach
+    fun stop() {
+        fixture?.close()
+    }
+
+    private fun fixture(timeoutMillis: Long = 120_000): ApiFixture =
+        ApiFixture(screenshotRoot = root, screenshotTimeout = timeoutMillis.milliseconds).also { fixture = it }
+
+    private fun path(id: String, query: String = "") = "/v0/sessions/$id/screenshot$query"
+
+    /** The agent writes the PNG where the real one would and answers with its size. */
+    private fun taken(directory: Path, png: ByteArray, frames: Long = 2, framesTotal: Long = 9, complete: Boolean = true): (dev.blockwright.protocol.message.AgentRequest) -> dev.blockwright.protocol.message.ControlMessage = { request ->
+        request as Screenshot
+        Files.createDirectories(directory)
+        Files.write(directory.resolve("${request.id}.png"), png)
+        ScreenshotTaken(request.id, request.width, request.height, png.size.toLong(), frames, framesTotal, complete)
+    }
+
+    private suspend fun HttpResponse.error() = bodyAsText().json()["error"]!!.jsonObject["code"]!!.jsonPrimitive.content
+
+    @Test
+    fun `a snapshot session answers the png with its headers and removes the file`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val dir = running.client.screenshotDir!!
+            val png = Images.png()
+            val seen = f.answer(running.agent, taken(dir, png, frames = 3, framesTotal = 12, complete = false))
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?width=640&height=360"))
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("image/png", response.headers["Content-Type"])
+            assertEquals("no-store", response.headers["Cache-Control"])
+            assertEquals("3", response.headers["Blockwright-Frames"])
+            assertEquals("12", response.headers["Blockwright-Frames-Total"])
+            assertEquals("false", response.headers["Blockwright-Complete"])
+            assertArrayEquals(png, response.readRawBytes())
+            val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
+            assertEquals(640, request.width)
+            assertEquals(360, request.height)
+            assertFalse(Files.exists(dir.resolve("${request.id}.png")))
+        }
+    }
+
+    @Test
+    fun `without a size the defaults are asked for`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val seen = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            assertEquals(HttpStatusCode.OK, client.call(HttpMethod.Get, path(running.session.id)).status)
+            val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
+            assertEquals(Screenshot.DEFAULT_WIDTH, request.width)
+            assertEquals(Screenshot.DEFAULT_HEIGHT, request.height)
+        }
+    }
+
+    @Test
+    fun `webp is transcoded from the agent's png`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png(32, 24)))
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?format=webp&width=32&height=24"))
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("image/webp", response.headers["Content-Type"])
+            assertEquals("WEBP", String(response.readRawBytes(), 8, 4, Charsets.US_ASCII))
+        }
+    }
+
+    @Test
+    fun `a session of another profile is 409 unsupported_profile`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready()
+            val response = client.call(HttpMethod.Get, path(running.session.id))
+            assertEquals(HttpStatusCode.Conflict, response.status)
+            assertEquals("unsupported_profile", response.error())
+        }
+    }
+
+    @Test
+    fun `an agent that answers unsupported is 409 unsupported_profile`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ErrorMessage(ErrorCode.UNSUPPORTED, "no", it.id) }
+            val response = client.call(HttpMethod.Get, path(running.session.id))
+            assertEquals(HttpStatusCode.Conflict, response.status)
+            assertEquals("unsupported_profile", response.error())
+        }
+    }
+
+    @Test
+    fun `a busy client is 429`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ErrorMessage(ErrorCode.BUSY, "busy", it.id) }
+            assertEquals(HttpStatusCode.TooManyRequests, client.call(HttpMethod.Get, path(running.session.id)).status)
+        }
+    }
+
+    @Test
+    fun `bad sizes and formats are 400 and nothing is asked of the client`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            for (query in listOf("?width=8", "?height=99999", "?width=abc", "?format=gif", "?width=-1")) {
+                assertEquals(HttpStatusCode.BadRequest, client.call(HttpMethod.Get, path(running.session.id, query)).status, query)
+            }
+        }
+    }
+
+    @Test
+    fun `an unknown session is 404`() {
+        val f = fixture()
+        f.run { assertEquals(HttpStatusCode.NotFound, client.call(HttpMethod.Get, path("nope")).status) }
+    }
+
+    @Test
+    fun `no answer in time is 504`() {
+        val f = fixture(timeoutMillis = 300)
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val response = client.call(HttpMethod.Get, path(running.session.id))
+            assertEquals(HttpStatusCode.GatewayTimeout, response.status)
+            assertEquals("agent_timeout", response.error())
+        }
+    }
+
+    @Test
+    fun `a file of another size than announced is 502 and is removed`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val dir = running.client.screenshotDir!!
+            f.answer(running.agent) { request ->
+                request as Screenshot
+                Files.createDirectories(dir)
+                Files.write(dir.resolve("${request.id}.png"), Images.png())
+                ScreenshotTaken(request.id, 32, 24, 5, 1, 1, true)
+            }
+            val response = client.call(HttpMethod.Get, path(running.session.id))
+            assertEquals(HttpStatusCode.BadGateway, response.status)
+            assertEquals("agent_error", response.error())
+            assertTrue(Files.list(dir).use { it.count() } == 0L)
+        }
+    }
+
+    @Test
+    fun `a reply without a file is 502`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ScreenshotTaken(it.id, 32, 24, 5, 1, 1, true) }
+            assertEquals(HttpStatusCode.BadGateway, client.call(HttpMethod.Get, path(running.session.id)).status)
+        }
+    }
+
+    private companion object {
+        const val WAIT = 10L
+    }
+}

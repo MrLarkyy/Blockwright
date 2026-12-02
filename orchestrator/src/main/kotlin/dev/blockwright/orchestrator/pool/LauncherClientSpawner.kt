@@ -8,6 +8,7 @@ import dev.blockwright.launcher.launch.ClientProcess
 import dev.blockwright.launcher.launch.OnlineAccess
 import dev.blockwright.orchestrator.control.AgentEndpoint
 import dev.blockwright.orchestrator.control.AgentLink
+import dev.blockwright.orchestrator.session.ScreenshotFiles
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
@@ -56,6 +57,7 @@ class LauncherClientSpawner(
 
     private class ProcessClient(private val process: ClientProcess, override val link: CompletableFuture<AgentLink>) : PooledClient {
         override val pid: Long = process.pid
+        override val screenshotDir: Path = process.runDir.resolve(ClientProcess.GAME_DIR).resolve(ScreenshotFiles.DIRECTORY)
         override val exited: CompletableFuture<Int?> = process.onExit()
 
         override fun stop() {

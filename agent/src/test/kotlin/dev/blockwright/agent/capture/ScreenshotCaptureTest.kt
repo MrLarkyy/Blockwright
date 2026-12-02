@@ -1,0 +1,292 @@
+package dev.blockwright.agent.capture
+
+import dev.blockwright.agent.control.ControlFailure
+import dev.blockwright.protocol.message.ControlMessage
+import dev.blockwright.protocol.message.ErrorCode
+import dev.blockwright.protocol.message.ErrorMessage
+import dev.blockwright.protocol.message.Screenshot
+import dev.blockwright.protocol.message.ScreenshotTaken
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class ScreenshotCaptureTest {
+    @TempDir lateinit var dir: Path
+    private val frames = FrameCounter()
+    private val replies = LinkedBlockingQueue<ControlMessage>()
+    private val pool = Executors.newSingleThreadExecutor()
+    private lateinit var host: FakeCaptureHost
+    private var now = 0L
+
+    @AfterEach
+    fun stop() {
+        pool.shutdownNow()
+    }
+
+    private fun capture(encoder: Executor = Executor { it.run() }, limits: CaptureLimits = CaptureLimits()): ScreenshotCapture {
+        host = FakeCaptureHost(dir.resolve("shots")).also { it.resourcesLoaded = true }
+        return ScreenshotCapture(host, frames, encoder, limits) { now }
+    }
+
+    private fun frame(capture: ScreenshotCapture, rendered: Boolean = capture.active) {
+        if (rendered) frames.onRendered()
+        capture.onFrameEnd()
+    }
+
+    private fun ScreenshotCapture.begin(id: Long = 1) = start(Screenshot(id, 640, 360)) { replies.add(it) }
+
+    @Test
+    fun `renders only while a capture is active and then answers with the file`(): Unit {
+        val capture = capture()
+        assertFalse(capture.active)
+        capture.begin()
+        assertTrue(capture.active)
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        assertEquals(listOf("begin:640x360", "readback"), host.calls)
+        host.deliver(FakeImage())
+        frame(capture, rendered = false)
+        assertFalse(capture.active)
+        val taken = replies.poll() as ScreenshotTaken
+        assertEquals(1, taken.id)
+        assertEquals(640, taken.width)
+        assertTrue(taken.complete)
+        assertEquals("png-bytes".length.toLong(), taken.bytes)
+        assertEquals(listOf("begin:640x360", "readback", "end"), host.calls)
+        assertTrue(Files.exists(dir.resolve("shots/1.png")))
+        assertFalse(Files.exists(dir.resolve("shots/1.part.png")))
+    }
+
+    @Test
+    fun `a second request while one runs is busy`(): Unit {
+        val capture = capture()
+        capture.begin(1)
+        val failure = assertThrows(ControlFailure::class.java) { capture.begin(2) }
+        assertEquals(ErrorCode.BUSY, failure.code)
+        assertTrue(capture.active)
+    }
+
+    @Test
+    fun `the first capture reloads the resources and waits for the reload`(): Unit {
+        val capture = capture()
+        host.resourcesLoaded = false
+        capture.begin()
+        assertEquals(listOf("reload"), host.calls)
+        frame(capture)
+        assertEquals(listOf("reload"), host.calls)
+        host.resourcesLoaded = true
+        host.reload.complete(Unit)
+        frame(capture)
+        frame(capture)
+        assertTrue("begin:640x360" in host.calls)
+    }
+
+    @Test
+    fun `a failed reload ends the capture with an error`(): Unit {
+        val capture = capture()
+        host.resourcesLoaded = false
+        capture.begin()
+        host.reload.completeExceptionally(IllegalStateException("x"))
+        frame(capture)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+    }
+
+    @Test
+    fun `a reload that never finishes times out`(): Unit {
+        val capture = capture()
+        host.resourcesLoaded = false
+        capture.begin()
+        now = CaptureLimits().meshingDeadlineMillis
+        frame(capture)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+    }
+
+    @Test
+    fun `an unmeshed world is captured after 300 frames and flagged incomplete`(): Unit {
+        val capture = capture()
+        host.sectionsReadyAfter = Int.MAX_VALUE - 1
+        capture.begin()
+        repeat(299) { frame(capture) }
+        assertTrue(host.calls.isEmpty())
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        host.deliver(FakeImage())
+        frame(capture)
+        val taken = replies.poll() as ScreenshotTaken
+        assertFalse(taken.complete)
+        assertEquals(302, taken.frames)
+    }
+
+    @Test
+    fun `a loading overlay over a meshed world is waited out`(): Unit {
+        val capture = capture()
+        host.overlayShown = true
+        capture.begin()
+        repeat(5) { frame(capture) }
+        assertTrue(host.calls.isEmpty())
+        host.overlayShown = false
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+    }
+
+    @Test
+    fun `an overlay that never leaves ends meshing at its deadline and the capture is incomplete`(): Unit {
+        val capture = capture()
+        host.overlayShown = true
+        capture.begin()
+        frame(capture)
+        assertTrue(host.calls.isEmpty())
+        now = CaptureLimits().meshingDeadlineMillis
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        host.deliver(FakeImage())
+        frame(capture)
+        assertFalse((replies.poll() as ScreenshotTaken).complete)
+    }
+
+    @Test
+    fun `a readback past the total deadline answers an error before the api gives up`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        now = CaptureLimits().totalTimeoutMillis
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+    }
+
+    @Test
+    fun `an image that arrives after the capture failed is closed and answers nothing`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        now = CaptureLimits().totalTimeoutMillis
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        val late = FakeImage()
+        host.deliver(late)
+        assertTrue(late.closed)
+        assertNull(replies.poll())
+        assertFalse(capture.active)
+        capture.begin(2)
+        assertTrue(capture.active)
+    }
+
+    @Test
+    fun `the png is written off the client thread`(): Unit {
+        val capture = capture(pool)
+        val image = FakeImage()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        host.deliver(image)
+        frame(capture, rendered = false)
+        assertTrue(replies.poll(5, TimeUnit.SECONDS) is ScreenshotTaken)
+        assertNotSame(Thread.currentThread(), image.writer)
+        assertTrue(image.closed)
+    }
+
+    @Test
+    fun `the client is restored the moment the copy is in hand, before encoding ends`(): Unit {
+        val capture = capture(pool)
+        val gate = CountDownLatch(1)
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        host.deliver(FakeImage(gate = gate))
+        frame(capture, rendered = false)
+        assertFalse(capture.active)
+        assertEquals("end", host.calls.last())
+        assertTrue(replies.isEmpty())
+        gate.countDown()
+        assertTrue(replies.poll(5, TimeUnit.SECONDS) is ScreenshotTaken)
+    }
+
+    @Test
+    fun `leaving the world aborts with not_in_world and restores the client`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        capture.tick(inWorld = false)
+        assertEquals(ErrorCode.NOT_IN_WORLD, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+        assertEquals("end", host.calls.last())
+        frame(capture, rendered = false)
+        assertTrue(replies.isEmpty())
+    }
+
+    @Test
+    fun `leaving the world during the encode deletes the temp file and replies once`(): Unit {
+        val capture = capture(pool)
+        val gate = CountDownLatch(1)
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        host.deliver(FakeImage(gate = gate))
+        frame(capture, rendered = false)
+        capture.tick(inWorld = false)
+        gate.countDown()
+        assertEquals(ErrorCode.NOT_IN_WORLD, (replies.poll(5, TimeUnit.SECONDS) as ErrorMessage).code)
+        pool.shutdown()
+        assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        assertTrue(replies.isEmpty())
+        assertFalse(Files.exists(dir.resolve("shots/1.png")))
+        assertFalse(Files.exists(dir.resolve("shots/1.part.png")))
+    }
+
+    @Test
+    fun `an exception while starting the render restores the client and answers an error`(): Unit {
+        val capture = capture()
+        capture.begin()
+        host.failBegin = true
+        frame(capture)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+        assertEquals("end", host.calls.last())
+        capture.begin(2)
+        assertTrue(capture.active)
+    }
+
+    @Test
+    fun `a failed readback ends the capture with an error`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        host.failReadback()
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+    }
+
+    @Test
+    fun `a readback that never arrives gives up`(): Unit {
+        val capture = capture(limits = CaptureLimits(maxReadbackFrames = 3))
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        repeat(3) { frame(capture, rendered = false) }
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
+    }
+}

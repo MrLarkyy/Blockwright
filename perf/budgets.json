@@ -33,7 +33,23 @@
         "cpuIdlePercent": 100
       }
     },
-    "snapshot": { "required": false },
+    "snapshot": {
+      "required": false,
+      "clients": 1,
+      "warmRuns": 1,
+      "idleSeconds": 5,
+      "activeSeconds": 1,
+      "screenshots": 10,
+      "startTimeoutSeconds": 180,
+      "budgets": {
+        "coldStartMs": 90000,
+        "warmStartMs": 60000,
+        "pssMiB": 1536,
+        "cpuIdlePercent": 100,
+        "screenshotFirstMs": 90000,
+        "screenshotP95Ms": 10000
+      }
+    },
     "live": { "required": false }
   }
 }

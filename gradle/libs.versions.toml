@@ -19,6 +19,8 @@ mcp-kotlin-sdk = "0.16.0"
 # The orchestrator's scenario files: a safe YAML reader and a JSON Schema validator over kotlinx JsonElement.
 snakeyaml-engine = "3.2"
 json-schema-validator = "0.5.5"
+# The orchestrator transcodes a PNG screenshot to WebP on request; the native codec ships inside the jar.
+webp-imageio = "0.1.6"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -44,6 +46,7 @@ kotlin-sdk-client = { module = "io.modelcontextprotocol:kotlin-sdk-client", vers
 swagger-parser = { module = "io.swagger.parser.v3:swagger-parser", version.ref = "swagger-parser" }
 snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
 json-schema-validator = { module = "io.github.optimumcode:json-schema-validator-jvm", version.ref = "json-schema-validator" }
+webp-imageio = { module = "org.sejda.imageio:webp-imageio", version.ref = "webp-imageio" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 fabric-language-kotlin = { module = "net.fabricmc:fabric-language-kotlin", version.ref = "fabric-language-kotlin" }
 sponge-mixin = { module = "net.fabricmc:sponge-mixin", version.ref = "sponge-mixin" }
