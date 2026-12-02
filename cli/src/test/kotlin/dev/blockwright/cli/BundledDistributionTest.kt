@@ -59,6 +59,18 @@ class BundledDistributionTest {
     }
 
     @Test
+    fun theTarKeepsTheExecutableBitsOnTheLaunchersAndNowhereElse() {
+        val modes = TarModes.read(Path.of(checkNotNull(System.getProperty("blockwright.bundleTar"))))
+        fun mode(suffix: String) = modes.entries.single { it.key.endsWith("/$suffix") }.value and 0b111_111_111
+
+        val launchers = listOf("bin/blockwright", "runtime/bin/${java.fileName}") + if (windows) emptyList() else listOf("runtime/lib/jspawnhelper")
+        launchers.forEach { assertEquals(0b111_101_101, mode(it), "mode of $it") }
+        assertEquals(0b110_100_100, mode("lib/blockwright-launcher.jar"))
+        assertEquals(0b110_100_100, mode("agent/blockwright-agent.jar"))
+        assertEquals(0b110_100_100, mode("runtime/release"))
+    }
+
+    @Test
     fun theRuntimeHoldsTheConfiguredModulesAndEveryModuleTheJarsNeed() {
         val modules = runtimeModules()
         val configured = checkNotNull(System.getProperty("blockwright.runtimeModules")).split(',')

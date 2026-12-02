@@ -64,8 +64,10 @@ operating system gives it, and nothing is closed by us.
 ## Stopping
 
 `serve` and `mcp --http` stop on the first Ctrl+C (INT) or SIGTERM: they close the API and its clients, then exit 0. A
-second signal while closing ends the JVM at once with its default signal status; the shutdown hook still waits for the
-close in progress. `mcp` in stdio mode ends when stdin closes.
+second signal while closing is passed on to the JVM's own handler: the JVM exits with the signal status (130 for
+Ctrl+C, 143 for SIGTERM) once the close in progress has finished, because its shutdown hook waits for it. `mcp` in stdio
+mode ends when stdin closes.
 
-On Windows Ctrl+C in a console reaches the JVM through `blockwright.bat` as INT. Stopping from another process with
-`taskkill` without `/F` does not run the close path reliably; prefer Ctrl+C in the console.
+On Windows Ctrl+C in a console reaches the JVM through `blockwright.bat` as INT, and cmd asks `Terminate batch job
+(Y/N)?`: the close runs at once, but the exit code reaches the caller only after the question is answered. Stopping from
+another process with `taskkill` without `/F` does not run the close path reliably; prefer Ctrl+C in the console.

@@ -59,6 +59,27 @@ class StopSignalTest {
     }
 
     @Test
+    fun theSecondSignalGoesToTheHandlerItReplaced() {
+        val installed = mutableMapOf<String, SignalHandler>()
+        val handled = mutableListOf<String>()
+        val jvm = SignalHandler { handled += it.name }
+        val stop = StopSignal { signal, handler ->
+            installed[signal.name] = handler
+            jvm
+        }
+        val int = Signal("INT")
+
+        installed.getValue("INT").handle(int)
+        assertEquals(emptyList<String>(), handled)
+        stop.await()
+
+        installed.getValue("INT").handle(int)
+        assertEquals(listOf("INT"), handled)
+        installed.getValue("TERM").handle(Signal("TERM"))
+        assertEquals(listOf("INT", "TERM"), handled)
+    }
+
+    @Test
     fun aRealInterruptReleasesTheAwait() {
         StopSignal().use { stop ->
             val waiting = CompletableFuture.runAsync { stop.await() }

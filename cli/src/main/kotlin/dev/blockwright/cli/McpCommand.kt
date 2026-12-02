@@ -73,6 +73,6 @@ internal class McpCommand(
         val http = McpHttpServer(server, token, port = options.port).let(resources::add)
         err.println("blockwright: MCP server at ${http.url}")
         if (options.mcpToken == null) err.println("blockwright: bearer token for this run: ${token.reveal()}")
-        stopSignal().use { it.await() }
+        resources.add(stopSignal()).await()
     }
 }

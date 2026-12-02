@@ -232,11 +232,22 @@ jobs:
       - name: Bench the logic profile
         if: ${{ !cancelled() }}
         run: ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true --console=plain --no-daemon
+      # The same bench with the bundled runtime as the JVM that launches the clients: what users get, against the budgets.
+      - name: Bench the logic profile on the bundled runtime
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d orchestrator/build/reports/bench ]; then cp -r orchestrator/build/reports/bench orchestrator/build/reports/bench-system-java; fi
+          ./gradlew :cli:installBundledDist --console=plain --no-daemon
+          ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true -Pblockwright.it.javaHome="$PWD/cli/build/install/blockwright-bundled/runtime" --console=plain --no-daemon
       - name: Publish bench summary
         if: always()
         run: |
+          if [ -f orchestrator/build/reports/bench-system-java/bench-summary.md ]; then
+            echo "### logic bench on ${{ matrix.os }}, system Java" >> "$GITHUB_STEP_SUMMARY"
+            cat orchestrator/build/reports/bench-system-java/bench-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f orchestrator/build/reports/bench/bench-summary.md ]; then
-            echo "### logic bench on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "### logic bench on ${{ matrix.os }}, bundled runtime" >> "$GITHUB_STEP_SUMMARY"
             cat orchestrator/build/reports/bench/bench-summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Upload client logs, test results and bench report
@@ -252,4 +263,5 @@ jobs:
             orchestrator/build/reports/tests
             orchestrator/build/blockwright-artifacts
             orchestrator/build/reports/bench
+            orchestrator/build/reports/bench-system-java
             xorg.log

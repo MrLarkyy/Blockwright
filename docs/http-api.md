@@ -9,8 +9,8 @@ equal to the routes and runs it through swagger-parser.
 ## Binding and token
 
 `ApiServer` listens on `127.0.0.1`, port chosen by the OS unless `ApiConfig.port` says otherwise (`ApiServer.port`).
-A host that is not loopback is refused unless `ApiConfig.allowNonLoopback` is set. The CLI (`serve`, BW-21) owns the
-flags that expose this.
+A host that is not loopback is refused unless `ApiConfig.allowNonLoopback` is set. `blockwright serve`
+([cli.md](cli.md)) has no host option: it always listens on loopback.
 
 Every request, the OpenAPI document, the WebSocket upgrade and unknown paths included, needs
 `Authorization: Bearer <token>`. Anything else gets `401` with `WWW-Authenticate: Bearer` and the error body. The token

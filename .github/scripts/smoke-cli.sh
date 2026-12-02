@@ -11,8 +11,19 @@ work=$(mktemp -d)
 failed=0
 serve_pid=
 
+# On Windows the background job is a cmd.exe that holds the real java.exe: the whole tree must go.
+kill_serve() {
+  [ -n "$serve_pid" ] || return 0
+  if [ "$windows" -eq 1 ] && [ -r "/proc/$serve_pid/winpid" ]; then
+    taskkill //F //T //PID "$(cat "/proc/$serve_pid/winpid")" > /dev/null 2>&1
+  else
+    kill "$serve_pid" 2> /dev/null
+  fi
+  serve_pid=
+}
+
 cleanup() {
-  [ -n "$serve_pid" ] && kill "$serve_pid" 2> /dev/null
+  kill_serve
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -87,8 +98,7 @@ else
     [ "$code" -eq 0 ] || fail "serve stopped by SIGTERM: exit $code"
   else
     # No signal can be sent to a console-less Windows process from bash; the in-process and Linux tests cover the stop.
-    kill "$serve_pid" 2> /dev/null
-    serve_pid=
+    kill_serve
   fi
 fi
 

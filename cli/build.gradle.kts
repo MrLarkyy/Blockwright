@@ -120,10 +120,13 @@ distributions {
                 rename { "blockwright-agent.jar" }
             }
             // bin/ comes from src/bundled/dist, which the distribution plugin adds by itself.
-            into("runtime") { from(jlinkRuntime) }
-            filesMatching(listOf("bin/*", "runtime/bin/*", "runtime/lib/jspawnhelper")) {
-                permissions { unix("rwxr-xr-x") }
+            into("runtime") {
+                from(jlinkRuntime) {
+                    // Matched against the path inside the runtime folder; an archive built on Windows must still carry the bits.
+                    filesMatching(listOf("bin/*", "lib/jspawnhelper")) { permissions { unix("rwxr-xr-x") } }
+                }
             }
+            filesMatching("bin/blockwright") { permissions { unix("rwxr-xr-x") } }
         }
     }
 }
@@ -145,7 +148,7 @@ val bundledTest = tasks.register<Test>("bundledTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
-    dependsOn("installBundledDist")
+    dependsOn("installBundledDist", "bundledDistTar")
     useJUnitPlatform()
     filter {
         includeTestsMatching("*BundledDistributionTest")
@@ -159,6 +162,7 @@ val bundledTest = tasks.register<Test>("bundledTest") {
             listOf(
                 "-Dblockwright.install=${installDir.get().asFile.absolutePath}",
                 "-Dblockwright.runtimeModules=${runtimeModules.joinToString(",")}",
+                "-Dblockwright.bundleTar=${tasks.named<Tar>("bundledDistTar").get().archiveFile.get().asFile.absolutePath}",
             )
         },
     )

@@ -5,7 +5,7 @@ adapter over the [HTTP API](http-api.md): the API stays the source of truth and 
 
 ## Install and run
 
-Extract the archive for your system and run `bin/blockwright mcp` (`binlockwright.bat` on Windows); it carries its
+Extract the archive for your system and run `bin/blockwright mcp` (`bin\blockwright.bat` on Windows); it carries its
 own Java 25 runtime, so no Java installation is needed ([cli.md](cli.md)).
 
 ```
