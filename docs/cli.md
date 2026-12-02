@@ -69,5 +69,6 @@ Ctrl+C, 143 for SIGTERM) once the close in progress has finished, because its sh
 mode ends when stdin closes.
 
 On Windows Ctrl+C in a console reaches the JVM through `blockwright.bat` as INT, and cmd asks `Terminate batch job
-(Y/N)?`: the close runs at once, but the exit code reaches the caller only after the question is answered. Stopping from
+(Y/N)?`: the close runs at once, but the exit code reaches the caller only after the question is answered, and
+answering `Y` makes cmd report `-1073741510` (0xC000013A, `STATUS_CONTROL_C_EXIT`) instead of 0. Stopping from
 another process with `taskkill` without `/F` does not run the close path reliably; prefer Ctrl+C in the console.

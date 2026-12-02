@@ -236,7 +236,7 @@ jobs:
       - name: Bench the logic profile on the bundled runtime
         if: ${{ !cancelled() }}
         run: |
-          if [ -d orchestrator/build/reports/bench ]; then cp -r orchestrator/build/reports/bench orchestrator/build/reports/bench-system-java; fi
+          if [ -d orchestrator/build/reports/bench ]; then mv orchestrator/build/reports/bench orchestrator/build/reports/bench-system-java; fi
           ./gradlew :cli:installBundledDist --console=plain --no-daemon
           ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true -Pblockwright.it.javaHome="$PWD/cli/build/install/blockwright-bundled/runtime" --console=plain --no-daemon
       - name: Publish bench summary

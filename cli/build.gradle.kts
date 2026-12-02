@@ -8,6 +8,8 @@ dependencies {
     implementation(project(":mcp"))
     implementation(project(":orchestrator"))
     implementation(project(":launcher"))
+    // Ktor logs through SLF4J: without a provider every start prints three "No SLF4J providers" warnings on stderr.
+    runtimeOnly(libs.slf4j.nop)
 }
 
 application {

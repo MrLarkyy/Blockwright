@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Turns Ctrl+C (INT) and SIGTERM into a release of [await], so a long-running command can close what it opened and
  * return 0. A second signal goes to the handler this one replaced (the JVM's own: it exits, and its shutdown hook waits
- * for the close already in progress); where there was none the JVM is exited with 128 + the signal number. Keep it open
- * until everything is closed. [handle] installs one handler and returns the one it replaced.
+ * for the close already in progress); where there was none the JVM is exited with 128 + the signal number. Closing it
+ * restores the handler it replaced. [handle] installs one handler and returns the one it replaced.
  */
 internal class StopSignal(
     private val handle: (Signal, SignalHandler) -> SignalHandler? = { signal, handler -> Signal.handle(signal, handler) },
