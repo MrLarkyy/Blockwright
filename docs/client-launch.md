@@ -36,7 +36,7 @@ A cached version JSON is reused without network while it is younger than the `Re
 |---|---|---|---|---|---|
 | `LOGIC` | none | no-op device | off | not loaded | correctness tests, bench `logic` |
 | `REFERENCE` | real window | OpenGL | on | loaded | the parity baseline only |
-| `SNAPSHOT` | real (hidden) window | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
+| `SNAPSHOT` | real window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
 
 All profiles run the same agent, `options.txt`, JVM heap and quick-play join; only the cuts differ.
 

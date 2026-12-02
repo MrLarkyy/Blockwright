@@ -161,7 +161,7 @@ jobs:
             echo "### logic bench on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
             cat orchestrator/build/reports/bench/bench-summary.md >> "$GITHUB_STEP_SUMMARY"
             rm -rf orchestrator/build/reports/bench-logic
-            cp -r orchestrator/build/reports/bench orchestrator/build/reports/bench-logic
+            mv orchestrator/build/reports/bench orchestrator/build/reports/bench-logic
           fi
       # The snapshot client renders on request, so it needs a display with GLX. A private Xvfb is tried first; when its
       # GLX does not work the steps fall back to the Xorg dummy display :99 above (.github/snapshot-display.sh).
