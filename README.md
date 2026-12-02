@@ -22,22 +22,24 @@ Gradle runs on JDK 17 or newer; the JDK 25 toolchain is found locally or downloa
 
 ## MCP quick start
 
+Download the archive for your system, extract it and register it; it needs no Java installation
+([docs/cli.md](docs/cli.md)):
+
 ```
-./gradlew :cli:installDist
-claude mcp add blockwright -- "$PWD/cli/build/install/blockwright/bin/blockwright" mcp
+claude mcp add blockwright -- /path/to/blockwright/bin/blockwright mcp
 ```
 
-Details, options and tokens: [docs/mcp.md](docs/mcp.md).
+From a source checkout use `./gradlew :cli:installDist` and `cli/build/install/blockwright/bin/blockwright` (needs
+Java 25). Details, options and tokens: [docs/mcp.md](docs/mcp.md).
 
 ## Scenarios
 
 ```
-./gradlew :cli:installDist
-cli/build/install/blockwright/bin/blockwright run scenario.yaml --report-dir out
+blockwright run scenario.yaml --report-dir out
 ```
 
 A scenario is a YAML file that joins a server, runs steps and writes `result.json` and `junit.xml`; it fails on a
-loading screen a healthy run does not have. Format, exit codes and detector: [docs/scenarios.md](docs/scenarios.md).
+loading screen a healthy run does not have. Format and detector: [docs/scenarios.md](docs/scenarios.md); every command and exit code: [docs/cli.md](docs/cli.md).
 
 Performance budgets and the benchmark harness: [docs/benchmark.md](docs/benchmark.md).
 

@@ -54,6 +54,11 @@ tasks.register<JavaExec>("bench") {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
+    // The bench JVM launches the clients, so a given Java home (the bundled runtime) is the one measured.
+    providers.gradleProperty("blockwright.it.javaHome").orNull?.let { home ->
+        val exe = if (org.gradle.internal.os.OperatingSystem.current().isWindows) "java.exe" else "java"
+        executable(file(home).resolve("bin/$exe").path)
+    }
     providers.gradleProperty("bench.artefactDir").orNull?.let { systemProperty("blockwright.bench.artefactDir", it) }
     outputs.upToDateWhen { false }
 }

@@ -49,6 +49,11 @@ tasks.register<Test>("integrationTest") {
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
     // Accepting the Minecraft EULA is the user's explicit choice per run (-Pblockwright.acceptEula=true), never a default.
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
+    // A real-client test can run on a given Java home (the bundled runtime), and so launch its client from it.
+    providers.gradleProperty("blockwright.it.javaHome").orNull?.let { home ->
+        val exe = if (org.gradle.internal.os.OperatingSystem.current().isWindows) "java.exe" else "java"
+        executable = file(home).resolve("bin/$exe").path
+    }
     testLogging {
         events(TestLogEvent.PASSED, TestLogEvent.FAILED, TestLogEvent.SKIPPED)
     }

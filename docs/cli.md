@@ -1,0 +1,74 @@
+# Command line
+
+`blockwright` is one program with a few commands. This page is the authority on how to install it, what each command
+does and which exit code means what; the other pages link here instead of repeating the codes.
+
+## Install
+
+Download the archive for your system (`blockwright-VERSION-windows-x64.zip` or `blockwright-VERSION-linux-x64.tar.gz`,
+built by CI for each system), extract it anywhere and run
+`bin/blockwright` (`bin\blockwright.bat` on Windows). It carries its own Java 25 runtime in `runtime/`: **no Java
+installation is needed**, and the launcher ignores `JAVA_HOME` and `PATH`. The client's own JVM is the same runtime.
+It holds our agent (`agent/blockwright-agent.jar`) and no Minecraft file: the client is downloaded into your cache the
+first time a session starts.
+
+```
+blockwright --version
+```
+
+Developers can build the bundle with `./gradlew :cli:bundledDistZip` or `:cli:bundledDistTar` (it links the runtime of
+the system it is built on), or the plain distribution with `./gradlew :cli:installDist`
+(`cli/build/install/blockwright/bin/blockwright`); that script needs Java 25 in `JAVA_HOME` or first on the `PATH`.
+
+Extra JVM options go in `BLOCKWRIGHT_OPTS` (for example `-Xmx2g`).
+
+## Commands
+
+| command | does |
+|---|---|
+| `run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]` | runs a scenario ([scenarios.md](scenarios.md)) and reports the result |
+| `serve [--port N] [--agent-jar PATH]` | serves the [HTTP API](http-api.md) of this process until stopped |
+| `mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]` | the [MCP tools](mcp.md) over stdio or loopback HTTP |
+| `account login [--client-id ID] \| list \| remove NAME_OR_UUID` | the Microsoft accounts ([accounts.md](accounts.md)) |
+| `help`, `--help`, `-h` | prints the usage on stdout |
+| `--version`, `version` | prints `blockwright VERSION (client MC_VERSION, Java V at JAVA_HOME)` on stdout |
+
+`serve` listens on `127.0.0.1` only and always wants the bearer token. The token is read from `BLOCKWRIGHT_API_TOKEN`
+(at least 32 characters of letters, digits, `_`, `-`); without it one is generated and printed once on stderr, together
+with the URL:
+
+```
+blockwright: API at http://127.0.0.1:PORT
+blockwright: API token for this run: TOKEN
+```
+
+A supplied token is never printed. `--port` defaults to 0 (any free port).
+
+## Exit codes
+
+| command | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `run` | scenario passed | scenario failed | invalid file or usage; nothing started | error: the run itself broke |
+| `serve` | stopped by Ctrl+C or SIGTERM | startup failure (agent jar missing, port in use) | usage error | |
+| `mcp` | stdin closed (stdio), or stopped by Ctrl+C or SIGTERM (`--http`) | startup failure | usage error | |
+| `account` | done | failed | usage error | |
+| `help`, `--version` | always | | | |
+| no command, unknown command | | | usage on stderr | |
+
+A startup failure prints one line on stderr and never a token. Everything the command opened (the API, every client)
+is closed before it exits.
+
+A process killed without a signal handler (SIGKILL on Linux, `TerminateProcess` on Windows) has the status the
+operating system gives it, and nothing is closed by us.
+
+## Stopping
+
+`serve` and `mcp --http` stop on the first Ctrl+C (INT) or SIGTERM: they close the API and its clients, then exit 0. A
+second signal while closing is passed on to the JVM's own handler: the JVM exits with the signal status (130 for
+Ctrl+C, 143 for SIGTERM) once the close in progress has finished, because its shutdown hook waits for it. `mcp` in stdio
+mode ends when stdin closes.
+
+On Windows Ctrl+C in a console reaches the JVM through `blockwright.bat` as INT, and cmd asks `Terminate batch job
+(Y/N)?`: the close runs at once, but the exit code reaches the caller only after the question is answered, and
+answering `Y` makes cmd report `-1073741510` (0xC000013A, `STATUS_CONTROL_C_EXIT`) instead of 0. Stopping from
+another process with `taskkill` without `/F` does not run the close path reliably; prefer Ctrl+C in the console.
