@@ -99,7 +99,7 @@ jobs:
   # logic client without any display; Linux also runs the parity reference (a real GL window) on a virtual Xorg
   # display with Mesa's llvmpipe, where a missing display fails instead of skipping. The steps after the first run
   # even when an earlier one failed (the job still fails), so a parity failure never hides the bench numbers; they go
-  # to the job summary.
+  # to the job summary. The snapshot steps (Linux) render through a virtual display too and upload the screenshots.
   client-integration:
     if: github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
     strategy:
@@ -154,14 +154,49 @@ jobs:
       - name: Bench the logic profile
         if: ${{ !cancelled() }}
         run: ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true --console=plain --no-daemon
-      - name: Publish bench summary
+      - name: Publish the logic bench summary
         if: always()
         run: |
           if [ -f orchestrator/build/reports/bench/bench-summary.md ]; then
             echo "### logic bench on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
             cat orchestrator/build/reports/bench/bench-summary.md >> "$GITHUB_STEP_SUMMARY"
+            rm -rf orchestrator/build/reports/bench-logic
+            cp -r orchestrator/build/reports/bench orchestrator/build/reports/bench-logic
           fi
-      - name: Upload client logs, test results and bench report
+      # The snapshot client renders on request, so it needs a display with GLX. A private Xvfb is tried first; when its
+      # GLX does not work the steps fall back to the Xorg dummy display :99 above (.github/snapshot-display.sh).
+      - name: Check Xvfb for the snapshot client
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          sudo apt-get install -y xvfb
+          if xvfb-run -a -s "-screen 0 1280x720x24" glxinfo -B; then
+            echo "SNAPSHOT_XVFB=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Xvfb has no usable GLX, the snapshot steps use the Xorg dummy display :99"
+          fi
+      - name: Snapshot screenshots (real client on a virtual display)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:integrationTest --tests '*SnapshotScreenshot*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+      - name: Bench the snapshot profile
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GALLIUM_DRIVER: llvmpipe
+        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:bench -Pbench.profile=snapshot -Pbench.artefactDir="$PWD/orchestrator/build/snapshot-artefacts" -Pblockwright.acceptEula=true --console=plain --no-daemon
+      - name: Publish the snapshot bench summary
+        if: ${{ always() && runner.os == 'Linux' }}
+        run: |
+          if [ -f orchestrator/build/reports/bench/bench-summary.md ]; then
+            echo "### snapshot bench on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+            cat orchestrator/build/reports/bench/bench-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload client logs, test results, snapshot images and bench reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -174,4 +209,6 @@ jobs:
             orchestrator/build/reports/tests
             orchestrator/build/blockwright-artifacts
             orchestrator/build/reports/bench
+            orchestrator/build/reports/bench-logic
+            orchestrator/build/snapshot-artefacts
             xorg.log

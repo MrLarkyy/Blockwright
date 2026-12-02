@@ -42,13 +42,28 @@ Unknown fields are refused.
 | `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
 | `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
+| `takeScreenshot` | `GET .../screenshot?width=&height=&format=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`) | 200 the image (`image/png` or `image/webp`) |
 | `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
 `...` is `/v0/sessions/{sessionId}`. A session has `id`, `server`, `username`, `uuid`, `identity`, `profile`, `resourcePackPolicy`, `state`, `createdAt`, `client`
 and, once ended, `endReason` and `endDetail`. `username` defaults to a generated `bw_...` name (offline mode, 3-16
-characters of `A-Za-z0-9_`); `profile` is `logic` (default) or `reference` (`client-launch.md`). Values the protocol
+characters of `A-Za-z0-9_`); `profile` is `logic` (default), `reference` or `snapshot` (`client-launch.md`). Values the protocol
 refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `400`.
+
+## Screenshots
+
+`takeScreenshot` answers the bytes of the image, not JSON. Only a session of the `snapshot` profile can take one; any other
+is `409 unsupported_profile` at once, without a request to the client. The client renders one frame offscreen at the
+size (an out-of-range or non-numeric size, or a format other than `png` and `webp`, is `400`), the HUD hidden. The
+first call of a session reloads the render assets and can take a minute; the call waits up to 120 s (`504 agent_timeout` after). One capture runs at a time per client
+(`429 busy`); a player that is not in a world is `409 not_in_world`. `png` is what the client wrote; `webp` is transcoded
+by the orchestrator and is `501 unsupported_format` where the codec has no native library.
+
+Headers of the `200`: `Cache-Control: no-store`, `Blockwright-Frames` (frames rendered for this image),
+`Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`false` when the world was still
+being meshed at the give-up point, 300 frames). How the image travels from the client: `control-protocol.md`. The MCP
+tool `take_screenshot` returns it as image content.
 
 ## Identity
 
