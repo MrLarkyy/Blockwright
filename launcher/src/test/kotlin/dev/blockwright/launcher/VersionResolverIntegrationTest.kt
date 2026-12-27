@@ -58,6 +58,18 @@ class VersionResolverIntegrationTest {
         }
     }
 
+    @Test
+    fun linuxArm64GetsAnArm64NativeForEveryLwjglNativeOfTheRelease() {
+        val libraries = JdkHttpTransport(policy).use { VersionResolver(cache, it, policy, platform).resolve(ResolveRequest(VERSION)) }
+            .details.libraries
+
+        val paths = LibrarySelector(Platform(Platform.LINUX, Platform.ARM64, "6.8")).select(libraries).classpath
+            .mapNotNull { it.path }.filter { it.startsWith("org/lwjgl/") }
+
+        assertEquals(emptyList<String>(), paths.filter { it.endsWith("natives-linux.jar") })
+        assertEquals(10, paths.count { it.endsWith("natives-linux-arm64.jar") }, paths.toString())
+    }
+
     private fun expectedSha1s(resolved: ResolvedVersion): Map<Path, String> =
         LibrarySelector(platform).select(resolved.details.libraries).classpath
             .associate { cache.library(it.path!!) to it.sha1 }

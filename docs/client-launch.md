@@ -128,6 +128,13 @@ those two hosts besides Mojang's. `ClientLauncher.prepare()` does that download 
 before anything is timed); a launch after it only verifies the cached jars. Versions live in `gradle/libs.versions.toml` (`minecraft`, `fabric-loader`,
 `sponge-mixin`, `asm`).
 
+## Linux ARM64 natives
+
+Version JSONs list LWJGL natives for x86_64 Linux only. On Linux ARM64 the launcher uses the stock LWJGL
+`natives-linux-arm64` jars from Maven Central instead, pinned by the launcher build (`linux-arm64-natives.json`: path,
+URL, SHA-1, size; `lwjgl` in `gradle/libs.versions.toml`) and cached and verified like the other libraries. They are
+never part of a package. A version with another LWJGL version or module fails to resolve there, naming the library.
+
 ## Checks before launch
 
 Before any download, file or process: the username, the agent jar (its `fabric.mod.json`, at most 64 KiB, must be the
