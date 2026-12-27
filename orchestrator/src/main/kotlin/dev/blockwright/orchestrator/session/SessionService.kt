@@ -95,7 +95,7 @@ class SessionService(
     suspend fun screenshot(id: String, options: ScreenshotOptions, format: ImageFormat): ScreenshotResult {
         val wantedWidth = options.width ?: Screenshot.DEFAULT_WIDTH
         val wantedHeight = options.height ?: Screenshot.DEFAULT_HEIGHT
-        val wanted = Screenshot(0, wantedWidth, wantedHeight, options.view)
+        val wanted = Screenshot(0, wantedWidth, wantedHeight, options.view, options.camera)
         val session = get(id)
         if (session.profile != SNAPSHOT_PROFILE) throw SessionException.UnsupportedProfile(id, session.profile)
         var requestId = 0L

@@ -1003,6 +1003,72 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "Where the picture is taken from, sent as `camera[mode]=free&camera[x]=...`; the client's own view when absent. The player does not move or turn. `free` needs `x`, `y` and `z`; the position, `relative`, `yaw`, `pitch` and `roll` are refused with any other mode. 409 `camera_unavailable` when a free camera is in a chunk the client has not loaded or inside a block.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode"
+              ],
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "first_person",
+                    "third_person_back",
+                    "third_person_front",
+                    "free"
+                  ]
+                },
+                "x": {
+                  "type": "number",
+                  "description": "World coordinate, or with `relative` the offset to the right of the player's eye (at most 256)."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "World coordinate, or with `relative` the offset up from the player's eye (at most 256)."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "World coordinate, or with `relative` the offset forward in the player's yaw (at most 256)."
+                },
+                "relative": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "yaw": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360,
+                  "description": "Degrees; the player's when absent."
+                },
+                "pitch": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90,
+                  "description": "Degrees; the player's when absent."
+                },
+                "roll": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "default": 0
+                },
+                "fov": {
+                  "type": "number",
+                  "minimum": 10,
+                  "maximum": 150,
+                  "description": "Vertical field of view in degrees; the client's own when absent. Any mode."
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -1992,7 +2058,7 @@
         }
       },
       "Conflict": {
-        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`), the session's profile cannot take screenshots (`unsupported_profile`), the slot of `tooltipSlot` has no tooltip to draw (`no_tooltip`) or the name is already used by a live session on that server (`identity_in_use`).",
+        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`), the session's profile cannot take screenshots (`unsupported_profile`), the slot of `tooltipSlot` has no tooltip to draw (`no_tooltip`), the screenshot's `camera` cannot be drawn from where it is (`camera_unavailable`) or the name is already used by a live session on that server (`identity_in_use`).",
         "content": {
           "application/json": {
             "schema": {

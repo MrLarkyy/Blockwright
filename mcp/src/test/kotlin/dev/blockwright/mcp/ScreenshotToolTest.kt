@@ -20,7 +20,7 @@ class ScreenshotToolTest {
     fun theToolTakesTheSessionASizeAFormatAndTheViewOptions() {
         assertEquals("GET", operation.method)
         assertEquals(setOf("sessionId"), operation.pathParams)
-        assertEquals(setOf("width", "height", "format", "hud", "tabList", "screen", "guiScale", "tooltipSlot"), operation.queryParams)
+        assertEquals(setOf("width", "height", "format", "hud", "tabList", "screen", "guiScale", "tooltipSlot", "camera"), operation.queryParams)
         assertEquals(listOf("sessionId"), operation.inputSchema.required)
         val input = ToolInput.parse(operation, buildJsonObject {
             put("sessionId", "s1")
