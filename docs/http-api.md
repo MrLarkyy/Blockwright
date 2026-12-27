@@ -42,7 +42,7 @@ Unknown fields are refused.
 | `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
 | `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
-| `takeScreenshot` | `GET .../screenshot?width=&height=&format=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`) | 200 the image (`image/png` or `image/webp`) |
+| `takeScreenshot` | `GET .../screenshot?width=&height=&format=&hud=&tabList=&screen=&guiScale=&tooltipSlot=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`; the rest under Screenshots) | 200 the image (`image/png` or `image/webp`) |
 | `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
@@ -55,7 +55,19 @@ refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `40
 
 `takeScreenshot` answers the bytes of the image, not JSON. Only a session of the `snapshot` profile can take one; any other
 is `409 unsupported_profile` at once, without a request to the client. The client renders one frame offscreen at the
-size (an out-of-range or non-numeric size, or a format other than `png` and `webp`, is `400`), the HUD hidden. The
+size (an out-of-range or non-numeric size, or a format other than `png` and `webp`, is `400`).
+
+What is drawn over the world is chosen by query parameters; without them the HUD is hidden and an open screen is drawn.
+
+| parameter | default | meaning |
+|---|---|---|
+| `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
+| `tabList` | `false` | the player list; needs `hud` |
+| `screen` | `true` | the open screen, such as a container menu |
+| `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
+| `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `409 no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
+
+A flag other than `true` or `false`, or a combination that breaks a rule above, is `400`. The
 first call of a session reloads the render assets and can take a minute; the call waits up to 120 s (`504 agent_timeout` after). One capture runs at a time per client
 (`429 busy`); a player that is not in a world is `409 not_in_world`. `png` is what the client wrote; `webp` is transcoded
 by the orchestrator and is `501 unsupported_format` where the codec has no native library.
@@ -114,6 +126,7 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 | 409 | `session_not_ready` | the session has not joined yet |
 | 409 | `not_in_world` | the client's player is not in a world |
 | 409 | `unsupported_profile` | the session's client profile cannot take screenshots (only `snapshot` can) |
+| 409 | `no_tooltip` | the slot of a screenshot's `tooltipSlot` has no tooltip to draw |
 | 410 | `session_ended` | the session has ended |
 | 413 | `payload_too_large` | body over 64 KiB |
 | 422 | `move_failed` | the walk could not be completed |

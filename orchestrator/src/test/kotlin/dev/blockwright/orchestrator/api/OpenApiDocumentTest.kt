@@ -103,6 +103,10 @@ class OpenApiDocumentTest {
         val docs = java.nio.file.Files.readString(docsFile("http-api.md"))
         for (reason in EndReason.entries) assertTrue("`${reason.wire}`" in docs, reason.wire)
         for (code in ApiErrorCode.entries) assertTrue("`${code.wire}`" in docs, code.wire)
+
+        val conflict = OpenApiResource.root["components"]!!.jsonObject["responses"]!!.jsonObject["Conflict"]!!
+            .jsonObject["description"]!!.jsonPrimitive.content
+        for (code in ApiErrorCode.entries.filter { it.status == HttpStatusCode.Conflict }) assertTrue("`${code.wire}`" in conflict, code.wire)
     }
 
     @Test

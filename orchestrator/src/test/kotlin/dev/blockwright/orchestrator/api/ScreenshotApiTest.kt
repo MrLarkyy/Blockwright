@@ -5,6 +5,7 @@ import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
+import dev.blockwright.protocol.message.ScreenshotView
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
@@ -81,6 +82,32 @@ class ScreenshotApiTest {
             val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
             assertEquals(Screenshot.DEFAULT_WIDTH, request.width)
             assertEquals(Screenshot.DEFAULT_HEIGHT, request.height)
+            assertEquals(ScreenshotView(hud = false, tabList = false, screen = true, guiScale = null, tooltipSlot = null), request.view)
+        }
+    }
+
+    @Test
+    fun `the view parameters reach the client as asked`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val seen = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val query = "?hud=true&tabList=true&guiScale=2&tooltipSlot=13"
+            assertEquals(HttpStatusCode.OK, client.call(HttpMethod.Get, path(running.session.id, query)).status)
+            val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
+            assertEquals(ScreenshotView(hud = true, tabList = true, screen = true, guiScale = 2, tooltipSlot = 13), request.view)
+        }
+    }
+
+    @Test
+    fun `a slot without a tooltip is 409 no_tooltip`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ErrorMessage(ErrorCode.NO_TOOLTIP, "slot 3 shows no item", it.id) }
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?tooltipSlot=3"))
+            assertEquals(HttpStatusCode.Conflict, response.status)
+            assertEquals("no_tooltip", response.error())
         }
     }
 
@@ -131,13 +158,20 @@ class ScreenshotApiTest {
     }
 
     @Test
-    fun `bad sizes and formats are 400 and nothing is asked of the client`() {
+    fun `bad sizes, formats and view options are 400 and nothing is asked of the client`() {
         val f = fixture()
         f.run {
             val running = f.harness.ready("snapshot")
-            for (query in listOf("?width=8", "?height=99999", "?width=abc", "?format=gif", "?width=-1")) {
+            val asked = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val queries = listOf(
+                "?width=8", "?height=99999", "?width=abc", "?format=gif", "?width=-1",
+                "?hud=yes", "?guiScale=big", "?guiScale=0", "?tooltipSlot=-1", "?tabList=true",
+                "?screen=false&tooltipSlot=0", "?width=320&height=240&guiScale=2",
+            )
+            for (query in queries) {
                 assertEquals(HttpStatusCode.BadRequest, client.call(HttpMethod.Get, path(running.session.id, query)).status, query)
             }
+            assertFalse(asked.isDone)
         }
     }
 

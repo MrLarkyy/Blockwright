@@ -1,9 +1,11 @@
 package dev.blockwright.orchestrator.api
 
 import dev.blockwright.orchestrator.session.ImageFormat
+import dev.blockwright.orchestrator.session.ScreenshotOptions
 import dev.blockwright.orchestrator.session.ScreenshotResult
 import dev.blockwright.orchestrator.session.SessionService
 import dev.blockwright.protocol.message.ScreenshotTaken
+import dev.blockwright.protocol.message.ScreenshotView
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
@@ -18,10 +20,9 @@ private const val COMPLETE = "Blockwright-Complete"
 
 internal fun Route.screenshotRoutes(service: SessionService) {
     get("$SESSION_PATH/screenshot") {
-        val width = call.whole("width")
-        val height = call.whole("height")
+        val options = call.screenshotOptions()
         val format = ImageFormat.parse(call.request.queryParameters["format"])
-        when (val result = service.screenshot(call.sessionId(), width, height, format)) {
+        when (val result = service.screenshot(call.sessionId(), options, format)) {
             is ScreenshotResult.Taken -> {
                 val image = result.image
                 call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -38,7 +39,24 @@ internal fun Route.screenshotRoutes(service: SessionService) {
     }
 }
 
+private fun ApplicationCall.screenshotOptions(): ScreenshotOptions {
+    val plain = ScreenshotView()
+    val view = ScreenshotView(
+        hud = flag("hud") ?: plain.hud,
+        tabList = flag("tabList") ?: plain.tabList,
+        screen = flag("screen") ?: plain.screen,
+        guiScale = whole("guiScale"),
+        tooltipSlot = whole("tooltipSlot"),
+    )
+    return ScreenshotOptions(whole("width"), whole("height"), view)
+}
+
 private fun ApplicationCall.whole(name: String): Int? {
     val raw = request.queryParameters[name] ?: return null
     return raw.toIntOrNull() ?: throw ApiError(ApiErrorCode.INVALID_REQUEST, "$name must be a whole number")
+}
+
+private fun ApplicationCall.flag(name: String): Boolean? {
+    val raw = request.queryParameters[name] ?: return null
+    return raw.toBooleanStrictOrNull() ?: throw ApiError(ApiErrorCode.INVALID_REQUEST, "$name must be true or false")
 }

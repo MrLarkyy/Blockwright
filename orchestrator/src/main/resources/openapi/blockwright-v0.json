@@ -953,6 +953,56 @@
               ],
               "default": "png"
             }
+          },
+          {
+            "name": "hud",
+            "in": "query",
+            "required": false,
+            "description": "Draw the in-game HUD: hotbar, title, action bar, boss bars and sidebar.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "tabList",
+            "in": "query",
+            "required": false,
+            "description": "Draw the player list; needs `hud`.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "screen",
+            "in": "query",
+            "required": false,
+            "description": "Draw the open screen, such as a container menu.",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "guiScale",
+            "in": "query",
+            "required": false,
+            "description": "GUI scale; the client's own when absent. Above 1 the image must still be 320 x 240 scaled pixels or more.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "tooltipSlot",
+            "in": "query",
+            "required": false,
+            "description": "Slot index in the open container screen whose tooltip is drawn; needs `screen`. 409 `no_tooltip` when the slot has none to draw.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -1942,7 +1992,7 @@
         }
       },
       "Conflict": {
-        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`), the session's profile cannot take screenshots (`unsupported_profile`) or the name is already used by a live session on that server (`identity_in_use`).",
+        "description": "The session has not joined the server yet (`session_not_ready`), the player is not in a world (`not_in_world`), the session's profile cannot take screenshots (`unsupported_profile`), the slot of `tooltipSlot` has no tooltip to draw (`no_tooltip`) or the name is already used by a live session on that server (`identity_in_use`).",
         "content": {
           "application/json": {
             "schema": {
