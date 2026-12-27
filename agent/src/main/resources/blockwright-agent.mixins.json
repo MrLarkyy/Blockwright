@@ -4,6 +4,7 @@
   "package": "dev.blockwright.agent.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AbstractContainerScreenAccessor",
     "ChatListenerMixin",
     "ClientCommonPacketListenerImplMixin",
     "ClientLevelMixin",
@@ -11,6 +12,7 @@
     "DisconnectedScreenAccessor",
     "GameRendererMixin",
     "GlBackendMixin",
+    "GuiMixin",
     "KeyboardInputMixin",
     "LoadingOverlayAccessor",
     "LocalPlayerMixin",
@@ -18,6 +20,7 @@
     "MessageBoxMixin",
     "MinecraftAccessor",
     "MinecraftMixin",
+    "MouseHandlerMixin",
     "MultiPackResourceManagerMixin",
     "ParticleEngineMixin",
     "PreferredGraphicsApiMixin",

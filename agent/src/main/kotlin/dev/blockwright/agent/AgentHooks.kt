@@ -1,6 +1,7 @@
 package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
+import dev.blockwright.agent.capture.CaptureOverrides
 import dev.blockwright.agent.control.LevelLoadReporter
 import dev.blockwright.agent.control.OptionsMoveKeys
 import dev.blockwright.agent.control.SystemMessages
@@ -60,6 +61,17 @@ object AgentHooks {
 
     @JvmStatic
     fun onFrameRendered() = Agent.frames.onRendered()
+
+    /** False while a capture's view leaves the open screen out. */
+    @JvmStatic
+    fun drawsScreen(): Boolean = !CaptureOverrides.hidesScreen
+
+    /** Null keeps the real mouse position. */
+    @JvmStatic
+    fun cursorX(): Double? = CaptureOverrides.cursor?.first
+
+    @JvmStatic
+    fun cursorY(): Double? = CaptureOverrides.cursor?.second
 
     /** End of every frame loop pass, rendered or skipped: the capture state machine advances here. */
     @JvmStatic

@@ -49,7 +49,8 @@ and the render-only reload listeners, but not the GPU and window cuts: the real 
 screenshot is being taken the frame is not rendered and not presented, so an idle client costs about what a `logic` client
 does. The first screenshot reloads the resource packs once with the render listeners registered (the client
 then renders like `reference` from there on), waits for the visible sections to be meshed and renders one frame at the
-requested size with the HUD hidden. The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
+requested size, with the HUD hidden unless the request's view asks for it (HUD, tab list, open screen, GUI scale and a
+slot tooltip are set for that frame and put back after it). The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
 [http-api.md](http-api.md#screenshots). The agent property `blockwright.profile` is `snapshot`.
 
 ### What `logic` cuts

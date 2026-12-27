@@ -285,13 +285,24 @@ class ScreenshotCaptureTest {
     fun `an exception while starting the render restores the client and answers an error`(): Unit {
         val capture = capture()
         capture.begin()
-        host.failBegin = true
+        host.beginFailure = IllegalStateException("begin failed")
         frame(capture)
         assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
         assertFalse(capture.active)
         assertEquals("end", host.calls.last())
         capture.begin(2)
         assertTrue(capture.active)
+    }
+
+    @Test
+    fun `a view the client cannot draw is answered with its own error code and restores the client`(): Unit {
+        val capture = capture()
+        capture.begin()
+        host.beginFailure = ControlFailure(ErrorCode.NO_TOOLTIP, "slot 3 shows no item")
+        frame(capture)
+        assertEquals(ErrorMessage(ErrorCode.NO_TOOLTIP, "slot 3 shows no item", 1), replies.poll())
+        assertEquals(listOf("begin:640x360", "end"), host.calls)
+        assertFalse(capture.active)
     }
 
     @Test

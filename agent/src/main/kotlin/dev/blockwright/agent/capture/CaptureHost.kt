@@ -1,5 +1,6 @@
 package dev.blockwright.agent.capture
 
+import dev.blockwright.protocol.message.Screenshot
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
@@ -20,8 +21,11 @@ interface CaptureHost {
     /** A loading overlay is still drawn over the world (the reload future completes while it fades out). */
     val overlayShown: Boolean
 
-    /** Hides the GUI and sizes the main render target; [endRender] undoes both and may be called without a begin. */
-    fun beginRender(width: Int, height: Int)
+    /**
+     * Sets the GUI up as the view asks and sizes the main render target; [endRender] undoes both, also after a failed begin,
+     * and may be called without one. Throws `ControlFailure` when the view cannot be drawn.
+     */
+    fun beginRender(request: Screenshot)
 
     fun endRender()
 

@@ -56,6 +56,8 @@ class ScreenshotCapture(
         val current = job ?: return
         try {
             advance(current)
+        } catch (e: ControlFailure) {
+            fail(current, e.code, e.message.orEmpty())
         } catch (e: RuntimeException) {
             fail(current, ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}")
         }
@@ -92,7 +94,7 @@ class ScreenshotCapture(
         if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
             current.complete = ready
             current.rendering = true
-            host.beginRender(current.request.width, current.request.height)
+            host.beginRender(current.request)
             current.renderedFrom = frames.total
             current.phase = Phase.RENDERING
         }

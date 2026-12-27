@@ -1,5 +1,6 @@
 package dev.blockwright.agent.capture
 
+import dev.blockwright.protocol.message.Screenshot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -10,7 +11,7 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     val calls = mutableListOf<String>()
     var sectionsReadyAfter = 0
     override var overlayShown = false
-    var failBegin = false
+    var beginFailure: RuntimeException? = null
     private var sectionChecks = 0
     private var onImage: ((CapturedImage) -> Unit)? = null
     private var onFailure: ((String) -> Unit)? = null
@@ -19,9 +20,9 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
 
     override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter
 
-    override fun beginRender(width: Int, height: Int) {
-        calls += "begin:${width}x$height"
-        if (failBegin) throw IllegalStateException("begin failed")
+    override fun beginRender(request: Screenshot) {
+        calls += "begin:${request.width}x${request.height}"
+        beginFailure?.let { throw it }
     }
 
     override fun endRender() {
