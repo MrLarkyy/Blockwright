@@ -2,6 +2,7 @@ package dev.blockwright.orchestrator.scenario
 
 import dev.blockwright.orchestrator.session.EventBus
 import dev.blockwright.orchestrator.session.IdentityRequest
+import dev.blockwright.orchestrator.session.Session
 import dev.blockwright.orchestrator.session.SessionRequest
 import dev.blockwright.orchestrator.session.SessionService
 import java.nio.file.Path
@@ -12,8 +13,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * Runs a [Scenario] against one fresh session of the in-process [SessionService]. The session is ended in every outcome,
- * and nothing is left subscribed. [detectors] makes the detectors of one run.
+ * Runs a [Scenario] against fresh sessions of the in-process [SessionService], one per client. They are ended in every
+ * outcome, and nothing is left subscribed. [detectors] makes the detectors of one client.
  */
 class ScenarioRunner(
     private val service: SessionService,
@@ -29,19 +30,25 @@ class ScenarioRunner(
         require(artefacts != null || scenario.steps.none { it is ScreenshotStep }) { "the scenario takes screenshots and no artefact directory was given" }
         val started = Instant.now()
         val clock = TimeSource.Monotonic.markNow()
-        val active = (if (scenario.detectors.loadingScreen) detectors() else emptyList())
-        val session = try {
-            service.create(request(scenario.client, where))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return ScenarioResult(scenario.name, ResultStatus.ERROR, started.toString(), clock.elapsedNow().inWholeMilliseconds, detectors = active.map { it.name }, error = "no session: ${e.message}")
-        }
-        val run = ScenarioRun(scenario, where, session, service, bus, server, active, artefacts?.let(::ImageStore))
+        val active = { if (scenario.detectors.loadingScreen) detectors() else emptyList() }
+        val declared: List<Pair<String?, ScenarioClient>> =
+            if (scenario.clients.isEmpty()) listOf(null to scenario.client) else scenario.clients.map { (name, client) -> name to client }
+        val sessions = ArrayList<Pair<String?, Session>>()
         try {
-            return run.execute(started, clock)
+            for ((name, client) in declared) {
+                val session = try {
+                    service.create(request(client, where))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val who = name?.let { " for client $it" }.orEmpty()
+                    return ScenarioResult(scenario.name, ResultStatus.ERROR, started.toString(), clock.elapsedNow().inWholeMilliseconds, detectors = active().map { it.name }, error = "no session$who: ${e.message}")
+                }
+                sessions += name to session
+            }
+            return ScenarioRun(scenario, where, sessions, service, bus, server, active, artefacts?.let(::ImageStore)).execute(started, clock)
         } finally {
-            withContext(NonCancellable) { run.release() }
+            withContext(NonCancellable) { sessions.forEach { (_, session) -> runCatching { service.end(session.id) } } }
         }
     }
 

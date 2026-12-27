@@ -20,13 +20,16 @@ import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Carries out the steps of one run against its session, in order, one at a time. A `wait_for` also sees the events
+ * Carries out the steps of one client against its session, in order, one at a time. A `wait_for` also sees the events
  * that arrived since the step before it began (and after the last event an earlier `wait_for` took), so an event that
- * the previous step caused is not missed when it lands before this step starts.
+ * the previous step caused is not missed when it lands before this step starts. The first `wait_for` after a `sync`
+ * reaches back to the start of the segment that the sync ended, so what another client caused there is not missed.
  */
 internal class StepExecutor(
     private val service: SessionService,
@@ -36,14 +39,31 @@ internal class StepExecutor(
     private val server: ScenarioServer?,
     private val log: EventLog,
     private val images: ImageStore?,
+    /** The player names by client name, for `${'$'}{player.NAME}`. */
+    private val players: Map<String, String> = emptyMap(),
+    /** Shared by the clients of a run: the server takes one console command at a time. */
+    private val serverLock: Mutex = Mutex(),
+    /** The index of the scenario's last `sync`, negative without one. */
+    private val lastSync: Int = -1,
 ) {
     private var previousStart = 0
     private var lastMatch = -1
+    private var segmentStart = 0
+
+    /** Where the segment before the latest `sync` began, until a `wait_for` has looked at it. */
+    private var beforeSync: Int? = null
+
+    fun passSync() {
+        beforeSync = segmentStart
+        segmentStart = log.size
+    }
 
     suspend fun execute(index: Int, step: ScenarioStep): StepOutcome {
-        val from = maxOf(previousStart, lastMatch + 1)
+        val reach = beforeSync?.takeIf { step is WaitForStep }
+        val from = maxOf(minOf(previousStart, reach ?: previousStart), lastMatch + 1)
+        if (reach != null) beforeSync = null
         previousStart = log.size
-        log.discardBefore(from)
+        discard(index, from)
         return try {
             run(index, step, from)
         } catch (e: SessionException) {
@@ -53,6 +73,15 @@ internal class StepExecutor(
         } catch (e: IllegalArgumentException) {
             StepOutcome.Broken("refused: ${e.message}")
         }
+    }
+
+    /**
+     * Drops what no step can ask for any more. What a `wait_for` after a `sync` may still ask for is kept too, up to
+     * [RETAINED_EVENTS] events.
+     */
+    private fun discard(index: Int, from: Int) {
+        val retained = listOfNotNull(beforeSync, segmentStart.takeIf { index < lastSync }).minOrNull()
+        log.discardBefore(if (retained == null) from else minOf(from, maxOf(retained, log.size - RETAINED_EVENTS)))
     }
 
     private suspend fun run(index: Int, step: ScenarioStep, from: Int): StepOutcome = when (step) {
@@ -88,7 +117,7 @@ internal class StepExecutor(
         }
     }
 
-    private fun text(value: String) = Placeholders.substitute(value, target.host, target.port, player)
+    private fun text(value: String) = Placeholders.substitute(value, target.host, target.port, player, players)
 
     private suspend fun act(action: SessionAction, check: (AgentReply) -> StepOutcome) = verdict(service.act(sessionId, action), check)
 
@@ -136,13 +165,13 @@ internal class StepExecutor(
     private suspend fun console(step: ConsoleStep): StepOutcome {
         val managed = server ?: return StepOutcome.Broken("no managed server")
         val command = text(step.command)
-        return judge(step.expect, withContext(Dispatchers.IO) { managed.console(command) })
+        return judge(step.expect, serverLock.withLock { withContext(Dispatchers.IO) { managed.console(command) } })
     }
 
     private suspend fun op(step: OpStep): StepOutcome {
         val managed = server ?: return StepOutcome.Broken("no managed server")
         val name = step.name?.let(::text) ?: player
-        return judge(null, withContext(Dispatchers.IO) { managed.op(name) })
+        return judge(null, serverLock.withLock { withContext(Dispatchers.IO) { managed.op(name) } })
     }
 
     private fun judge(expect: String?, result: ConsoleResult): StepOutcome =
@@ -164,5 +193,6 @@ internal class StepExecutor(
 
     private companion object {
         const val TICK_MS = 50L
+        const val RETAINED_EVENTS = 4096
     }
 }

@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 /**
  * What a run came to (`result.json`). `failed` is a step that did not hold or a [Finding]; `error` is a run that could
  * not judge (timeout, lost client, lost event stream, server failure), with the reason in [error]. [detectors] names
- * the detectors that watched the run. [images] lists the screenshots written, whatever the status.
+ * the detectors that watched the run. [images] lists the screenshots written, whatever the status. A scenario with
+ * `clients` has [clients] instead of [session] and [player].
  */
 @Serializable
 data class ScenarioResult(
@@ -20,4 +21,5 @@ data class ScenarioResult(
     val findings: List<Finding> = emptyList(),
     val error: String? = null,
     val images: List<ScenarioImage> = emptyList(),
+    val clients: List<ClientResult>? = null,
 )
