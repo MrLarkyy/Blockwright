@@ -41,7 +41,9 @@ class DistributionContentTest {
             .flatMap { it.groupValues[1].split(',') }
             .map { it.trim() }
             .toSet()
-        val bundled = jars.flatMap { jar -> Files.newInputStream(jar).use { jarNames(jar.fileName.toString(), it) } }
+        // The bundled Java runtime carries its own notices in runtime/legal/.
+        val ownJars = jars.filterNot { it.startsWith(install.resolve("runtime")) }
+        val bundled = ownJars.flatMap { jar ->Files.newInputStream(jar).use { jarNames(jar.fileName.toString(), it) } }
         val ours = setOf("blockwright-agent", "blockwright-launcher", "cli", "launcher", "mcp", "orchestrator", "protocol", "server-runner")
 
         assertEquals(emptyList<String>(), bundled.distinct().filter { it !in ours && it !in named })
