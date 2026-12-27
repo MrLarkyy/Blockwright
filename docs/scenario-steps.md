@@ -2,8 +2,8 @@
 
 The catalogue of steps a scenario is made of. Each step is one operation of the HTTP API (`http-api.md`) or of the
 server-runner library (`server-runner.md`); [scenarios.md](scenarios.md) binds them to YAML. The scenario
-integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`, `LoadingScreenScenarioIntegrationTest`)
-run exactly these operations against real Paper and a real client.
+integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`, `LoadingScreenScenarioIntegrationTest`,
+`ScenarioScreenshotIntegrationTest`, `TwoClientScenarioIntegrationTest`) run exactly these operations against real Paper and a real client.
 
 In a scenario file a step is a map with one key, the step kind (`command`, `chat`, `suggest`, `move_to`, `look_at`,
 `console`, `op`, `wait`, `wait_for`, `expect_player`, `expect_screen`, `screenshot`, `sync`). In a file with `clients`

@@ -1,0 +1,14 @@
+scenario: 0
+name: two-clients
+clients:
+  alice: {identity: {type: offline, name: bw_alice}}
+  bob: {identity: {type: offline, name: bw_bob}}
+timeoutSeconds: 300
+steps:
+  - {client: alice, op: {}}
+  # The command tree that makes gamemode available to alice follows the op.
+  - {client: alice, wait: {ticks: 20}}
+  - {client: alice, command: {command: "gamemode creative ${player.bob}", expect: ok}}
+  - {sync: {}}
+  - {client: bob, wait_for: {event: system_message, where: {key: gameMode.changed}, timeoutSeconds: 30}}
+  - {client: bob, expect_player: {gameMode: creative}}
