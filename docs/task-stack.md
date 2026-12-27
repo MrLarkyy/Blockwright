@@ -1,8 +1,8 @@
 # Task stack
 
-`docker/compose.task.yml` is a throwaway environment for one task: an offline Paper test server and a headless
-Blockwright client. Several stacks can run side by side, each as its own compose project (`blockwright-bw-<n>`) with its
-own localhost ports, volumes and images. It is a development tool, not a published image.
+`docker/compose.task.yml` is a throwaway development environment: an offline Paper test server and a headless
+Blockwright client. Several stacks can run side by side, each as its own compose project with its own localhost ports,
+volumes and images. It is a development tool, not a published image.
 
 ## Services
 
@@ -18,36 +18,38 @@ does not depend on `paper`.
 
 ## The Minecraft EULA
 
-The server runs only if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), with `--accept-eula` on
-`docker up` or `docker rebuild`. Without the flag only `api` starts, and `rebuild` removes a running `paper`. The server
-container also checks for itself: unless `BW_TASK_ACCEPT_EULA` is exactly `true` it exits before it downloads or writes
-anything.
+The server runs only if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), by setting
+`BW_TASK_ACCEPT_EULA=true`. The server container checks for itself: unless the variable is exactly `true` it exits before
+it downloads or writes anything.
 
 ## Commands
 
-| command | effect |
-|---|---|
-| `docker up BW-<n> [--accept-eula]` | builds the CLI distribution and the images, starts the stack |
-| `docker rebuild BW-<n> [--accept-eula]` | the same for a stack that already exists |
-| `docker scenario BW-<n> <file>` | runs a scenario file against the stack |
-| `docker down BW-<n>` | removes the stack's containers, volumes, networks and images |
-
-With plain Docker Compose, from the repository root, after `./gradlew :cli:installDist` and with the three variables
-set (the token is at least 32 characters of `A-Za-z0-9_-`):
+Run them from the repository root, after `./gradlew :cli:installDist` and with `BW_TASK_API_TOKEN` (at least 32
+characters of `A-Za-z0-9_-`), `BW_TASK_API_PORT` and `BW_TASK_SERVER_PORT` set. `blockwright-task` is the project name;
+give each stack its own name and ports.
 
 ```
-docker compose -p blockwright-bw-1 --project-directory . -f docker/compose.task.yml up -d --build api
-BW_TASK_ACCEPT_EULA=true docker compose -p blockwright-bw-1 --project-directory . -f docker/compose.task.yml up -d --build
-docker compose -p blockwright-bw-1 --project-directory . -f docker/compose.task.yml down --volumes --rmi local --remove-orphans
+# the API alone
+docker compose -p blockwright-task --project-directory . -f docker/compose.task.yml up -d --build --wait api
+# the server as well (your acceptance of the EULA)
+BW_TASK_ACCEPT_EULA=true docker compose -p blockwright-task --project-directory . -f docker/compose.task.yml up -d --build --wait
+# remove containers, volumes, networks and images
+docker compose -p blockwright-task --project-directory . -f docker/compose.task.yml down --volumes --rmi local --remove-orphans
 ```
 
-The first line starts the API alone, the second the server as well (your acceptance of the EULA).
+An image that a later `--build` replaced stays behind untagged. Remove those with
+`docker image prune --filter label=com.docker.compose.project=blockwright-task`.
 
 ## Scenarios
 
-`docker scenario BW-<n> docker/scenarios/join.yaml` needs a healthy `paper`. The file must lie inside the repository; it
-is mounted read-only into a `cli` container and run with `--server paper:25565`. The exit code is that of
-`blockwright run` ([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error.
+With a healthy `paper`, a scenario runs in a one-shot `cli` container, with the file mounted read-only:
+
+```
+docker compose -p blockwright-task --project-directory . -f docker/compose.task.yml run --rm \
+  -v "$PWD/docker/scenarios/join.yaml:/scenario.yaml:ro" cli run /scenario.yaml --server paper:25565
+```
+
+The exit code is that of `blockwright run` ([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error.
 
 `console` and `op` steps do not work here: they need a server that the run itself manages. Give the scenario's client an
 offline name of its own; the API's clients use `bot1`, `bot2`, ...
@@ -58,5 +60,7 @@ Nothing from Mojang is in the repository or in an image. The server jar, the cli
 when a container runs, into the stack's volumes (`server-cache`, `client-cache`), which `down` removes. The world is in
 the `world` volume.
 
-`docker/check-images.sh blockwright-bw-<n>` reads every layer of the stack's images and fails on Mojang classes, a
-server jar or an `eula.txt`.
+`docker/check-images.sh <project>` (needs `unzip`) reads every layer of the project's images, untagged ones included,
+and opens each jar and the jars nested in it. It fails on a class under `net/minecraft` or `com/mojang`, on a jar named
+`paper*.jar`, `server.jar` or `minecraft*.jar` or holding `org/bukkit` or `io/papermc/paperclip` at its root, on an
+`eula.txt` and on a jar it cannot read. It does not look for Mojang assets or inside other archive types.

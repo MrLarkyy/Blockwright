@@ -6,6 +6,6 @@ client: {identity: {type: offline, name: stack_join}}
 timeoutSeconds: 600
 steps:
   - wait_for: {event: joined, timeoutSeconds: 300}
-  - command: {command: list, expect: ok}
+  - command: {command: help, expect: ok}
   - wait: {ticks: 10}
   - expect_player: {gameMode: survival, dimension: "minecraft:overworld"}

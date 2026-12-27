@@ -1,7 +1,8 @@
 FROM eclipse-temurin:25-jre
 
+# libgl1: the client creates its OpenGL bindings at startup, headless or not.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl socat \
+    && apt-get install -y --no-install-recommends curl libgl1 socat \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home blockwright \
     && mkdir /cache \

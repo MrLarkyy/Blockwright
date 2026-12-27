@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Usage: docker/check-images.sh <compose project>
-# Fails when a layer of the project's images holds Mojang classes, a server jar or an eula.txt. Prints file names only.
+# Fails when a layer of the project's images holds Mojang classes, a server jar or an eula.txt, as a file or inside a
+# jar (nested jars too). Also reads the images a rebuild left untagged. Prints file names only.
 set -euo pipefail
 
 [ $# -eq 1 ] || { echo "usage: $0 <compose project>" >&2; exit 2; }
 command -v unzip > /dev/null || { echo "unzip is needed to read jars" >&2; exit 2; }
 
-images=$(docker image ls --filter "label=com.docker.compose.project=$1" --format '{{.Repository}}:{{.Tag}}')
+# By id: an image a rebuild replaced has no name any more, but still holds its layers.
+images=$(docker image ls -a -q --no-trunc --filter "label=com.docker.compose.project=$1" | sort -u)
 [ -n "$images" ] || { echo "no image of project $1: nothing was checked" >&2; exit 2; }
 
 work=$(mktemp -d)
@@ -18,19 +20,48 @@ report() {
     found=1
 }
 
+# The entries of one jar, and of every jar inside it. `path` names the jar in reports.
+check_entries() {
+    local image=$1 jar=$2 path=$3 depth=$4 entries entry pattern
+    if ! entries=$(unzip -Z1 "$jar"); then
+        report "$image" "$path" "unreadable jar"
+        return 0
+    fi
+    if grep -Eq '(^|/)(net/minecraft|com/mojang)/.*\.class$' <<< "$entries"; then
+        report "$image" "$path" "Mojang classes"
+    elif grep -Eq '^(io/papermc/paperclip|org/bukkit)/' <<< "$entries"; then
+        report "$image" "$path" "server jar"
+    fi
+    while IFS= read -r entry; do
+        case $entry in
+            eula.txt | */eula.txt) report "$image" "$path!$entry" "EULA acceptance" ;;
+            *.jar)
+                case ${entry##*/} in
+                    paper*.jar | server.jar | minecraft*.jar) report "$image" "$path!$entry" "server or game jar" ;;
+                    *)
+                        # unzip reads an entry name as a wildcard pattern.
+                        pattern=$(sed 's/[][*?\\]/\\&/g' <<< "$entry")
+                        if [ "$depth" -ge 5 ]; then
+                            report "$image" "$path!$entry" "nested too deep to check"
+                        elif ! unzip -p "$jar" "$pattern" > "$work/nested$depth.jar"; then
+                            report "$image" "$path!$entry" "unreadable jar"
+                        else
+                            check_entries "$image" "$work/nested$depth.jar" "$path!$entry" $((depth + 1))
+                        fi
+                        ;;
+                esac
+                ;;
+        esac
+    done <<< "$entries"
+}
+
 check_jar() {
-    local image=$1 layer=$2 member=$3 entries
+    local image=$1 layer=$2 member=$3
     # To stdout, so a member name can never write outside the work directory.
     tar -xOf "$layer" -- "$member" > "$work/member.jar"
     # A link has no content of its own; its target is checked under its own name.
     [ -s "$work/member.jar" ] || return 0
-    if ! entries=$(unzip -Z1 "$work/member.jar"); then
-        report "$image" "$member" "unreadable jar"
-    elif grep -Eq '^(net/minecraft|com/mojang)/.*\.class$' <<< "$entries"; then
-        report "$image" "$member" "Mojang classes"
-    elif grep -Eq '^(io/papermc/paperclip|org/bukkit)/' <<< "$entries"; then
-        report "$image" "$member" "server jar"
-    fi
+    check_entries "$image" "$work/member.jar" "$member" 1
 }
 
 for image in $images; do

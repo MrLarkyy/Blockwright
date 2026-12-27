@@ -41,6 +41,7 @@ online-mode=false
 enforce-secure-profile=false
 enable-rcon=false
 enable-query=false
+white-list=false
 PROPERTIES
 
 exec java -Xmx1g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \
