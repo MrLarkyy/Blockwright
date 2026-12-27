@@ -68,6 +68,7 @@ internal class StepExecutor(
         is ExpectPlayerStep -> query(SessionQuery.PlayerState) { checkPlayer(step, it) }
         is ExpectScreenStep -> query(SessionQuery.CurrentScreen) { checkScreen(step, it) }
         is ScreenshotStep -> screenshot(index, step)
+        is SyncStep -> StepOutcome.Broken("sync is not a step of one client")
     }
 
     private suspend fun screenshot(index: Int, step: ScreenshotStep): StepOutcome {

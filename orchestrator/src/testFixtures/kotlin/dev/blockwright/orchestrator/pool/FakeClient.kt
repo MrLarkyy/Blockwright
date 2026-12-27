@@ -17,6 +17,8 @@ class FakeClient(
     override val link: CompletableFuture<AgentLink>,
     private val control: ControlEndpoint,
     override val screenshotDir: Path? = null,
+    /** The name the client was started with. */
+    val username: String = "",
 ) : PooledClient {
     override val pid: Long = 4242
     override val exited = CompletableFuture<Int?>()

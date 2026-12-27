@@ -31,7 +31,7 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
             link.completeExceptionally(it)
             throw it
         }
-        return FakeClient(link, control, screenshotRoot?.resolve(id)).also {
+        return FakeClient(link, control, screenshotRoot?.resolve(id), request.username).also {
             all += it
             started += it
         }
@@ -39,6 +39,20 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
 
     /** The next client that was started. */
     fun next(): FakeClient = checkNotNull(started.poll(WAIT_SECONDS, TimeUnit.SECONDS)) { "no client was started within $WAIT_SECONDS s" }
+
+    /** The next client that was started with [username]; the others stay for later calls. Clients start in no fixed order. */
+    fun next(username: String): FakeClient {
+        val others = mutableListOf<FakeClient>()
+        try {
+            while (true) {
+                val client = next()
+                if (client.username == username) return client
+                others += client
+            }
+        } finally {
+            started += others
+        }
+    }
 
     fun disconnectAgents() = all.forEach { it.disconnectAgents() }
 
