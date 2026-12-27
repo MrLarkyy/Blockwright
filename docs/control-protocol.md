@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":5,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":5}
+{"type":"hello","version":6,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":6}
 ```
 
 ## Requests (orchestrator to agent)
@@ -45,8 +45,8 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"get_loaded_chunks","id":8}
 {"type":"get_visible_entities","id":9,"radius":64}
 {"type":"get_current_screen","id":10}
-{"type":"screenshot","id":40,"width":854,"height":480}
-{"type":"screenshot","id":41,"width":640,"height":360}
+{"type":"screenshot","id":40,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true}}
+{"type":"screenshot","id":41,"width":640,"height":480,"view":{"hud":true,"tabList":true,"screen":true,"guiScale":2,"tooltipSlot":13}}
 ```
 
 | request | effect | reply |
@@ -61,7 +61,7 @@ Each carries a number `id`; the reply carries the same `id`.
 | `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
 | `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
 | `get_current_screen` | the open screen's class name and title (cut at 256 characters); answered also outside a world | `current_screen` |
-| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) with the HUD hidden, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture |
+| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) showing what `view` asks for, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture; `no_tooltip` when the slot of `view.tooltipSlot` has no tooltip to draw |
 
 Coordinates must be finite and within ±30,000,000. A request that breaks a limit gets `invalid_message` with its `id`.
 
@@ -95,6 +95,16 @@ during the window counts, whoever caused it. `suggestions` has at most 128 entri
 when there were more); `start` and `length` mark the span of `text` an entry replaces.
 
 ## Screenshots
+
+`view` says what is drawn over the world; it and each of its fields may be left out.
+
+| field | default | meaning |
+|---|---|---|
+| `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
+| `tabList` | `false` | the player list, as while its key is held; needs `hud` |
+| `screen` | `true` | the open screen, such as a container menu |
+| `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
+| `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
 
 An image does not fit a text frame, so `screenshot_taken` only announces it: the PNG of request `id` is the file
 `blockwright-screenshots/<id>.png` in the client's game directory, `bytes` long. The agent writes it to a temporary name
@@ -164,6 +174,7 @@ replacement of the same `id` is dropped without a status.
 | `invalid_message` | valid JSON that breaks a limit above, or a message the agent does not accept (a reply or an event sent to it) |
 | `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
 | `unsupported` | the request needs a profile that is not running (`screenshot` outside `snapshot`) |
+| `no_tooltip` | the `screenshot` asked for the tooltip of a slot that has none to draw |
 | `busy` | 64 requests are already waiting, `screenshot` while another capture runs, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
 | `move_failed` | the walk timed out, made no progress or lost the player |
 | `no_answer` | a `suggest` got no answer within 100 ticks, or the completion failed |
@@ -198,5 +209,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `5` (`screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `6` (`screenshot` gained `view`, and the `no_tooltip` error code was added; at `5` `screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

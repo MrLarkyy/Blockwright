@@ -37,6 +37,7 @@ import dev.blockwright.protocol.message.ResourcePackStatus
 import dev.blockwright.protocol.message.ScreenChanged
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
+import dev.blockwright.protocol.message.ScreenshotView
 import dev.blockwright.protocol.message.Stopping
 import dev.blockwright.protocol.message.Use
 import dev.blockwright.protocol.message.VisibleEntities
@@ -102,12 +103,15 @@ class ProtocolCodecTest {
         LevelLoading(LevelTrigger.RESPAWN, "minecraft:overworld", "minecraft:the_nether", true) to
             """{"type":"level_loading","trigger":"respawn","dimension":"minecraft:overworld","previousDimension":"minecraft:the_nether","dead":true}""",
         Stopping("control-closed") to """{"type":"stopping","reason":"control-closed"}""",
-        Screenshot(40) to """{"type":"screenshot","id":40,"width":854,"height":480}""",
-        Screenshot(41, 640, 360) to """{"type":"screenshot","id":41,"width":640,"height":360}""",
+        Screenshot(40) to """{"type":"screenshot","id":40,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true}}""",
+        Screenshot(41, 640, 480, ScreenshotView(hud = true, tabList = true, guiScale = 2, tooltipSlot = 13)) to
+            """{"type":"screenshot","id":41,"width":640,"height":480,"view":{"hud":true,"tabList":true,"screen":true,"guiScale":2,"tooltipSlot":13}}""",
         ScreenshotTaken(41, 640, 360, 1234, 3, 17, true) to
             """{"type":"screenshot_taken","id":41,"width":640,"height":360,"bytes":1234,"frames":3,"framesTotal":17,"complete":true}""",
         ErrorMessage(ErrorCode.UNSUPPORTED, "screenshots need the snapshot profile", 42) to
             """{"type":"error","code":"unsupported","message":"screenshots need the snapshot profile","id":42}""",
+        ErrorMessage(ErrorCode.NO_TOOLTIP, "the slot is empty", 43) to
+            """{"type":"error","code":"no_tooltip","message":"the slot is empty","id":43}""",
     )
 
     @Test
@@ -165,6 +169,7 @@ class ProtocolCodecTest {
             """{"type":"screenshot","id":1,"width":854,"height":15}""",
             """{"type":"screenshot","id":1,"width":3841,"height":480}""",
             """{"type":"screenshot","id":1,"width":854,"height":2161}""",
+            """{"type":"screenshot","id":1,"view":{"tabList":true}}""",
         ).forEach { json ->
             val decoded = ProtocolCodec.decode(json)
             assertEquals(1L, (decoded as? Decoded.Invalid)?.id, json)
