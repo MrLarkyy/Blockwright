@@ -12,6 +12,7 @@ import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.block.RenderShape
+import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.nio.file.Path
@@ -71,7 +72,9 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
         val pose = CameraResolver.resolve(camera, eye.x, eye.y, eye.z, player.yRot, player.xRot)
         val position = Vec3(pose.x, pose.y, pose.z)
         val block = BlockPos.containing(position)
-        if (!level.hasChunk(block.x shr CHUNK_SHIFT, block.z shr CHUNK_SHIFT)) cameraUnavailable("is in a chunk the client has not loaded", pose)
+        // ClientLevel.hasChunk answers true for every position, so ask the chunk cache itself
+        val chunk = level.chunkSource.getChunk(block.x shr CHUNK_SHIFT, block.z shr CHUNK_SHIFT, ChunkStatus.FULL, false)
+        if (chunk == null) cameraUnavailable("is in a chunk the client has not loaded", pose)
         val state = level.getBlockState(block)
         val nearPlane = AABB.ofSize(position, NEAR_PLANE, NEAR_PLANE, NEAR_PLANE)
         if (state.renderShape != RenderShape.INVISIBLE && state.isViewBlocking(level, block, nearPlane)) cameraUnavailable("is inside a block", pose)
