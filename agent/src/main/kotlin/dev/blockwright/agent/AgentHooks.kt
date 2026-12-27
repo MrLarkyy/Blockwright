@@ -47,6 +47,10 @@ object AgentHooks {
         if (cutsGpu) HeadlessDisplay.configure()
     }
 
+    /** The dummy video driver creates no Cocoa application, so macOS has no window menu to edit. */
+    @JvmStatic
+    fun skipsWindowMenu(): Boolean = cutsGpu
+
     /** Null keeps Minecraft's own backends (OpenGL, Vulkan). */
     @JvmStatic
     fun replacementBackends(): Array<GpuBackend>? = if (cutsGpu) arrayOf(NoopGpuBackend()) else null
