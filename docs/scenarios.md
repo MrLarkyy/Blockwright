@@ -122,7 +122,7 @@ an earlier run are not removed; `result.json` lists only the ones of this run.
 
 With `clients`, `session` and `player` are replaced by `clients`, one entry per client in declaration order:
 `{"name": "alice", "status": "passed", "session": "s1", "player": "bot1", "detectors": ["loading_screen"]}`. A client is
-`error` when it was lost, had an `error` step or never joined a run that failed; `failed` with a `failed` step or a
+`error` when it was lost, had an `error` step or had not joined when the run ended in `error`; `failed` with a `failed` step or a
 finding; else `passed`. Steps (except `sync`) and findings then carry `client`. A `sync` step is `passed` once all have
 arrived, with the time between the first and the last arrival as its duration.
 
