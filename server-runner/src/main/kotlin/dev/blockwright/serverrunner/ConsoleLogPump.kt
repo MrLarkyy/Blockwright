@@ -17,10 +17,11 @@ class ConsoleLogPump(
     private val input: InputStream,
     private val logFile: Path,
     private val tailLines: Int = 50,
+    threadName: String = "blockwright-paper-console",
 ) {
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
     private val tail = ArrayDeque<String>()
-    private val thread = Thread(::pump, "blockwright-paper-console").apply { isDaemon = true }
+    private val thread = Thread(::pump, threadName).apply { isDaemon = true }
 
     fun addListener(listener: (String) -> Unit) {
         listeners += listener

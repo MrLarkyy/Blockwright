@@ -57,6 +57,18 @@ class PaperServerRunnerTest {
     }
 
     @Test
+    fun aServerStartsWithPaperMetricsSwitchedOff() {
+        val server = fixture.start(fixture.config(acceptEula = true))
+
+        val lines = Files.readAllLines(server.runDir.resolve("plugins").resolve("bStats").resolve("config.yml"))
+        server.stop()
+
+        assertTrue("enabled: false" in lines, lines.toString())
+        // Paper saves its own defaults into a file that has no serverUuid.
+        assertEquals(1, lines.count { it.startsWith("serverUuid: ") })
+    }
+
+    @Test
     fun launchCommandRunsThePatchedJarFromTheCache() {
         fixture.start(fixture.config(acceptEula = true)).stop()
 

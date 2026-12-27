@@ -52,6 +52,24 @@ class PluginInstallerTest {
     }
 
     @Test
+    fun velocityPluginIsAcceptedForTheProxy() {
+        val plugin = jar("proxy.jar", entry = "velocity-plugin.json")
+
+        val installed = PluginInstaller.install(listOf(plugin), runDir(), PluginInstaller.VELOCITY_DESCRIPTORS, "Velocity")
+
+        assertEquals(listOf(runDir().resolve("plugins").resolve("proxy.jar")), installed)
+    }
+
+    @Test
+    fun paperPluginIsRefusedForTheProxy() {
+        val plugin = jar("paper.jar", entry = "plugin.yml")
+
+        assertThrows(ServerRunnerException::class.java) {
+            PluginInstaller.check(listOf(plugin), PluginInstaller.VELOCITY_DESCRIPTORS, "Velocity")
+        }
+    }
+
+    @Test
     fun corruptJarIsRejected() {
         val corrupt = Files.writeString(dir.resolve("corrupt.jar"), "not a zip")
 
