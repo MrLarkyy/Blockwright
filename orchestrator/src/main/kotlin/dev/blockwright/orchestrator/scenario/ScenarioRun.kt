@@ -114,6 +114,8 @@ internal class ScenarioRun(
                 for (index in segment) {
                     if (scenario.stepClients[index] != client.name) continue
                     currentCoroutineContext().ensureActive()
+                    // A step that fails without suspending cancels only the clients launched so far.
+                    if (stopped.get() != null) return@launch
                     if (!runStep(client, index)) {
                         siblings.cancelChildren()
                         return@launch
@@ -166,7 +168,7 @@ internal class ScenarioRun(
         val single = clients.singleOrNull()?.takeIf { scenario.clients.isEmpty() }
         return ScenarioResult(
             scenario.name, status, started.toString(), clock.elapsedNow().inWholeMilliseconds, single?.session?.id, single?.session?.username,
-            clients.first().detectorNames, steps, findings, error, images?.list().orEmpty(),
+            clients.first().detectorNames, steps, findings, error, images?.list(scenario.stepClients).orEmpty(),
             if (scenario.clients.isEmpty()) null else clients.map { clientResult(it, steps, findings, ending, error) },
         )
     }

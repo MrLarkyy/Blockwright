@@ -20,9 +20,12 @@ import dev.blockwright.protocol.message.SystemMessage
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -55,9 +58,12 @@ class ScenarioClientsTest {
         join: List<String> = players,
         detectors: () -> List<Detector> = { listOf(LoadingScreenDetector()) },
         during: (Map<String, FakeClient>) -> Unit = {},
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
         answer: (String, AgentRequest, TestAgentClient) -> AgentReply? = { _, request, _ -> Done(request.id) },
     ): ScenarioResult = runBlocking {
-        val running = async(Dispatchers.Default) { ScenarioRunner(harness.service, harness.bus, detectors).run(scenario) }
+        val running = async(Dispatchers.Default) {
+            withContext(dispatcher) { ScenarioRunner(harness.service, harness.bus, detectors).run(scenario) }
+        }
         val clients = players.associateWith { harness.spawner.next(it) }
         clients.forEach { (player, client) ->
             val agent = client.connect()
@@ -194,9 +200,27 @@ class ScenarioClientsTest {
 
     @Test
     fun `a client that never joins is the one in error`() {
-        val result = run(scenario("{client: bob, chat: {message: b}}", timeout = 1), join = listOf(BOB))
+        // Long enough for bob to be ready on a loaded machine; the run lasts this long because alice never joins.
+        val result = run(scenario("{client: bob, chat: {message: b}}", timeout = 10), join = listOf(BOB))
 
         assertEquals(listOf("alice" to ResultStatus.ERROR, "bob" to ResultStatus.PASSED), result.clients?.map { it.name to it.status })
+    }
+
+    @Test
+    fun `a step that fails without suspending keeps a client launched after it from starting`() {
+        // Runs a launched coroutine at once, so alice has failed before bob is launched.
+        val inline = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+        }
+        val asked = CopyOnWriteArrayList<String>()
+
+        val result = run(scenario("{client: alice, console: {command: list}}", "{client: bob, chat: {message: b}}"), dispatcher = inline) { player, request, _ ->
+            asked += player
+            Done(request.id)
+        }
+
+        assertEquals(listOf(ResultStatus.ERROR, ResultStatus.SKIPPED), result.steps.map { it.status })
+        assertEquals(emptyList<String>(), asked)
     }
 
     @Test
@@ -207,6 +231,7 @@ class ScenarioClientsTest {
         val result = runBlocking { ScenarioRunner(harness.service, harness.bus).run(scenario("{client: alice, chat: {message: a}}")) }
 
         assertTrue(result.error.orEmpty().startsWith("no session for client bob:"), result.error)
+        assertEquals(listOf("alice" to ResultStatus.ERROR, "bob" to ResultStatus.ERROR), result.clients?.map { it.name to it.status })
         assertEquals(listOf(SessionState.ENDED), states())
     }
 

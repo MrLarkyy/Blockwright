@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.scenario
 
+import dev.blockwright.orchestrator.pool.FakeClient
 import dev.blockwright.orchestrator.session.Images
 import dev.blockwright.orchestrator.session.SessionHarness
 import dev.blockwright.protocol.message.AgentRequest
@@ -42,9 +43,14 @@ class ScenarioScreenshotTest {
             30, ScenarioDetectors(false), steps.toList(),
         )
         val result = async(Dispatchers.Default) { ScenarioRunner(harness.service, harness.bus).run(scenario, artefacts = artefacts) }
-        val client = harness.spawner.next()
+        play(harness.spawner.next(), "bot_1", answer)
+        result.await()
+    }
+
+    /** Joins [client] as [player] and answers its screenshot requests on a thread of its own. */
+    private fun play(client: FakeClient, player: String, answer: (Screenshot, Path) -> ControlMessage) {
         val agent = client.connect()
-        agent.send(Joined("bot_1"))
+        agent.send(Joined(player))
         Thread {
             runCatching {
                 while (true) {
@@ -53,7 +59,6 @@ class ScenarioScreenshotTest {
                 }
             }
         }.apply { isDaemon = true }.start()
-        result.await()
     }
 
     private fun taken(request: Screenshot, directory: Path, png: ByteArray = Images.png(request.width, request.height)): ControlMessage {
@@ -73,6 +78,28 @@ class ScenarioScreenshotTest {
         assertEquals(ResultStatus.PASSED, result.status, result.toString())
         assertEquals(listOf(ScenarioImage(0, "lobby", "images/lobby.png", 64, 48, true)), result.images)
         assertArrayEquals(png, Files.readAllBytes(artefacts.resolve("images/lobby.png")))
+    }
+
+    @Test
+    fun `an image of a scenario with clients names the client that took it`() {
+        val scenario = ScenarioLoader.load(
+            ("scenario: 0\nname: t\nserver: {host: 127.0.0.1, port: 25565}\nclients:\n" +
+                "  alice: {profile: snapshot, identity: {type: offline, name: alice_1}}\n" +
+                "  bob: {profile: snapshot, identity: {type: offline, name: bob_1}}\nsteps:\n" +
+                "  - {client: bob, screenshot: {name: first, width: 16, height: 16}}\n" +
+                "  - {sync: {}}\n" +
+                "  - {client: alice, screenshot: {name: second, width: 16, height: 16}}\n").toByteArray(),
+        )
+
+        val result = runBlocking {
+            val running = async(Dispatchers.Default) { ScenarioRunner(harness.service, harness.bus).run(scenario, artefacts = artefacts) }
+            listOf("alice_1", "bob_1").forEach { player ->
+                play(harness.spawner.next(player), player) { request, directory -> taken(request, directory) }
+            }
+            running.await()
+        }
+
+        assertEquals(listOf("first" to "bob", "second" to "alice"), result.images.map { it.name to it.client })
     }
 
     @Test

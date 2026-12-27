@@ -27,7 +27,9 @@ internal class ImageStore(private val artefacts: Path) {
         }
     }
 
-    fun list(): List<ScenarioImage> = synchronized(images) { images.sortedBy { it.step } }
+    /** In step order, each naming the client of its step in [stepClients], if any. */
+    fun list(stepClients: Map<Int, String>): List<ScenarioImage> =
+        synchronized(images) { images.sortedBy { it.step }.map { it.copy(client = stepClients[it.step]) } }
 
     private companion object {
         const val DIRECTORY = "images"

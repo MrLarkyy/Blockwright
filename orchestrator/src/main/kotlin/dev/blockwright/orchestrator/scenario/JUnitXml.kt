@@ -67,9 +67,9 @@ object JUnitXml {
         if (result.status == ResultStatus.ERROR && result.steps.none { it.status == ResultStatus.ERROR }) listOf(Case("run", Kind.ERROR, 0, result.error ?: "error")) else emptyList()
 
     private fun describe(finding: Finding): String {
-        val where = finding.step?.let { "step $it" } ?: "before the first step"
+        val where = finding.step?.let { "during step $it" } ?: "before the first step"
         val change = finding.previousDimension?.let { "$it -> ${finding.dimension}" } ?: finding.dimension.orEmpty()
-        return "${finding.cause} loading screen during $where (event ${finding.seq}) $change".trim()
+        return "${finding.cause} loading screen $where (event ${finding.seq}) $change".trim()
     }
 
     private fun seconds(millis: Long) = String.format(Locale.ROOT, "%.3f", millis / 1000.0)

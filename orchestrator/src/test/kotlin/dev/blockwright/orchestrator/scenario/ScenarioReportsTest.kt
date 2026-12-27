@@ -92,6 +92,14 @@ class ScenarioReportsTest {
     }
 
     @Test
+    fun `a finding from before the first step is described without a step`() {
+        val findings = listOf(Finding("loading_screen", "respawn", seq = 3))
+        val document = parse(JUnitXml.render(result(ResultStatus.FAILED, findings = findings)))
+
+        assertEquals("respawn loading screen before the first step (event 3)", cases(document).last().textContent.trim())
+    }
+
+    @Test
     fun `junit names carry the client of a step and of a detector`() {
         val watched = listOf("loading_screen")
         val twoClients = result(
