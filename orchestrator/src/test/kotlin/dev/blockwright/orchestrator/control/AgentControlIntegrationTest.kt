@@ -6,6 +6,7 @@ import dev.blockwright.launcher.launch.ClientProcess
 import dev.blockwright.launcher.launch.LaunchProfile
 import dev.blockwright.launcher.launch.RealClients
 import dev.blockwright.protocol.CloseCodes
+import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.StatusLines
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Attack
@@ -218,7 +219,7 @@ class AgentControlIntegrationTest {
                         .launch(RealClients.config(version, agent, server, LaunchProfile.LOGIC, USER, dir.resolve("client"), control = control))
                     try {
                         val refusal = assertInstanceOf(ExecutionException::class.java, runCatching { future.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS) }.exceptionOrNull())
-                        assertEquals("agent speaks protocol 1, orchestrator 0", refusal.cause?.message)
+                        assertEquals("agent speaks protocol ${ProtocolVersion.CURRENT}, orchestrator 0", refusal.cause?.message)
                         val stopping = client.awaitState(StatusLines.STOPPING, STOP_WITHIN)
                         assertEquals("control-refused", stopping["reason"], stopping.toString())
                         val started = TimeSource.Monotonic.markNow()
