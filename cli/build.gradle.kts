@@ -64,7 +64,13 @@ val runtimeModules = listOf(
 
 val hostClassifier: String = run {
     val os = System.getProperty("os.name").lowercase().let { if (it.startsWith("windows")) "windows" else if (it.startsWith("mac")) "macos" else "linux" }
-    val arch = System.getProperty("os.arch").lowercase().let { if (it == "amd64" || it == "x86_64") "x64" else it }
+    val arch = System.getProperty("os.arch").lowercase().let {
+        when (it) {
+            "amd64", "x86_64" -> "x64"
+            "aarch64" -> "arm64"
+            else -> it
+        }
+    }
     "$os-$arch"
 }
 

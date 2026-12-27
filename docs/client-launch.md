@@ -237,8 +237,9 @@ skipped without one, unless `-Pblockwright.requireParity=true` makes that a fail
 by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
 it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
 expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
-of them is reported as skipped. In CI the `client-integration` job runs them on Windows and Linux only on a manual
-`workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg display (dummy driver, every
-GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software renderer, using the sRGB
-fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator and the `snapshot` bench
-on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and uploads the screenshots.
+of them is reported as skipped. In CI the `client-integration` job runs them on Windows x64, Linux x64, Linux ARM64 and
+macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
+display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
+renderer, using the sRGB fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator
+and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
+uploads the screenshots. macOS runs no parity, snapshot or bench step.

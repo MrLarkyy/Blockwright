@@ -37,7 +37,15 @@ expect_exit() { # expected description command...
   [ "$code" -eq "$expected" ] || fail "$what: exit $code, expected $expected ($(head -c 300 "$work/err"))"
 }
 
-if command -v java > /dev/null 2>&1; then
+# macOS always has /usr/bin/java (a stub that looks for a JDK), so there a recording java goes first on the PATH.
+java_used="$work/java-used"
+if [ "$(uname -s)" = Darwin ]; then
+  mkdir "$work/nojava"
+  printf '#!/bin/sh\n: > "%s"\nexit 97\n' "$java_used" > "$work/nojava/java"
+  chmod +x "$work/nojava/java"
+  PATH="$work/nojava:$PATH"
+  export PATH
+elif command -v java > /dev/null 2>&1; then
   echo "FAIL: java is on the PATH, this smoke test proves nothing" >&2
   exit 1
 fi
@@ -102,5 +110,6 @@ else
   fi
 fi
 
+[ ! -e "$java_used" ] || fail "the bundle ran a java from the PATH"
 [ "$failed" -eq 0 ] && echo "smoke ok: $dir"
 exit "$failed"
