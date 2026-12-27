@@ -40,7 +40,7 @@ class ScreenshotCaptureTest {
         pool.shutdownNow()
     }
 
-    private fun capture(encoder: Executor = Executor { it.run() }, limits: CaptureLimits = CaptureLimits()): ScreenshotCapture {
+    private fun capture(encoder: Executor = Executor { it.run() }, limits: CaptureLimits = CaptureLimits(settleFrames = 1)): ScreenshotCapture {
         host = FakeCaptureHost(dir.resolve("shots")).also { it.resourcesLoaded = true }
         return ScreenshotCapture(host, frames, encoder, limits) { now }
     }
@@ -85,16 +85,18 @@ class ScreenshotCaptureTest {
     }
 
     @Test
-    fun `the first capture reloads the resources and waits for the reload`(): Unit {
+    fun `the first capture reloads the resources and renders nothing until they are there`(): Unit {
         val capture = capture()
         host.resourcesLoaded = false
         capture.begin()
         assertEquals(listOf("reload"), host.calls)
         frame(capture)
         assertEquals(listOf("reload"), host.calls)
+        assertFalse(capture.active, "a world drawn before the reload ends has no entity renderers")
         host.resourcesLoaded = true
         host.reload.complete(Unit)
         frame(capture)
+        assertTrue(capture.active)
         frame(capture)
         assertTrue("begin:640x360" in host.calls)
     }
@@ -136,6 +138,20 @@ class ScreenshotCaptureTest {
         val taken = replies.poll() as ScreenshotTaken
         assertFalse(taken.complete)
         assertEquals(302, taken.frames)
+    }
+
+    @Test
+    fun `an empty mesh queue counts only once it stayed empty over several frames`(): Unit {
+        val capture = capture(limits = CaptureLimits(settleFrames = 3))
+        capture.begin()
+        repeat(2) { frame(capture) }
+        host.overlayShown = true
+        frame(capture)
+        host.overlayShown = false
+        repeat(2) { frame(capture) }
+        assertTrue(host.calls.isEmpty())
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
     }
 
     @Test
@@ -335,7 +351,7 @@ class ScreenshotCaptureTest {
     @ParameterizedTest
     @ValueSource(strings = ["reload failed", "meshing", "readback failed", "left the world"])
     fun `a capture that ends early restores the view`(end: String): Unit {
-        val capture = capture(limits = CaptureLimits(maxReadbackFrames = 3))
+        val capture = capture(limits = CaptureLimits(settleFrames = 1, maxReadbackFrames = 3))
         host.resourcesLoaded = end != "reload failed"
         capture.begin()
         endEarly(capture, end)
@@ -376,7 +392,7 @@ class ScreenshotCaptureTest {
 
     @Test
     fun `a readback that never arrives gives up`(): Unit {
-        val capture = capture(limits = CaptureLimits(maxReadbackFrames = 3))
+        val capture = capture(limits = CaptureLimits(settleFrames = 1, maxReadbackFrames = 3))
         capture.begin()
         frame(capture)
         frame(capture)

@@ -46,7 +46,7 @@ All profiles run the same agent, `options.txt`, JVM heap and quick-play join; on
 `xvfb-run -a -s "-screen 0 1280x720x24"` works; set `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe` for Mesa's software
 renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
 and the render-only reload listeners, but not the GPU and window cuts: the real OpenGL backend runs. While no
-screenshot is being taken the frame is not rendered and not presented, so an idle client costs about what a `logic` client
+screenshot is being taken the frame is not rendered and no swapchain texture is acquired or presented, so an idle client costs about what a `logic` client
 does. The first screenshot reloads the resource packs once with the render listeners registered (the client
 then renders like `reference` from there on), waits for the visible sections to be meshed and renders one frame at the
 requested size, with the HUD hidden unless the request's view asks for it (HUD, tab list, open screen, GUI scale and a

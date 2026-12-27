@@ -25,7 +25,10 @@ class ScreenshotCapture(
     private val limits: CaptureLimits = CaptureLimits(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    /** True from [start] until the client is restored; the profile renders frames only then. */
+    /**
+     * True from the moment the render assets are loaded until the client is restored; the profile renders frames only then.
+     * Not during the first reload: the world would be drawn with the renderers that reload has yet to build.
+     */
     @Volatile var active: Boolean = false
         private set
 
@@ -37,7 +40,6 @@ class ScreenshotCapture(
         if (job != null) throw ControlFailure(ErrorCode.BUSY, "a screenshot is already being taken")
         val started = Job(request, finished, frames.total, nowMillis())
         job = started
-        active = true
         try {
             if (host.resourcesLoaded) {
                 startMeshing(started)
@@ -89,6 +91,7 @@ class ScreenshotCapture(
     }
 
     private fun startMeshing(current: Job) {
+        active = true
         current.phase = Phase.MESHING
         current.meshingFrom = frames.total
         host.prepare(current.request)
@@ -98,7 +101,8 @@ class ScreenshotCapture(
         current.meshingFrames++
         // what is meshed answers for the camera only once frames were drawn from it
         val seen = current.request.camera == null || frames.total - current.meshingFrom >= CAMERA_FRAMES
-        val ready = seen && !host.overlayShown && host.sectionsReady()
+        current.readyFrames = if (seen && !host.overlayShown && host.sectionsReady()) current.readyFrames + 1 else 0
+        val ready = current.readyFrames >= limits.settleFrames
         if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
             current.complete = ready
             current.rendering = true
@@ -200,6 +204,7 @@ class ScreenshotCapture(
         var reload: CompletableFuture<*>? = null
         var meshingFrom = 0L
         var meshingFrames = 0
+        var readyFrames = 0
         var readbackFrames = 0
         var complete = true
         var rendering = false

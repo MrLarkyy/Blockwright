@@ -133,8 +133,8 @@ afterwards, whatever the outcome.
 
 A capture runs on the client thread, one at a time. The first one in a client reloads the render assets and the loading overlay has to be gone before the
 world counts as meshed. The whole capture is bounded by 100 s from the request (below the API's 120 s, so the answer, an image or an
-error, always arrives first; the reload and the meshing stop at 80 s). It renders frames until every visible section is meshed,
-at most 300 frames or 80 s; `complete` is `false` when it gave up
+error, always arrives first; the reload and the meshing stop at 80 s). Nothing is drawn during the reload. It then renders frames until no section waits
+for meshing for 20 frames in a row, at most 300 frames or 80 s; `complete` is `false` when it gave up
 before that. The frame for the image is rendered at the requested size, read back and encoded on a separate thread (a
 readback that takes more than 600 frames fails with `internal_error`). `frames` counts the frames rendered since the request
 arrived, `framesTotal` all frames the client rendered since it started: between captures a snapshot client renders and
