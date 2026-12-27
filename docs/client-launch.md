@@ -57,7 +57,8 @@ requested size with the HUD hidden. The control protocol side is in [control-pro
 All cuts are in the agent, each a thin mixin that calls Kotlin, and are active only with `-Dblockwright.profile=logic`:
 
 - **Window and display**: Minecraft 26.3 uses SDL3. Right before `SDL_Init` the agent selects SDL's `dummy` video and
-  audio drivers, so a window exists without a display server, GL driver or audio device (Windows and Linux).
+  audio drivers, so a window exists without a display server, GL driver or audio device (Windows, Linux and macOS).
+  The dummy driver creates no Cocoa application, so the agent also skips Minecraft's macOS window menu edit.
 - **GPU**: Minecraft's backend list (`PreferredGraphicsApi.getBackendsToTry`) is replaced by the agent's
   `NoopGpuBackend`: a hidden dummy window and a `GpuDevice` that keeps sizes and formats but compiles no shader and
   draws nothing. The swapchain is never acquired, so nothing is presented.
