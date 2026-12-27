@@ -12,6 +12,8 @@ import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import java.time.Instant
 import java.util.UUID
@@ -129,6 +131,8 @@ class SessionService(
         } catch (_: TimeoutException) {
             return AgentOutcome.TimedOut
         } catch (_: IllegalStateException) {
+            // A cancelled wait is an IllegalStateException too, and has to stay a cancellation.
+            currentCoroutineContext().ensureActive()
             throw SessionException.Ended(id)
         }
         return when (answer) {

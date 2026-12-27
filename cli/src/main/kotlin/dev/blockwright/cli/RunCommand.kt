@@ -64,14 +64,16 @@ class RunCommand(
     private fun report(result: ScenarioResult) {
         out.println("scenario ${result.scenario}: ${result.status.name.lowercase()} (${result.findings.size} finding(s))")
         result.steps.filter { it.status != ResultStatus.PASSED && it.status != ResultStatus.SKIPPED }
-            .forEach { err.println("blockwright: step ${it.index} ${it.kind}: ${it.status.name.lowercase()}${it.message?.let { m -> ": $m" }.orEmpty()}") }
-        result.findings.forEach { err.println("blockwright: ${it.detector}: ${it.cause} at step ${it.step ?: "-"} (event ${it.seq})") }
+            .forEach { err.println("blockwright: step ${it.index} ${it.kind}${on(it.client)}: ${it.status.name.lowercase()}${it.message?.let { m -> ": $m" }.orEmpty()}") }
+        result.findings.forEach { err.println("blockwright: ${it.detector}${on(it.client)}: ${it.cause} at step ${it.step ?: "-"} (event ${it.seq})") }
         result.error?.let { err.println("blockwright: $it") }
         options.reportDir?.let { dir ->
             result.images.forEach { out.println("wrote ${dir.resolve(it.file)}") }
             ScenarioReports.write(result, dir).forEach { out.println("wrote $it") }
         }
     }
+
+    private fun on(client: String?) = client?.let { " ($it)" }.orEmpty()
 
     private fun exitCode(status: ResultStatus) = when (status) {
         ResultStatus.PASSED -> EXIT_PASSED

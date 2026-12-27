@@ -94,7 +94,7 @@ class ScenarioSchemaTest {
 
     @Test
     fun `the valid resources validate`() {
-        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml").forEach { name ->
+        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml", "valid/two-clients.yaml").forEach { name ->
             ScenarioLoader.load(ScenarioSchemaTest::class.java.getResourceAsStream("/scenario/$name")!!.use { it.readBytes() }, ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true))
         }
     }

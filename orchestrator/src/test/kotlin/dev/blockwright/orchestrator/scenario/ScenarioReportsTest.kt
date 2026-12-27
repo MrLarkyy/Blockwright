@@ -92,6 +92,29 @@ class ScenarioReportsTest {
     }
 
     @Test
+    fun `junit names carry the client of a step and of a detector`() {
+        val watched = listOf("loading_screen")
+        val twoClients = result(
+            ResultStatus.FAILED,
+            steps = listOf(StepResult(0, "sync", ResultStatus.PASSED, 0), StepResult(1, "command", ResultStatus.PASSED, 5, client = "alice")),
+            findings = listOf(Finding("loading_screen", "reconnect", seq = 9, step = 1, client = "bob")),
+        ).copy(
+            clients = listOf(
+                ClientResult("alice", ResultStatus.PASSED, detectors = watched),
+                ClientResult("bob", ResultStatus.FAILED, detectors = watched),
+            ),
+        )
+
+        val cases = cases(parse(JUnitXml.render(twoClients)))
+
+        assertEquals(
+            listOf("0 sync", "1 command (alice)", "detector loading_screen (alice)", "detector loading_screen (bob)"),
+            cases.map { it.getAttribute("name") },
+        )
+        assertEquals(listOf(0, 0, 0, 1), cases.map { it.getElementsByTagName("failure").length })
+    }
+
+    @Test
     fun `an error with no failing step still yields an error testcase`() {
         val document = parse(JUnitXml.render(result(ResultStatus.ERROR, steps = emptyList(), error = "the session ended: client_crashed")))
 

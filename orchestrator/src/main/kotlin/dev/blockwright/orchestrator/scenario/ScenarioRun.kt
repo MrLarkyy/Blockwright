@@ -94,7 +94,8 @@ internal class ScenarioRun(
     }
 
     private suspend fun run(clients: List<ClientRun>) {
-        clients.forEach { it.awaitReady() }
+        // Side by side, so a client that joined is not reported as never ready because an earlier one did not.
+        coroutineScope { clients.forEach { launch { it.awaitReady() } } }
         val syncs = scenario.steps.indices.filter { scenario.steps[it] is SyncStep }
         var from = 0
         for (end in syncs + scenario.steps.size) {
