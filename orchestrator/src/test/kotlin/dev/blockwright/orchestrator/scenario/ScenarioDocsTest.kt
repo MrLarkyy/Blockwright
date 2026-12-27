@@ -69,7 +69,7 @@ class ScenarioDocsTest {
             ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true),
         ).steps.map { it.kind }.distinct()
 
-        assertEquals(11, kinds.size)
+        assertEquals(12, kinds.size)
         kinds.forEach { assertTrue("| `$it` |" in text, it) }
     }
 }

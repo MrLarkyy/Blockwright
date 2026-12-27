@@ -10,6 +10,7 @@ import dev.blockwright.orchestrator.scenario.ScenarioLoader
 import dev.blockwright.orchestrator.scenario.ScenarioReports
 import dev.blockwright.orchestrator.scenario.ScenarioResult
 import dev.blockwright.orchestrator.scenario.ScenarioRunner
+import dev.blockwright.orchestrator.scenario.ScreenshotStep
 import java.io.PrintStream
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
@@ -34,11 +35,17 @@ class RunCommand(
             e.problems.forEach { err.println("blockwright: ${it.path}: ${it.message}") }
             return EXIT_INVALID
         }
+        if (options.reportDir == null && scenario.steps.any { it is ScreenshotStep }) {
+            err.println("blockwright: a screenshot step needs --report-dir")
+            return EXIT_INVALID
+        }
         val hook = Thread(resources::closeAll, "blockwright-shutdown")
         Runtime.getRuntime().addShutdownHook(hook)
         return try {
             val api = startApi(options).let(resources::add)
-            val result = runBlocking { ScenarioRunner(api.sessions, api.events).run(scenario, target = options.server) }
+            val result = runBlocking {
+                ScenarioRunner(api.sessions, api.events).run(scenario, target = options.server, artefacts = options.reportDir)
+            }
             report(result)
             exitCode(result.status)
         } catch (e: Exception) {
@@ -61,6 +68,7 @@ class RunCommand(
         result.findings.forEach { err.println("blockwright: ${it.detector}: ${it.cause} at step ${it.step ?: "-"} (event ${it.seq})") }
         result.error?.let { err.println("blockwright: $it") }
         options.reportDir?.let { dir ->
+            result.images.forEach { out.println("wrote ${dir.resolve(it.file)}") }
             ScenarioReports.write(result, dir).forEach { out.println("wrote $it") }
         }
     }

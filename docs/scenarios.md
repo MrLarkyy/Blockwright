@@ -28,7 +28,7 @@ server's answer to `list`), but not what happened before: wait for `joined` only
 | `name` | `A-Za-z0-9_.-`, 1-64 characters; names the reports | required |
 | `server` | `host`, `port` (1-65535) of the server to join; `blockwright run --server` overrides it | one of the two is required |
 | `client.identity` | `{type: offline, name: NAME}`, `{type: offline, pool: PREFIX}` or `{type: microsoft, account: NAME}` (see `accounts.md`) | `offline`, pool `bot` |
-| `client.profile` | `logic` or `reference` (see `client-launch.md`) | `logic` |
+| `client.profile` | `logic`, `reference` or `snapshot` (see `client-launch.md`); `screenshot` steps need `snapshot` | `logic` |
 | `client.resourcePackPolicy` | `accept`, `decline`, `fail_download` or `timeout` | `accept` |
 | `timeoutSeconds` | the whole run, 1-3600; hitting it is an `error` | 300 |
 | `detectors.loadingScreen` | judge loading screens (below) | `true` |
@@ -53,6 +53,9 @@ every outcome. The `console` and `op` steps need a Paper server managed by the t
 line has none, so a file with them is invalid there. Use the library (`ScenarioRunner` with a `ProcessScenarioServer`)
 for those.
 
+A file with a `screenshot` step needs `--report-dir`, which receives the images; without it the run is refused (exit 2)
+before anything starts.
+
 Exit codes of every command: [cli.md](cli.md). For `run`:
 
 | exit code | meaning |
@@ -64,7 +67,9 @@ Exit codes of every command: [cli.md](cli.md). For `run`:
 
 ## Result
 
-With `--report-dir` two files are written: `result.json` and `junit.xml`.
+With `--report-dir` two files are written: `result.json` and `junit.xml`. Each `screenshot` step writes
+`images/<name>.png` into the same directory when it runs, so images taken before a later failure are kept. Images left by
+an earlier run are not removed; `result.json` lists only the ones of this run.
 
 ```json
 {
@@ -76,9 +81,13 @@ With `--report-dir` two files are written: `result.json` and `junit.xml`.
   "player": "bot1",
   "detectors": ["loading_screen"],
   "steps": [{"index": 0, "kind": "wait", "status": "passed", "durationMs": 1500}],
-  "findings": [{"detector": "loading_screen", "cause": "reconnect", "dimension": "minecraft:overworld", "seq": 9, "step": 0}]
+  "findings": [{"detector": "loading_screen", "cause": "reconnect", "dimension": "minecraft:overworld", "seq": 9, "step": 0}],
+  "images": [{"step": 1, "name": "lobby", "file": "images/lobby.png", "width": 854, "height": 480, "complete": true}]
 }
 ```
+
+`images` is always present, and empty without `screenshot` steps. `file` is relative to the report directory and uses
+`/`. `complete` is `false` when the client gave up waiting for the world to be fully meshed.
 
 `status` is `passed`, `failed`, `error` or `skipped` (a step after the first one that did not pass). Absent values are
 left out. A run is `failed` when a step failed or there is a finding, and `error` when the run could not finish. The

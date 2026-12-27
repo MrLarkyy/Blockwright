@@ -26,7 +26,7 @@ Extra JVM options go in `BLOCKWRIGHT_OPTS` (for example `-Xmx2g`).
 
 | command | does |
 |---|---|
-| `run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]` | runs a scenario ([scenarios.md](scenarios.md)) and reports the result |
+| `run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]` | runs a scenario ([scenarios.md](scenarios.md)) and reports the result; `--report-dir` is required when the scenario has `screenshot` steps |
 | `serve [--port N] [--agent-jar PATH]` | serves the [HTTP API](http-api.md) of this process until stopped |
 | `mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]` | the [MCP tools](mcp.md) over stdio or loopback HTTP |
 | `account login [--client-id ID] \| list \| remove NAME_OR_UUID` | the Microsoft accounts ([accounts.md](accounts.md)) |

@@ -9,13 +9,19 @@ import dev.blockwright.orchestrator.scenario.ScriptedAgent
 import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Done
+import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
 import dev.blockwright.protocol.message.LevelTrigger
+import dev.blockwright.protocol.message.Screenshot
+import dev.blockwright.protocol.message.ScreenshotTaken
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.ImageIO
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -129,6 +135,54 @@ class RunCommandTest {
 
         assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(file(dir, text))))
         assertEquals(0, started.get())
+    }
+
+    private val screenshot = """
+        scenario: 0
+        name: cli-shot
+        server: {host: 127.0.0.1, port: 25565}
+        client: {profile: snapshot}
+        timeoutSeconds: 30
+        steps:
+          - screenshot: {name: lobby, width: 16, height: 16}
+    """.trimIndent()
+
+    @Test
+    fun `a screenshot step without --report-dir exits 2 and starts nothing`(@TempDir dir: Path) {
+        val exit = run(RunOptions(file(dir, screenshot)))
+
+        assertEquals(RunCommand.EXIT_INVALID, exit)
+        assertEquals(0, started.get())
+        assertTrue(stderr.toString().contains("needs --report-dir"), stderr.toString())
+    }
+
+    @Test
+    fun `a screenshot run writes the image into the report directory and names it`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+        val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint, dir.resolve("client"))
+        val player = Thread {
+            val client = spawner.next()
+            val agent = client.connect()
+            agent.send(Joined("bot1"))
+            runCatching {
+                while (true) {
+                    val request = agent.next() as? Screenshot ?: continue
+                    val directory = Files.createDirectories(client.screenshotDir!!)
+                    Files.write(directory.resolve("${request.id}.png"), png)
+                    agent.send(ScreenshotTaken(request.id, 16, 16, png.size.toLong(), 1, 1, true))
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        val exit = run(RunOptions(file(dir, screenshot), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
+        player.join(10_000)
+
+        assertEquals(RunCommand.EXIT_PASSED, exit, stderr.toString())
+        val image = reports.resolve("images").resolve("lobby.png")
+        assertArrayEquals(png, Files.readAllBytes(image))
+        assertTrue(stdout.toString().contains("wrote $image"), stdout.toString())
     }
 
     @Test
