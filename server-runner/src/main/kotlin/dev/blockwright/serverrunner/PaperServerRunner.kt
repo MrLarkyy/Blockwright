@@ -1,8 +1,6 @@
 package dev.blockwright.serverrunner
 
 import dev.blockwright.serverrunner.fill.FillApiClient
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.nio.file.Path
 
 /**
@@ -25,8 +23,8 @@ class PaperServerRunner(
         JavaRequirement.check(cached.build, config.javaExecutable)
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
         val bundlerDir = preparer.prepare(java, cached)
-        val port = config.port ?: freeLoopbackPort()
-        val rcon = RconEndpoint.generate(generateSequence { freeLoopbackPort() }.first { it != port })
+        val port = config.port ?: LoopbackPorts.free()
+        val rcon = RconEndpoint.generate(LoopbackPorts.free(setOf(port)))
         val runDir = runDirs()
         try {
             ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
@@ -53,8 +51,4 @@ class PaperServerRunner(
         cached.jar.toString(),
         "--nogui",
     )
-
-    // The port is free when picked and could be taken before Paper binds it; Paper then exits early and start
-    // reports that with the log tail. Callers that need certainty pin ServerRunConfig.port.
-    private fun freeLoopbackPort(): Int = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 }

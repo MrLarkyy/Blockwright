@@ -57,6 +57,15 @@ class PaperJarCacheTest {
     }
 
     @Test
+    fun velocityJarIsStoredApartFromPaperJars() {
+        server.bytes("/paper.jar", jarBytes)
+
+        val cached = PaperJarCache(cacheRoot, server.http, project = FillProject.VELOCITY).obtain(source(), "26.3", 262)
+
+        assertEquals(cacheRoot.resolve("velocity").resolve("26.3").resolve("262").resolve("paper-26.3-262.jar"), cached.jar)
+    }
+
+    @Test
     fun checksumMismatchLeavesNothingInTheCache() {
         server.bytes("/paper.jar", jarBytes)
 

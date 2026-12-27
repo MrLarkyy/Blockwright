@@ -2,7 +2,7 @@ package dev.blockwright.serverrunner
 
 import kotlinx.serialization.Serializable
 
-/** One Paper server jar as published by Fill, already validated. */
+/** One Paper or Velocity server jar as published by Fill, already validated. */
 @Serializable
 data class PaperBuild(
     val version: String,

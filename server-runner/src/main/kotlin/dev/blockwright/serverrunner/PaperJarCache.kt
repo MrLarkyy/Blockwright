@@ -15,15 +15,17 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * Paper jars under `<root>/paper/<version>/<build>/<fileName>` with their `build.json`. A jar enters the cache
- * only after its size and sha256 match the Fill metadata, and is re-hashed on every use.
+ * Paper jars, and Velocity jars for [project] `VELOCITY`, under `<root>/<project id>/<version>/<build>/<fileName>`
+ * with their `build.json`. A jar enters the cache only after its size and sha256 match the Fill metadata, and is
+ * re-hashed on every use.
  */
 class PaperJarCache(
     root: Path,
     private val http: BoundedHttpClient,
     private val downloadTimeout: Duration = 10.minutes,
+    private val project: FillProject = FillProject.PAPER,
 ) {
-    private val paperRoot = root.toAbsolutePath().normalize().resolve("paper")
+    private val projectRoot = root.toAbsolutePath().normalize().resolve(project.id)
     private val json = Json { ignoreUnknownKeys = true }
 
     fun obtain(source: PaperBuildSource, version: String, build: Int?): CachedPaperJar {
@@ -43,8 +45,8 @@ class PaperJarCache(
     }
 
     private fun buildDir(version: String, build: Int): Path {
-        val dir = paperRoot.resolve(version).resolve(build.toString()).normalize()
-        check(dir.startsWith(paperRoot)) { "cache path escapes $paperRoot: $dir" }
+        val dir = projectRoot.resolve(version).resolve(build.toString()).normalize()
+        check(dir.startsWith(projectRoot)) { "cache path escapes $projectRoot: $dir" }
         return dir
     }
 
@@ -66,8 +68,9 @@ class PaperJarCache(
 
     private fun store(dir: Path, build: PaperBuild): CachedPaperJar {
         if (!PaperBuild.isJarFileName(build.fileName) || !PaperBuild.isSha256(build.sha256) || build.size !in 1..PaperBuild.MAX_JAR_BYTES) {
-            throw PaperDownloadException("refusing invalid metadata for Paper ${build.version} build ${build.build}")
+            throw PaperDownloadException("refusing invalid metadata for ${project.displayName} ${build.version} build ${build.build}")
         }
+        val what = "${project.displayName} ${build.version} build ${build.build}"
         Files.createDirectories(dir)
         val jar = dir.resolve(build.fileName)
         val part = dir.resolve(build.fileName + ".part")
@@ -76,9 +79,9 @@ class PaperJarCache(
             val copied = DigestOutputStream(Files.newOutputStream(part), digest).use { out ->
                 http.download(URI(build.url), build.size, downloadTimeout, out)
             }
-            if (copied != build.size) throw PaperDownloadException("Paper ${build.version} build ${build.build}: got $copied bytes, Fill declared ${build.size}")
+            if (copied != build.size) throw PaperDownloadException("$what: got $copied bytes, Fill declared ${build.size}")
             val actual = digest.digest().toHex()
-            if (actual != build.sha256) throw PaperDownloadException("Paper ${build.version} build ${build.build}: sha256 $actual does not match Fill's ${build.sha256}")
+            if (actual != build.sha256) throw PaperDownloadException("$what: sha256 $actual does not match Fill's ${build.sha256}")
             move(part, jar)
         } finally {
             Files.deleteIfExists(part)
