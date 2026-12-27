@@ -30,6 +30,17 @@ object RealClients {
 
     private val policy = DownloadPolicy()
 
+    /** A flat, peaceful, open test world. */
+    val serverProperties: Map<String, String> = mapOf(
+        "white-list" to "false",
+        "level-type" to "minecraft:flat",
+        "generate-structures" to "false",
+        "difficulty" to "peaceful",
+        "spawn-protection" to "0",
+        "view-distance" to "4",
+        "simulation-distance" to "4",
+    )
+
     fun requireEulaAndAgent(): Path {
         assumeTrue(System.getProperty("blockwright.acceptEula") == "true", "the Minecraft EULA was not accepted with -Pblockwright.acceptEula=true")
         val agent = System.getProperty("blockwright.agentJar")
@@ -52,15 +63,7 @@ object RealClients {
                 cacheRoot = cacheRoot,
                 artifactDir = artefacts.resolve(name).resolve("server"),
                 acceptEula = true,
-                propertyOverrides = mapOf(
-                    "white-list" to "false",
-                    "level-type" to "minecraft:flat",
-                    "generate-structures" to "false",
-                    "difficulty" to "peaceful",
-                    "spawn-protection" to "0",
-                    "view-distance" to "4",
-                    "simulation-distance" to "4",
-                ) + extraProperties,
+                propertyOverrides = serverProperties + extraProperties,
             ),
         )
         server.console("gamerule respawn_radius 0")

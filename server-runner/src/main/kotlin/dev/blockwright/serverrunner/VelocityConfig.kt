@@ -2,9 +2,11 @@ package dev.blockwright.serverrunner
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 
 /**
- * Writes `velocity.toml` and `forwarding.secret` for a loopback, offline-mode proxy with modern forwarding.
+ * Writes `velocity.toml`, `forwarding.secret` and the metrics opt-out for a loopback, offline-mode proxy with modern
+ * forwarding.
  * Backends are (name, loopback port) pairs; their order is the order players are sent to them. Names must be valid
  * TOML bare keys.
  */
@@ -37,14 +39,14 @@ internal object VelocityConfig {
             |bytes-per-second = -1
             |decompressed-bytes-per-second = 5242880
             |
-            |[metrics]
-            |enabled = false
-            |
         """.trimMargin()
     }
 
     fun write(runDir: Path, port: Int, secret: ForwardingSecret, backends: List<Pair<String, Int>>) {
         Files.writeString(runDir.resolve(SECRET_FILE), secret.value())
         Files.writeString(runDir.resolve("velocity.toml"), render(port, backends))
+        val bStats = Files.createDirectories(runDir.resolve("plugins").resolve("bStats"))
+        // Metrics are switched off here, not in velocity.toml. Without a uuid Velocity rewrites the file, enabled.
+        Files.writeString(bStats.resolve("config.txt"), "enabled=false\nserver-uuid=${UUID.randomUUID()}\n")
     }
 }
