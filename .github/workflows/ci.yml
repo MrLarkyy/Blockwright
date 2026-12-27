@@ -267,7 +267,7 @@ jobs:
       - name: Bench the logic profile
         if: ${{ !cancelled() && runner.os != 'macOS' }}
         run: ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true --console=plain --no-daemon
-      # The same bench with the bundled runtime as the JVM that launches the clients: what users get, against the budgets.
+      # The same bench with the clients on the bundled runtime: what users get, against the budgets.
       - name: Bench the logic profile on the bundled runtime
         if: ${{ !cancelled() && runner.os != 'macOS' }}
         run: |

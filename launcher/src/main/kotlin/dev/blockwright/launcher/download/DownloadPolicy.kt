@@ -55,7 +55,7 @@ data class DownloadPolicy(
     companion object {
         private const val MAX_DOUBLINGS = 20
 
-        /** Mojang for the client, the Fabric maven and Maven Central for the pinned Fabric loader runtime. */
+        /** Mojang for the client, the Fabric maven and Maven Central for the pinned Fabric loader runtime and Linux ARM64 LWJGL natives. */
         val DEFAULT_HOSTS = listOf("*.mojang.com", "*.minecraft.net", "maven.fabricmc.net", "repo.maven.apache.org")
     }
 }
