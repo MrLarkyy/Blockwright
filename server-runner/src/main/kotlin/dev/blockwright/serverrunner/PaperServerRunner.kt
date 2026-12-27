@@ -17,8 +17,18 @@ class PaperServerRunner(
     private val runDirs: () -> Path = RunDirectory::create,
 ) {
     fun start(config: ServerRunConfig): ServerProcess {
+        return start(config, forwarding = null)
+    }
+
+    /** Refuses what can be refused without a request, file or process. */
+    internal fun check(config: ServerRunConfig) {
         if (!config.acceptEula) throw EulaNotAcceptedException()
         PluginInstaller.check(config.plugins)
+    }
+
+    /** [forwarding] non-null makes the server a backend of a proxy that holds the same secret. */
+    internal fun start(config: ServerRunConfig, forwarding: ForwardingSecret?): ServerProcess {
+        check(config)
         val cached = PaperJarCache(config.cacheRoot, http).obtain(source, config.version, config.build)
         JavaRequirement.check(cached.build, config.javaExecutable)
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
@@ -28,6 +38,7 @@ class PaperServerRunner(
         val runDir = runDirs()
         try {
             ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
+            forwarding?.let { PaperForwarding.write(runDir, it) }
             PluginInstaller.install(config.plugins, runDir)
             eulaWriter(runDir)
             return ServerProcess.start(
