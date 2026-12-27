@@ -23,7 +23,10 @@ class ServerProcess private constructor(
 
     internal val shutdownHookInstalled: Boolean get() = owned.shutdownHookInstalled
 
-    /** Server output from now on, line by line (console thread: keep the listener short). */
+    /**
+     * Server output from now on, line by line. The listener runs on the console thread: keep it short and never stop
+     * the server or its network from it.
+     */
     fun onLine(listener: (String) -> Unit) = owned.onLine(listener)
 
     /**

@@ -2,6 +2,7 @@ package dev.blockwright.serverrunner
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.util.Properties
 import kotlin.system.exitProcess
 
@@ -17,6 +18,7 @@ object FakePaperServer {
     fun main(args: Array<String>) {
         when (val mode = args.firstOrNull()) {
             "ready" -> serve()
+            "velocity" -> serveVelocity()
             "ignore-stop" -> {
                 announceReady()
                 Thread.sleep(MAX_LIFETIME_MS)
@@ -51,14 +53,32 @@ object FakePaperServer {
 
     private fun serve() {
         announceReady()
+        awaitCommand("stop")
+    }
+
+    /** Velocity's ready line has no help suffix, and `stop` alone must not end it here: the runner sends `shutdown`. */
+    private fun serveVelocity() {
+        say("[12:00:00 INFO]: Done (1.2s)!")
+        awaitCommand("shutdown")
+    }
+
+    private fun awaitCommand(stopCommand: String) {
         val reader = System.`in`.bufferedReader()
         while (true) {
             val line = reader.readLine() ?: return
-            if (line == "stop") {
+            if (line == stopCommand) {
+                recordStop()
                 say("[12:00:01 INFO]: Stopping server")
                 return
             }
         }
+    }
+
+    /** A test that wants the stop order creates `stops.log` next to the run directories. */
+    private fun recordStop() {
+        val runDir = Path.of("").toAbsolutePath()
+        val stops = runDir.resolveSibling("stops.log")
+        if (Files.isRegularFile(stops)) Files.writeString(stops, "${runDir.fileName}\n", StandardOpenOption.APPEND)
     }
 
     /** Opens the RCON responder the runner configured in server.properties, as Paper does before "Done". */
