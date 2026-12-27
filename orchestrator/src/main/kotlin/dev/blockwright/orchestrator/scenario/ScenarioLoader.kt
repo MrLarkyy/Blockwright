@@ -1,5 +1,6 @@
 package dev.blockwright.orchestrator.scenario
 
+import dev.blockwright.orchestrator.session.SessionService
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -25,6 +26,8 @@ object ScenarioLoader {
     const val MAX_CONSOLE_BYTES = 1334
 
     private val json = Json { classDiscriminator = "type" }
+    private val IMAGE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+    private val DEVICE_NAME = Regex("con|prn|aux|nul|com[0-9]|lpt[0-9]", RegexOption.IGNORE_CASE)
 
     fun load(path: Path, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {
         val bytes = try {
@@ -93,6 +96,7 @@ object ScenarioLoader {
         if (scenario.server == null && options.server == null) {
             problems += ScenarioProblem("/server", "missing: name the server in the file or pass one to the run")
         }
+        val imageNames = HashSet<String>()
         scenario.steps.forEachIndexed { index, step ->
             val base = "/steps/$index/${step.kind}"
             if (step.needsServer && !options.managedServer) {
@@ -104,8 +108,24 @@ object ScenarioLoader {
             if (step is ConsoleStep && step.command.toByteArray(Charsets.UTF_8).size > MAX_CONSOLE_BYTES) {
                 problems += ScenarioProblem("$base/command", "longer than $MAX_CONSOLE_BYTES bytes in UTF-8")
             }
+            if (step is ScreenshotStep) {
+                val profile = scenario.client.profile
+                if (profile != SessionService.SNAPSHOT_PROFILE) {
+                    problems += ScenarioProblem(base, "needs a client with the ${SessionService.SNAPSHOT_PROFILE} profile, found $profile")
+                }
+                imageNameProblem(step.name, imageNames)?.let { problems += ScenarioProblem("$base/name", it) }
+            }
         }
         return problems
+    }
+
+    /** The name becomes a file name. [taken] holds the earlier names in lower case: some file systems ignore case. */
+    private fun imageNameProblem(name: String, taken: MutableSet<String>): String? = when {
+        // The schema's `$` also matches before a final line break.
+        !IMAGE_NAME.matches(name) -> "only letters, digits, '_' and '-' make a file name"
+        DEVICE_NAME.matches(name) -> "$name is a device name on Windows"
+        !taken.add(name.lowercase()) -> "an earlier screenshot is already named $name (case is ignored)"
+        else -> null
     }
 
     private fun kind(element: JsonElement) = element.javaClass.simpleName.removePrefix("Json").lowercase()

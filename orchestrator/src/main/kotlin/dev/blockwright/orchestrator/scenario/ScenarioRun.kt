@@ -29,6 +29,7 @@ internal class ScenarioRun(
     private val bus: EventBus,
     private val server: ScenarioServer?,
     private val detectors: List<Detector>,
+    private val images: ImageStore?,
 ) {
     private val log = EventLog()
     private val findings = ArrayList<Finding>()
@@ -100,13 +101,13 @@ internal class ScenarioRun(
 
     private suspend fun runSteps() {
         log.await(0) { it.type == ApiEventType.SESSION_READY }
-        val executor = StepExecutor(service, session.id, session.username, target, server, log)
+        val executor = StepExecutor(service, session.id, session.username, target, server, log, images)
         for ((index, step) in scenario.steps.withIndex()) {
             val mark = TimeSource.Monotonic.markNow()
             currentStep = index
             inFlight = index to mark
             val outcome = try {
-                executor.execute(step)
+                executor.execute(index, step)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -138,7 +139,7 @@ internal class ScenarioRun(
         }
         return ScenarioResult(
             scenario.name, status, started.toString(), clock.elapsedNow().inWholeMilliseconds, session.id, session.username,
-            detectors.map { it.name }, steps, seen, error,
+            detectors.map { it.name }, steps, seen, error, images?.list().orEmpty(),
         )
     }
 }

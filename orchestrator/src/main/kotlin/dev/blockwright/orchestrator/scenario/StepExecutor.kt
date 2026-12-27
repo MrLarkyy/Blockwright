@@ -1,6 +1,8 @@
 package dev.blockwright.orchestrator.scenario
 
 import dev.blockwright.orchestrator.session.AgentOutcome
+import dev.blockwright.orchestrator.session.ImageFormat
+import dev.blockwright.orchestrator.session.ScreenshotResult
 import dev.blockwright.orchestrator.session.SessionAction
 import dev.blockwright.orchestrator.session.SessionException
 import dev.blockwright.orchestrator.session.SessionQuery
@@ -9,9 +11,11 @@ import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.PlayerState
+import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.Suggestions
 import dev.blockwright.serverrunner.ConsoleResult
 import dev.blockwright.serverrunner.ServerRunnerException
+import java.io.IOException
 import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -31,16 +35,17 @@ internal class StepExecutor(
     private val target: ScenarioTarget,
     private val server: ScenarioServer?,
     private val log: EventLog,
+    private val images: ImageStore?,
 ) {
     private var previousStart = 0
     private var lastMatch = -1
 
-    suspend fun execute(step: ScenarioStep): StepOutcome {
+    suspend fun execute(index: Int, step: ScenarioStep): StepOutcome {
         val from = maxOf(previousStart, lastMatch + 1)
         previousStart = log.size
         log.discardBefore(from)
         return try {
-            run(step, from)
+            run(index, step, from)
         } catch (e: SessionException) {
             StepOutcome.Broken(e.message.orEmpty())
         } catch (e: ServerRunnerException) {
@@ -50,7 +55,7 @@ internal class StepExecutor(
         }
     }
 
-    private suspend fun run(step: ScenarioStep, from: Int): StepOutcome = when (step) {
+    private suspend fun run(index: Int, step: ScenarioStep, from: Int): StepOutcome = when (step) {
         is CommandStep -> act(SessionAction.Command(text(step.command), step.feedbackTicks)) { checkCommand(step, it) }
         is ChatStep -> act(SessionAction.Chat(text(step.message))) { StepOutcome.Passed }
         is SuggestStep -> act(SessionAction.Suggest(text(step.text))) { checkSuggestions(step, it) }
@@ -62,6 +67,24 @@ internal class StepExecutor(
         is WaitForStep -> waitFor(step, from)
         is ExpectPlayerStep -> query(SessionQuery.PlayerState) { checkPlayer(step, it) }
         is ExpectScreenStep -> query(SessionQuery.CurrentScreen) { checkScreen(step, it) }
+        is ScreenshotStep -> screenshot(index, step)
+    }
+
+    private suspend fun screenshot(index: Int, step: ScreenshotStep): StepOutcome {
+        val store = images ?: return StepOutcome.Broken("no artefact directory")
+        val image = when (val result = service.screenshot(sessionId, step.width, step.height, ImageFormat.PNG)) {
+            is ScreenshotResult.Taken -> result.image
+            is ScreenshotResult.Refused -> return verdict(result.outcome) { StepOutcome.Failed("the client sent no screenshot") }
+        }
+        val width = step.width ?: Screenshot.DEFAULT_WIDTH
+        val height = step.height ?: Screenshot.DEFAULT_HEIGHT
+        return try {
+            store.save(index, step.name, image.bytes, width, height, image.complete)
+            StepOutcome.Passed
+        } catch (e: IOException) {
+            // The exception message holds the absolute path, which does not belong in a report.
+            StepOutcome.Broken("cannot write images/${step.name}.png: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun text(value: String) = Placeholders.substitute(value, target.host, target.port, player)

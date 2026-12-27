@@ -4,6 +4,7 @@ import dev.blockwright.orchestrator.session.EventBus
 import dev.blockwright.orchestrator.session.IdentityRequest
 import dev.blockwright.orchestrator.session.SessionRequest
 import dev.blockwright.orchestrator.session.SessionService
+import java.nio.file.Path
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
@@ -19,9 +20,13 @@ class ScenarioRunner(
     private val bus: EventBus,
     private val detectors: () -> List<Detector> = { listOf(LoadingScreenDetector()) },
 ) {
-    /** [target] overrides the scenario's server; one of the two must exist. [server] serves the `console` and `op` steps. */
-    suspend fun run(scenario: Scenario, server: ScenarioServer? = null, target: ScenarioTarget? = null): ScenarioResult {
+    /**
+     * [target] overrides the scenario's server; one of the two must exist. [server] serves the `console` and `op` steps.
+     * `screenshot` steps write into [artefacts], which a scenario that has one must be given.
+     */
+    suspend fun run(scenario: Scenario, server: ScenarioServer? = null, target: ScenarioTarget? = null, artefacts: Path? = null): ScenarioResult {
         val where = requireNotNull(target ?: scenario.server) { "the scenario names no server and none was given" }
+        require(artefacts != null || scenario.steps.none { it is ScreenshotStep }) { "the scenario takes screenshots and no artefact directory was given" }
         val started = Instant.now()
         val clock = TimeSource.Monotonic.markNow()
         val active = (if (scenario.detectors.loadingScreen) detectors() else emptyList())
@@ -32,7 +37,7 @@ class ScenarioRunner(
         } catch (e: Exception) {
             return ScenarioResult(scenario.name, ResultStatus.ERROR, started.toString(), clock.elapsedNow().inWholeMilliseconds, detectors = active.map { it.name }, error = "no session: ${e.message}")
         }
-        val run = ScenarioRun(scenario, where, session, service, bus, server, active)
+        val run = ScenarioRun(scenario, where, session, service, bus, server, active, artefacts?.let(::ImageStore))
         try {
             return run.execute(started, clock)
         } finally {

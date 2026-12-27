@@ -52,7 +52,7 @@
             }
           ]
         },
-        "profile": {"enum": ["logic", "reference"]},
+        "profile": {"enum": ["logic", "reference", "snapshot"]},
         "resourcePackPolicy": {"enum": ["accept", "decline", "fail_download", "timeout"]}
       }
     },
@@ -79,7 +79,7 @@
       "minProperties": 1,
       "maxProperties": 1,
       "propertyNames": {
-        "enum": ["command", "chat", "suggest", "move_to", "look_at", "console", "op", "wait", "wait_for", "expect_player", "expect_screen"]
+        "enum": ["command", "chat", "suggest", "move_to", "look_at", "console", "op", "wait", "wait_for", "expect_player", "expect_screen", "screenshot"]
       },
       "properties": {
         "command": {
@@ -223,6 +223,16 @@
             {"required": ["screen"]},
             {"required": ["none"]}
           ]
+        },
+        "screenshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+            "width": {"type": "integer", "minimum": 16, "maximum": 3840},
+            "height": {"type": "integer", "minimum": 16, "maximum": 2160}
+          }
         }
       },
       "additionalProperties": false
