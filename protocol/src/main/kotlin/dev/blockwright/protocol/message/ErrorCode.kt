@@ -18,4 +18,5 @@ enum class ErrorCode {
     @SerialName("internal_error") INTERNAL_ERROR,
     @SerialName("unsupported") UNSUPPORTED,
     @SerialName("no_tooltip") NO_TOOLTIP,
+    @SerialName("camera_unavailable") CAMERA_UNAVAILABLE,
 }

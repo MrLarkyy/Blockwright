@@ -3,11 +3,19 @@ package dev.blockwright.agent.capture
 import dev.blockwright.agent.control.ControlFailure
 import dev.blockwright.agent.logic.LogicCuts
 import dev.blockwright.agent.mixin.AbstractContainerScreenAccessor
+import dev.blockwright.protocol.message.CameraMode
+import dev.blockwright.protocol.message.CameraView
 import dev.blockwright.protocol.message.ErrorCode
+import net.minecraft.client.CameraType
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.block.RenderShape
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
 import java.nio.file.Path
+import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.blockwright.protocol.message.Screenshot as ScreenshotRequest
@@ -16,6 +24,7 @@ import dev.blockwright.protocol.message.Screenshot as ScreenshotRequest
 class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     private val loaded = AtomicBoolean()
     private var saved: Saved? = null
+    private var savedCameraType: CameraType? = null
 
     override val directory: Path get() = client().gameDirectory.toPath().resolve(DIRECTORY)
 
@@ -30,8 +39,51 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
 
     override val overlayShown: Boolean get() = client().gui.overlay() != null
 
+    override fun prepare(request: ScreenshotRequest) {
+        val camera = request.camera ?: return
+        val minecraft = client()
+        if (savedCameraType == null) savedCameraType = minecraft.options.cameraType
+        // third person draws the body and no first-person hand, which a free camera needs too
+        minecraft.options.cameraType = when (camera.mode) {
+            CameraMode.FIRST_PERSON -> CameraType.FIRST_PERSON
+            CameraMode.THIRD_PERSON_FRONT -> CameraType.THIRD_PERSON_FRONT
+            CameraMode.THIRD_PERSON_BACK, CameraMode.FREE -> CameraType.THIRD_PERSON_BACK
+        }
+        CaptureOverrides.fov = camera.fov
+        place(minecraft, camera)
+    }
+
+    override fun restore() {
+        CaptureOverrides.pose = null
+        CaptureOverrides.fov = null
+        val before = savedCameraType ?: return
+        savedCameraType = null
+        client().options.cameraType = before
+    }
+
+    /** Resolved again before the frame: a relative camera follows the player, and the chunk or block may have changed. */
+    private fun place(minecraft: Minecraft, camera: CameraView) {
+        if (camera.mode != CameraMode.FREE) return
+        val player = minecraft.player
+        val level = minecraft.level
+        if (player == null || level == null) throw ControlFailure(ErrorCode.NOT_IN_WORLD, "the player is not in a level")
+        val eye = player.eyePosition
+        val pose = CameraResolver.resolve(camera, eye.x, eye.y, eye.z, player.yRot, player.xRot)
+        val position = Vec3(pose.x, pose.y, pose.z)
+        val block = BlockPos.containing(position)
+        if (!level.hasChunk(block.x shr CHUNK_SHIFT, block.z shr CHUNK_SHIFT)) cameraUnavailable("is in a chunk the client has not loaded", pose)
+        val state = level.getBlockState(block)
+        val nearPlane = AABB.ofSize(position, NEAR_PLANE, NEAR_PLANE, NEAR_PLANE)
+        if (state.renderShape != RenderShape.INVISIBLE && state.isViewBlocking(level, block, nearPlane)) cameraUnavailable("is inside a block", pose)
+        CaptureOverrides.pose = pose
+    }
+
+    private fun cameraUnavailable(reason: String, pose: CameraPose): Nothing =
+        throw ControlFailure(ErrorCode.CAMERA_UNAVAILABLE, "the camera at %.2f %.2f %.2f %s".format(Locale.ROOT, pose.x, pose.y, pose.z, reason))
+
     override fun beginRender(request: ScreenshotRequest) {
         val minecraft = client()
+        request.camera?.let { place(minecraft, it) }
         val window = minecraft.window
         val view = request.view
         saved = Saved(window.width, window.height, minecraft.gui.hud.isHidden, minecraft.options.keyPlayerList.isDown)
@@ -108,5 +160,7 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     private companion object {
         const val DIRECTORY = "blockwright-screenshots"
         const val SLOT_CENTER = 8
+        const val CHUNK_SHIFT = 4
+        const val NEAR_PLANE = 0.1
     }
 }

@@ -11,6 +11,8 @@ data class Screenshot(
     val width: Int = DEFAULT_WIDTH,
     val height: Int = DEFAULT_HEIGHT,
     val view: ScreenshotView = ScreenshotView(),
+    /** Null keeps the client's own view. */
+    val camera: CameraView? = null,
 ) : AgentRequest {
     init {
         require(width in MIN_SIDE..MAX_WIDTH) { "width must be $MIN_SIDE-$MAX_WIDTH" }

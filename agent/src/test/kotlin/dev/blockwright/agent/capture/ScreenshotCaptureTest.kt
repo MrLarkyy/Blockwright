@@ -1,6 +1,8 @@
 package dev.blockwright.agent.capture
 
 import dev.blockwright.agent.control.ControlFailure
+import dev.blockwright.protocol.message.CameraMode
+import dev.blockwright.protocol.message.CameraView
 import dev.blockwright.protocol.message.ControlMessage
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
@@ -15,6 +17,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -303,6 +307,59 @@ class ScreenshotCaptureTest {
         assertEquals(ErrorMessage(ErrorCode.NO_TOOLTIP, "slot 3 shows no item", 1), replies.poll())
         assertEquals(listOf("begin:640x360", "end"), host.calls)
         assertFalse(capture.active)
+    }
+
+    @Test
+    fun `with a camera the frame is taken only after two frames were rendered from it`(): Unit {
+        val capture = capture()
+        capture.start(Screenshot(1, 640, 360, camera = CameraView(CameraMode.THIRD_PERSON_BACK))) { replies.add(it) }
+        frame(capture)
+        assertEquals(emptyList<String>(), host.calls)
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+    }
+
+    @Test
+    fun `a camera that cannot be drawn is answered with its own error code and restores the view`(): Unit {
+        val capture = capture()
+        host.resourcesLoaded = false
+        capture.begin()
+        host.prepareFailure = ControlFailure(ErrorCode.CAMERA_UNAVAILABLE, "the camera is inside a block")
+        host.reload.complete(Unit)
+        frame(capture)
+        assertEquals(ErrorMessage(ErrorCode.CAMERA_UNAVAILABLE, "the camera is inside a block", 1), replies.poll())
+        assertEquals(1, host.restored)
+        assertFalse(capture.active)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["reload failed", "meshing", "readback failed", "left the world"])
+    fun `a capture that ends early restores the view`(end: String): Unit {
+        val capture = capture(limits = CaptureLimits(maxReadbackFrames = 3))
+        host.resourcesLoaded = end != "reload failed"
+        capture.begin()
+        endEarly(capture, end)
+        assertEquals(1, host.restored)
+    }
+
+    private fun endEarly(capture: ScreenshotCapture, end: String) {
+        when (end) {
+            "reload failed" -> {
+                host.reload.completeExceptionally(IllegalStateException("broken pack"))
+                frame(capture)
+            }
+            "meshing" -> {
+                host.beginFailure = IllegalStateException("begin failed")
+                frame(capture)
+            }
+            "readback failed" -> {
+                frame(capture)
+                frame(capture)
+                host.failReadback()
+                frame(capture)
+            }
+            else -> capture.tick(inWorld = false)
+        }
     }
 
     @Test

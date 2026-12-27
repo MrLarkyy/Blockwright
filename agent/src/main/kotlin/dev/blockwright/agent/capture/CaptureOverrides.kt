@@ -7,6 +7,11 @@ object CaptureOverrides {
 
     var hidesScreen = false
 
+    /** Set from before meshing until the capture is over, unlike what [clear] drops after the frame. */
+    var pose: CameraPose? = null
+
+    var fov: Float? = null
+
     fun clear() {
         cursor = null
         hidesScreen = false

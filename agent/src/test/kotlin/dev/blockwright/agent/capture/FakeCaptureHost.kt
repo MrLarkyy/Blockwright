@@ -12,6 +12,9 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     var sectionsReadyAfter = 0
     override var overlayShown = false
     var beginFailure: RuntimeException? = null
+    var prepareFailure: RuntimeException? = null
+    var prepared = 0
+    var restored = 0
     private var sectionChecks = 0
     private var onImage: ((CapturedImage) -> Unit)? = null
     private var onFailure: ((String) -> Unit)? = null
@@ -19,6 +22,15 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     override fun reloadResources(): CompletableFuture<*> = reload.also { calls += "reload" }
 
     override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter
+
+    override fun prepare(request: Screenshot) {
+        prepared++
+        prepareFailure?.let { throw it }
+    }
+
+    override fun restore() {
+        restored++
+    }
 
     override fun beginRender(request: Screenshot) {
         calls += "begin:${request.width}x${request.height}"

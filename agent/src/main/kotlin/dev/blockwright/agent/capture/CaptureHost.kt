@@ -22,6 +22,15 @@ interface CaptureHost {
     val overlayShown: Boolean
 
     /**
+     * Moves the view to the request's camera, if it has one, before meshing; [restore] undoes it. Throws `ControlFailure`
+     * when the camera cannot be drawn from where it is.
+     */
+    fun prepare(request: Screenshot)
+
+    /** Puts the client's own view back; also after a failed [prepare] or without one. */
+    fun restore()
+
+    /**
      * Sets the GUI up as the view asks and sizes the main render target; [endRender] undoes both, also after a failed begin,
      * and may be called without one. Throws `ControlFailure` when the view cannot be drawn.
      */

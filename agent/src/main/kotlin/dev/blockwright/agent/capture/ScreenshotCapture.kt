@@ -40,7 +40,7 @@ class ScreenshotCapture(
         active = true
         try {
             if (host.resourcesLoaded) {
-                started.phase = Phase.MESHING
+                startMeshing(started)
             } else {
                 started.reload = host.reloadResources()
                 started.phase = Phase.RELOADING
@@ -83,14 +83,22 @@ class ScreenshotCapture(
         val reload = current.reload!!
         when {
             reload.isCompletedExceptionally -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload failed")
-            reload.isDone -> current.phase = Phase.MESHING
+            reload.isDone -> startMeshing(current)
             nowMillis() >= current.startedAt + limits.meshingDeadlineMillis -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload took too long")
         }
     }
 
+    private fun startMeshing(current: Job) {
+        current.phase = Phase.MESHING
+        current.meshingFrom = frames.total
+        host.prepare(current.request)
+    }
+
     private fun mesh(current: Job) {
         current.meshingFrames++
-        val ready = !host.overlayShown && host.sectionsReady()
+        // what is meshed answers for the camera only once frames were drawn from it
+        val seen = current.request.camera == null || frames.total - current.meshingFrom >= CAMERA_FRAMES
+        val ready = seen && !host.overlayShown && host.sectionsReady()
         if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
             current.complete = ready
             current.rendering = true
@@ -169,7 +177,11 @@ class ScreenshotCapture(
             if (current.rendering) host.endRender()
         } finally {
             current.rendering = false
-            if (job == null) active = false
+            try {
+                host.restore()
+            } finally {
+                if (job == null) active = false
+            }
         }
     }
 
@@ -177,11 +189,16 @@ class ScreenshotCapture(
         if (current.replied.compareAndSet(false, true)) current.finished(message)
     }
 
+    private companion object {
+        const val CAMERA_FRAMES = 2
+    }
+
     private enum class Phase { RELOADING, MESHING, RENDERING, READBACK }
 
     private class Job(val request: Screenshot, val finished: (ControlMessage) -> Unit, val framesAtStart: Long, val startedAt: Long) {
         var phase = Phase.MESHING
         var reload: CompletableFuture<*>? = null
+        var meshingFrom = 0L
         var meshingFrames = 0
         var readbackFrames = 0
         var complete = true

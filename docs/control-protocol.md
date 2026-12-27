@@ -47,6 +47,7 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"get_current_screen","id":10}
 {"type":"screenshot","id":40,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true}}
 {"type":"screenshot","id":41,"width":640,"height":480,"view":{"hud":true,"tabList":true,"screen":true,"guiScale":2,"tooltipSlot":13}}
+{"type":"screenshot","id":45,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":1.5,"y":64.0,"z":-2.0,"relative":true,"yaw":90.0,"pitch":-30.0,"roll":15.0}}
 ```
 
 | request | effect | reply |
@@ -61,7 +62,7 @@ Each carries a number `id`; the reply carries the same `id`.
 | `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
 | `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
 | `get_current_screen` | the open screen's class name and title (cut at 256 characters); answered also outside a world | `current_screen` |
-| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) showing what `view` asks for, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture; `no_tooltip` when the slot of `view.tooltipSlot` has no tooltip to draw |
+| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) showing what `view` asks for, from `camera` when given, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture; `no_tooltip` when the slot of `view.tooltipSlot` has no tooltip to draw; `camera_unavailable` when a free camera cannot be drawn from where it is |
 
 Coordinates must be finite and within ±30,000,000. A request that breaks a limit gets `invalid_message` with its `id`.
 
@@ -105,6 +106,23 @@ when there were more); `start` and `length` mark the span of `text` an entry rep
 | `screen` | `true` | the open screen, such as a container menu |
 | `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
 | `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
+
+`camera` says where the picture is taken from; without it the client's own view is drawn, unchanged. The player does not
+move or turn and nothing is sent to the server. The client's view is restored after the capture, also when it fails.
+
+| field | default | meaning |
+|---|---|---|
+| `mode` | required | `first_person`, `third_person_back`, `third_person_front` (the client's own cameras) or `free` |
+| `x`, `y`, `z` | none | required for `free`, refused otherwise: world coordinates within ±30,000,000, or with `relative` an offset of at most 256 per axis |
+| `relative` | `false` | `free` only: `x` is right, `y` up and `z` forward from the player's eye, in the player's yaw |
+| `yaw`, `pitch` | the player's | `free` only: degrees as in the game, ±360 and ±90 |
+| `roll` | 0 | `free` only: ±180, positive tilts the camera clockwise as seen from behind it |
+| `fov` | the client's own | any mode: the vertical field of view in degrees, 10-150 |
+
+A `free` camera draws the player's body with its held items and no first-person hand; a camera inside the player's
+bounding box draws no body. `camera_unavailable` when the chunk at the camera is not loaded on the client or the camera is
+inside a block that blocks the view; the message names the reason and the position. A capture with a camera waits for two
+rendered frames from it before it counts the world as meshed.
 
 An image does not fit a text frame, so `screenshot_taken` only announces it: the PNG of request `id` is the file
 `blockwright-screenshots/<id>.png` in the client's game directory, `bytes` long. The agent writes it to a temporary name
@@ -175,6 +193,7 @@ replacement of the same `id` is dropped without a status.
 | `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
 | `unsupported` | the request needs a profile that is not running (`screenshot` outside `snapshot`) |
 | `no_tooltip` | the `screenshot` asked for the tooltip of a slot that has none to draw |
+| `camera_unavailable` | the `screenshot` asked for a camera in a chunk the client has not loaded or inside a block |
 | `busy` | 64 requests are already waiting, `screenshot` while another capture runs, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
 | `move_failed` | the walk timed out, made no progress or lost the player |
 | `no_answer` | a `suggest` got no answer within 100 ticks, or the completion failed |
@@ -209,5 +228,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `6` (`screenshot` gained `view`, and the `no_tooltip` error code was added; at `5` `screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `6` (`screenshot` gained `view` and `camera`, and the `no_tooltip` and `camera_unavailable` error codes were added; at `5` `screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

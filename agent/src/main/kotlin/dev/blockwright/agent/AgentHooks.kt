@@ -1,6 +1,8 @@
 package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
+import dev.blockwright.agent.capture.CameraPose
+import dev.blockwright.agent.capture.CameraResolver
 import dev.blockwright.agent.capture.CaptureOverrides
 import dev.blockwright.agent.control.LevelLoadReporter
 import dev.blockwright.agent.control.OptionsMoveKeys
@@ -21,6 +23,9 @@ import net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
 import net.minecraft.network.protocol.game.ClientboundLoginPacket
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket
+import net.minecraft.world.phys.AABB
+import org.joml.Quaternionf
+import org.joml.Vector3f
 import org.lwjgl.sdl.SDLVideo
 
 /**
@@ -72,6 +77,21 @@ object AgentHooks {
 
     @JvmStatic
     fun cursorY(): Double? = CaptureOverrides.cursor?.second
+
+    /** Null keeps the camera where the client put it. */
+    @JvmStatic
+    fun cameraPose(): CameraPose? = CaptureOverrides.pose
+
+    @JvmStatic
+    fun rollCamera(pose: CameraPose, rotation: Quaternionf, forwards: Vector3f, up: Vector3f, left: Vector3f) =
+        CameraResolver.roll(pose.roll, rotation, forwards, up, left)
+
+    /** The player's body is left out when the camera is inside it. */
+    @JvmStatic
+    fun showsBody(pose: CameraPose, body: AABB): Boolean = !body.contains(pose.x, pose.y, pose.z)
+
+    @JvmStatic
+    fun fieldOfView(own: Float): Float = CaptureOverrides.fov ?: own
 
     /** End of every frame loop pass, rendered or skipped: the capture state machine advances here. */
     @JvmStatic

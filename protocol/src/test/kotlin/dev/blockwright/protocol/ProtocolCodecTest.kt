@@ -1,6 +1,8 @@
 package dev.blockwright.protocol
 
 import dev.blockwright.protocol.message.Attack
+import dev.blockwright.protocol.message.CameraMode
+import dev.blockwright.protocol.message.CameraView
 import dev.blockwright.protocol.message.Chat
 import dev.blockwright.protocol.message.ChunkCoord
 import dev.blockwright.protocol.message.Command
@@ -106,6 +108,12 @@ class ProtocolCodecTest {
         Screenshot(40) to """{"type":"screenshot","id":40,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true}}""",
         Screenshot(41, 640, 480, ScreenshotView(hud = true, tabList = true, guiScale = 2, tooltipSlot = 13)) to
             """{"type":"screenshot","id":41,"width":640,"height":480,"view":{"hud":true,"tabList":true,"screen":true,"guiScale":2,"tooltipSlot":13}}""",
+        Screenshot(44, camera = CameraView(CameraMode.THIRD_PERSON_FRONT, fov = 90f)) to
+            """{"type":"screenshot","id":44,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"third_person_front","relative":false,"fov":90.0}}""",
+        Screenshot(45, camera = CameraView(CameraMode.FREE, 1.5, 64.0, -2.0, true, 90f, -30f, 15f)) to
+            """{"type":"screenshot","id":45,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":1.5,"y":64.0,"z":-2.0,"relative":true,"yaw":90.0,"pitch":-30.0,"roll":15.0}}""",
+        ErrorMessage(ErrorCode.CAMERA_UNAVAILABLE, "the camera is inside a block", 46) to
+            """{"type":"error","code":"camera_unavailable","message":"the camera is inside a block","id":46}""",
         ScreenshotTaken(41, 640, 360, 1234, 3, 17, true) to
             """{"type":"screenshot_taken","id":41,"width":640,"height":360,"bytes":1234,"frames":3,"framesTotal":17,"complete":true}""",
         ErrorMessage(ErrorCode.UNSUPPORTED, "screenshots need the snapshot profile", 42) to
