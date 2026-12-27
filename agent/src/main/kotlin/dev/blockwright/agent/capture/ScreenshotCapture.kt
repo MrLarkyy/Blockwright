@@ -127,17 +127,19 @@ class ScreenshotCapture(
         encoding += current
         try {
             encoder.execute {
-                try {
-                    val size = PngWriter.write(directory, request.id, image, current.cancelled)
-                    if (size != null) reply(current, ScreenshotTaken(request.id, image.width, image.height, size, framesTaken, framesTotal, current.complete))
+                // The reply comes last: whoever receives it may rely on the image being released.
+                val outcome = try {
+                    PngWriter.write(directory, request.id, image, current.cancelled)
+                        ?.let { ScreenshotTaken(request.id, image.width, image.height, it, framesTaken, framesTotal, current.complete) }
                 } catch (e: IOException) {
-                    reply(current, ErrorMessage(ErrorCode.INTERNAL_ERROR, "the screenshot could not be written", request.id))
+                    ErrorMessage(ErrorCode.INTERNAL_ERROR, "the screenshot could not be written", request.id)
                 } catch (e: RuntimeException) {
-                    reply(current, ErrorMessage(ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}", request.id))
+                    ErrorMessage(ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}", request.id)
                 } finally {
                     image.close()
                     encoding -= current
                 }
+                if (outcome != null) reply(current, outcome)
             }
         } catch (e: RuntimeException) {
             image.close()

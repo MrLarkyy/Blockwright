@@ -207,6 +207,33 @@ class ScreenshotCaptureTest {
     }
 
     @Test
+    fun `the image is already released when a written screenshot is answered`(): Unit {
+        val capture = capture()
+        val image = FakeImage()
+        var releasedAtReply: Pair<Class<*>, Boolean>? = null
+        capture.start(Screenshot(1, 640, 360)) { releasedAtReply = it.javaClass to image.closed }
+        frame(capture)
+        frame(capture)
+        host.deliver(image)
+        frame(capture, rendered = false)
+        assertEquals(ScreenshotTaken::class.java to true, releasedAtReply)
+    }
+
+    @Test
+    fun `the image is already released when a failed write is answered`(): Unit {
+        val capture = capture()
+        Files.createFile(host.directory)
+        val image = FakeImage()
+        var releasedAtReply: Pair<Class<*>, Boolean>? = null
+        capture.start(Screenshot(1, 640, 360)) { releasedAtReply = it.javaClass to image.closed }
+        frame(capture)
+        frame(capture)
+        host.deliver(image)
+        frame(capture, rendered = false)
+        assertEquals(ErrorMessage::class.java to true, releasedAtReply)
+    }
+
+    @Test
     fun `the client is restored the moment the copy is in hand, before encoding ends`(): Unit {
         val capture = capture(pool)
         val gate = CountDownLatch(1)
