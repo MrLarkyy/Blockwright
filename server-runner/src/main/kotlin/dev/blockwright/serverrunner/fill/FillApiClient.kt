@@ -1,6 +1,7 @@
 package dev.blockwright.serverrunner.fill
 
 import dev.blockwright.serverrunner.BoundedHttpClient
+import dev.blockwright.serverrunner.FillProject
 import dev.blockwright.serverrunner.PaperBuild
 import dev.blockwright.serverrunner.PaperBuildSource
 import dev.blockwright.serverrunner.PaperDownloadException
@@ -12,30 +13,35 @@ import java.net.URISyntaxException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** Resolves Paper builds from the PaperMC Fill v3 API; every value it returns has been validated. */
+/**
+ * Resolves [project] builds from the PaperMC Fill v3 API; every value it returns has been validated. A project other
+ * than Paper needs its [FillProject.baseUri] as [baseUri] too.
+ */
 class FillApiClient(
     private val http: BoundedHttpClient = BoundedHttpClient(UrlPolicy.FILL),
-    private val baseUri: URI = URI("https://fill.papermc.io/v3/projects/paper/"),
+    private val baseUri: URI = FillProject.PAPER.baseUri,
     private val maxBodyBytes: Long = 4L * 1024 * 1024,
     private val timeout: Duration = 30.seconds,
+    private val project: FillProject = FillProject.PAPER,
 ) : PaperBuildSource {
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun resolve(version: String, build: Int?): PaperBuild {
         PaperBuild.requireVersion(version)
         build?.let(PaperBuild::requireBuild)
-        val versionInfo = fetch<FillVersionResponse>("versions/$version", "Paper version $version")
+        val name = "${project.displayName} $version"
+        val versionInfo = fetch<FillVersionResponse>("versions/$version", "${project.displayName} version $version")
         val javaMinimum = versionInfo.version.java?.version?.minimum
-            ?: throw PaperDownloadException("Fill names no minimum Java version for Paper $version")
+            ?: throw PaperDownloadException("Fill names no minimum Java version for $name")
         val chosen = if (build != null) {
-            fetch<FillBuild>("versions/$version/builds/$build", "Paper $version build $build").also {
-                if (it.id != build) throw PaperDownloadException("Fill answered build ${it.id} for Paper $version build $build")
+            fetch<FillBuild>("versions/$version/builds/$build", "$name build $build").also {
+                if (it.id != build) throw PaperDownloadException("Fill answered build ${it.id} for $name build $build")
             }
         } else {
-            fetch<List<FillBuild>>("versions/$version/builds", "Paper $version builds")
+            fetch<List<FillBuild>>("versions/$version/builds", "$name builds")
                 .filter { it.channel == STABLE }
                 .maxByOrNull { it.id }
-                ?: throw PaperDownloadException("Paper $version has no $STABLE build on Fill; pin a build explicitly")
+                ?: throw PaperDownloadException("$name has no $STABLE build on Fill; pin a build explicitly")
         }
         return toPaperBuild(version, chosen, javaMinimum)
     }
@@ -59,7 +65,7 @@ class FillApiClient(
     }
 
     private fun toPaperBuild(version: String, build: FillBuild, javaMinimum: Int): PaperBuild {
-        val what = "Paper $version build ${build.id}"
+        val what = "${project.displayName} $version build ${build.id}"
         val download = build.downloads[SERVER_DOWNLOAD] ?: throw PaperDownloadException("$what has no $SERVER_DOWNLOAD download")
         val sha256 = download.checksums.sha256.lowercase()
         if (!PaperBuild.isSha256(sha256)) throw PaperDownloadException("$what: invalid sha256 \"${sha256.take(80)}\"")

@@ -2,7 +2,7 @@ package dev.blockwright.serverrunner
 
 import kotlinx.serialization.Serializable
 
-/** One Paper server jar as published by Fill, already validated. */
+/** One Paper or Velocity server jar as published by Fill, already validated. */
 @Serializable
 data class PaperBuild(
     val version: String,
@@ -24,12 +24,12 @@ data class PaperBuild(
         // The version and the file name become path segments of the cache and of Fill URLs.
         fun requireVersion(version: String) {
             if (!VERSION.matches(version) || version.contains("..")) {
-                throw IllegalArgumentException("invalid Paper version \"${version.take(40)}\"")
+                throw IllegalArgumentException("invalid server version \"${version.take(40)}\"")
             }
         }
 
         fun requireBuild(build: Int) {
-            require(build > 0) { "invalid Paper build $build" }
+            require(build > 0) { "invalid server build $build" }
         }
 
         fun isSha256(value: String): Boolean = SHA256.matches(value)

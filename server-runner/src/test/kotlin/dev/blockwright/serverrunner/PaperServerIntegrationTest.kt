@@ -43,13 +43,17 @@ class PaperServerIntegrationTest {
         val first = runner.start(config)
         val pid = first.pid
         val descendants = ProcessHandle.of(pid).map { handle -> handle.descendants().map { it.pid() }.toList() }.orElse(emptyList())
+        val metrics: List<String>
         val result = try {
             Socket().use { it.connect(InetSocketAddress("127.0.0.1", first.port), 5_000) }
+            // Read once Paper is ready, so after it has loaded the file.
+            metrics = Files.readAllLines(first.runDir.resolve("plugins").resolve("bStats").resolve("config.yml"))
             first.stop()
         } finally {
             first.stop()
         }
 
+        assertTrue("enabled: false" in metrics, "Paper switched its metrics on: $metrics")
         assertFalse(result.forcedKill)
         assertEquals(0, result.exitCode)
         assertFalse(FakeServers.isAlive(pid))

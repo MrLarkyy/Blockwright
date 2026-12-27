@@ -21,9 +21,7 @@ class BundlerPreparer(
         if (Files.exists(marker)) return@withLock bundlerDir
         Files.createDirectories(bundlerDir)
         val log = bundlerDir.resolve("prepare.log")
-        val process = ProcessBuilder(command(java, cached.jar, bundlerDir))
-            .directory(cached.buildDir.toFile())
-            .redirectErrorStream(true)
+        val process = ChildProcessBuilder.create(command(java, cached.jar, bundlerDir), cached.buildDir)
             .redirectOutput(log.toFile())
             .start()
         process.outputStream.close()

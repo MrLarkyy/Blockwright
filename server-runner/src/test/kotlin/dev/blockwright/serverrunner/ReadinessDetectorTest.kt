@@ -21,6 +21,12 @@ class ReadinessDetectorTest {
     }
 
     @Test
+    fun velocityReadyLineMatchesOnlyTheVelocityCheck() {
+        assertTrue(ReadinessDetector.isVelocityReady("[12:00:00 INFO]: Done (1,25s)!"))
+        assertFalse(ReadinessDetector.isReady("[12:00:00 INFO]: Done (1,25s)!"))
+    }
+
+    @Test
     fun doneWithoutTheHelpSuffixDoesNotMatch() {
         assertFalse(ReadinessDetector.isReady("[12:00:00 INFO]: Done (7.123s)!"))
         assertFalse(ReadinessDetector.isReady("[12:00:00 INFO]: Done preparing level \"world\""))

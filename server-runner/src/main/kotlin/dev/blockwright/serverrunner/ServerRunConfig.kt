@@ -26,13 +26,9 @@ data class ServerRunConfig(
     init {
         PaperBuild.requireVersion(version)
         build?.let(PaperBuild::requireBuild)
-        require(HEAP.matches(maxHeap)) { "invalid maxHeap \"$maxHeap\" (e.g. 1G, 512M)" }
+        HeapSize.requireValid(maxHeap)
         port?.let { require(it in 1..65535) { "invalid port $it" } }
         require(readyTimeout.isPositive() && stopTimeout.isPositive()) { "timeouts must be positive" }
         ServerProperties.requireValidOverrides(propertyOverrides)
-    }
-
-    private companion object {
-        val HEAP = Regex("[1-9][0-9]{0,5}[KkMmGg]?")
     }
 }
