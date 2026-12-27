@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Blockwright agent",
   "description": "In-client agent of Blockwright: headless profiles, lifecycle and observation.",
+  "license": "Apache-2.0",
   "environment": "client",
   "entrypoints": {
     "preLaunch": ["dev.blockwright.agent.BlockwrightAgent"]

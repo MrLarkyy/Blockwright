@@ -58,6 +58,9 @@ case "$(cd "$runtime_home" 2> /dev/null && pwd -P)" in
   "$dir"/runtime) ;;
   *) fail "java.home '$runtime_home' is not inside the bundle" ;;
 esac
+for notice in LICENSE THIRD-PARTY-NOTICES.txt runtime/legal/java.base/LICENSE; do
+  [ -f "$dir/$notice" ] || fail "the bundle has no $notice"
+done
 expect_exit 0 "help" "$bin" help
 expect_exit 2 "no arguments" "$bin"
 expect_exit 2 "unknown command" "$bin" bogus

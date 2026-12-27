@@ -19,6 +19,7 @@ It carries its own Java 25 runtime in `runtime/`: **no Java installation is need
 `JAVA_HOME` and `PATH`. The client's own JVM is the same runtime.
 It holds our agent (`agent/blockwright-agent.jar`) and no Minecraft file: the client is downloaded into your cache the
 first time a session starts.
+Its root holds `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `licenses/`; the Java runtime's own notices are in `runtime/legal/`.
 
 ```
 blockwright --version
