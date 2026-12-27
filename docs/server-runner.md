@@ -90,7 +90,8 @@ crashed JVM) runs no hook: the Paper process and its `blockwright-paper-*` run d
 be left behind and have to be removed by hand; the runner does not sweep for them yet.
 
 A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`) throws
-`ServerStartException` with the exit code and the last console lines and leaves no process behind.
+`ServerStartException` with the last console lines (and the exit code of an early exit) and leaves no process behind.
+Velocity does not exit when its port is taken, so its `Can't bind to` line fails the start at once.
 
 Limits: Java is checked against the build's minimum only for the runner's own runtime; a custom `javaExecutable` is
 not probed.
@@ -128,12 +129,14 @@ val result = network.stop()                // the proxy first, then the backends
 - The EULA flag is checked on **every** backend before anything is requested, written or started. Velocity itself has no
   EULA.
 - A proxy plugin is a jar with `velocity-plugin.json`; other jars are refused before the start. The proxy jar is cached
-  in `<cacheRoot>/velocity/<version>/<build>/` under the same download rules as Paper.
+  in `<cacheRoot>/velocity/<version>/<build>/` under the same download rules as Paper. It is fetched and its Java
+  requirement checked before the first backend starts.
 - Proxy and backends listen on loopback only, in offline mode, with modern player forwarding. The proxy's metrics are
   off.
 - The forwarding secret is generated for each start and written only into files of the run directories
   (`forwarding.secret`, the backends' `config/paper-global.yml`); it is never logged, printed or put in an environment.
-  `VELOCITY_FORWARDING_SECRET` and `PAPER_VELOCITY_SECRET` of the caller are removed from every started process.
+  `VELOCITY_FORWARDING_SECRET` and `PAPER_VELOCITY_SECRET` of the caller are removed from every started process. A
+  member with `keepRunDir` keeps its run directory, and with it the secret, on disk until you delete it.
 - A failed or interrupted start stops the members already started and removes their run directories. A member's
   `onLine` listener must not call the network's `stop()`. Without `stop()`, each member's own JVM shutdown hook ends it;
   after a hard kill of the owning JVM a `blockwright-velocity-*` directory can be left behind as well.
@@ -142,13 +145,13 @@ val result = network.stop()                // the proxy first, then the backends
 
 The unit tests use a fake server and fixture JSON and never touch Paper or the network. The real end-to-end tests (one
 Paper server, and a Velocity network; a real client switching backends is in `:orchestrator:integrationTest`) are
-tagged `integration`, is excluded from `./gradlew build` and runs only when you accept the EULA for that run:
+tagged `integration`. They are excluded from `./gradlew build` and run only when you accept the EULA for that run:
 
 ```
 ./gradlew :server-runner:integrationTest -Pblockwright.acceptEula=true
 ```
 
-Without the property it is reported as skipped (the console and setup case runs against real Paper there). It needs network access to `fill.papermc.io`,
+Without the property they are reported as skipped (the console and setup case runs against real Paper there). It needs network access to `fill.papermc.io`,
 `fill-data.papermc.io` and Mojang; `-Dblockwright.it.cacheDir=<dir>` moves its cache (default
 `server-runner/build/blockwright-cache`). In CI the `server-integration` job runs it only on a manual
 `workflow_dispatch` with the `accept_eula` box ticked.

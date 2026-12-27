@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -96,6 +97,29 @@ class VelocityNetworkRunnerTest {
         assertEquals(3, fixture.processes.size)
         assertEquals(emptyList<Long>(), fixture.alive())
         assertEquals(emptyList<Path>(), fixture.remainingRunDirs())
+    }
+
+    @Test
+    @Timeout(60)
+    fun proxyThatCannotBindItsPortFailsTheStartWithoutWaitingForATimeout() {
+        val fixture = fixture(proxyMode = "velocity-bind-fails")
+
+        val failure = assertThrows(ServerStartException::class.java) {
+            fixture.start(fixture.config(proxyReadyTimeout = 600.seconds, stopTimeout = 600.seconds))
+        }
+
+        assertTrue(failure.message.orEmpty().contains("Can't bind to"), failure.message)
+        assertEquals(emptyList<Long>(), fixture.alive())
+        assertEquals(emptyList<Path>(), fixture.remainingRunDirs())
+    }
+
+    @Test
+    fun proxyThatCannotBeObtainedStartsNoBackend() {
+        val fixture = NetworkFixture(temp, proxyResolvable = false).also { fixtures += it }
+
+        assertThrows(ServerRunnerException::class.java) { fixture.start() }
+
+        assertEquals(emptyList<String>(), fixture.launches)
     }
 
     @Test

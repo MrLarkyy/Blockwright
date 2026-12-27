@@ -4,7 +4,7 @@ package dev.blockwright.serverrunner
 internal object HeapSize {
     private val PATTERN = Regex("[1-9][0-9]{0,5}[KkMmGg]?")
 
-    fun requireValid(value: String, field: String = "maxHeap") {
-        require(PATTERN.matches(value)) { "invalid $field \"$value\" (e.g. 1G, 512M)" }
+    fun requireValid(value: String) {
+        require(PATTERN.matches(value)) { "invalid maxHeap \"$value\" (e.g. 1G, 512M)" }
     }
 }

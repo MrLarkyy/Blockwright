@@ -18,11 +18,13 @@ class VelocityNetworkRunner(
     fun start(config: NetworkRunConfig): ServerNetwork {
         config.backends.forEach { backendRunner.check(it.server) }
         PluginInstaller.check(config.proxy.plugins, PluginInstaller.VELOCITY_DESCRIPTORS, FillProject.VELOCITY.displayName)
+        // Before any backend runs: a proxy that cannot be had fails the start without them.
+        val proxyJar = obtainProxy(config.proxy)
         val secret = ForwardingSecret.generate()
         val backends = LinkedHashMap<String, ServerProcess>()
         try {
             config.backends.forEach { backends[it.name] = backendRunner.start(it.server, secret) }
-            val proxy = startProxy(config.proxy, secret, backends.map { (name, server) -> name to server.port })
+            val proxy = startProxy(config.proxy, proxyJar, secret, backends.map { (name, server) -> name to server.port })
             return ServerNetwork(proxy, backends)
         } catch (e: Throwable) {
             // The wait that threw consumed the interrupt; restored, the members below are killed without a grace wait.
@@ -32,9 +34,18 @@ class VelocityNetworkRunner(
         }
     }
 
-    private fun startProxy(config: ProxyRunConfig, secret: ForwardingSecret, backends: List<Pair<String, Int>>): VelocityProxy {
+    private fun obtainProxy(config: ProxyRunConfig): CachedPaperJar {
         val cached = PaperJarCache(config.cacheRoot, http, project = FillProject.VELOCITY).obtain(source, config.version, config.build)
         JavaRequirement.check(cached.build, config.javaExecutable, project = FillProject.VELOCITY)
+        return cached
+    }
+
+    private fun startProxy(
+        config: ProxyRunConfig,
+        cached: CachedPaperJar,
+        secret: ForwardingSecret,
+        backends: List<Pair<String, Int>>,
+    ): VelocityProxy {
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
         val port = config.port ?: LoopbackPorts.free(backends.map { it.second }.toSet())
         val runDir = runDirs()

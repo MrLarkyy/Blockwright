@@ -10,4 +10,6 @@ internal data class OwnedProcessSpec(
     val isReady: (String) -> Boolean,
     val stopTimeout: Duration,
     val keepRunDir: Boolean,
+    /** A line that means the process will never get ready although it may stay alive. */
+    val isStartFailure: (String) -> Boolean = { false },
 )

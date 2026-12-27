@@ -37,6 +37,11 @@ object FakePaperServer {
                 say("[12:00:00 INFO]: Loading libraries, please wait...")
                 Thread.sleep(MAX_LIFETIME_MS)
             }
+            "velocity-bind-fails" -> {
+                say("[12:00:00 ERROR]: Can't bind to /127.0.0.1:25565")
+                Thread.sleep(MAX_LIFETIME_MS)
+            }
+            "print-env" -> System.getenv().keys.forEach(::say)
             "prepare-ok" -> say("Applying patches")
             "prepare-fail" -> {
                 say("Applying patches")

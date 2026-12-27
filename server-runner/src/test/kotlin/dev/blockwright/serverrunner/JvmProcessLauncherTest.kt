@@ -1,15 +1,29 @@
 package dev.blockwright.serverrunner
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
 
 class JvmProcessLauncherTest {
+    @TempDir
+    lateinit var workDir: Path
+
     @Test
-    fun inheritedForwardingSecretVariablesDoNotReachAStartedProcess() {
-        val environment = mutableMapOf("VELOCITY_FORWARDING_SECRET" to "a", "PAPER_VELOCITY_SECRET" to "b", "PATH" to "c")
+    fun forwardingSecretVariablesOfTheCallerDoNotReachALaunchedProcess() {
+        // Set on the Gradle test task: without them this test proves nothing.
+        assertTrue(System.getenv().keys.containsAll(SECRETS), "the parent must carry $SECRETS")
 
-        JvmProcessLauncher.removeForwardingSecrets(environment)
+        val process = JvmProcessLauncher().launch(FakeServers.command("print-env"), workDir)
+        val inherited = process.inputStream.bufferedReader().readLines()
 
-        assertEquals(mapOf("PATH" to "c"), environment)
+        assertEquals(0, process.waitFor())
+        assertTrue(inherited.any { it.equals("PATH", ignoreCase = true) }, "$inherited")
+        assertEquals(emptyList<String>(), inherited.filter { it in SECRETS })
+    }
+
+    private companion object {
+        val SECRETS = listOf("VELOCITY_FORWARDING_SECRET", "PAPER_VELOCITY_SECRET")
     }
 }

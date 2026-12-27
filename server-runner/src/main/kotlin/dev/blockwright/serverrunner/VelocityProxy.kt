@@ -10,8 +10,6 @@ class VelocityProxy private constructor(private val owned: OwnedProcess, val por
     val artifactDir: Path = owned.artifactDir
     val consoleLog: Path = owned.consoleLog
 
-    internal val shutdownHookInstalled: Boolean get() = owned.shutdownHookInstalled
-
     /**
      * Proxy output from now on, line by line. The listener runs on the console thread: keep it short and never stop
      * the proxy or its network from it.
@@ -19,8 +17,6 @@ class VelocityProxy private constructor(private val owned: OwnedProcess, val por
     fun onLine(listener: (String) -> Unit) = owned.onLine(listener)
 
     fun stop(): ServerRunResult = owned.stop()
-
-    internal fun onShutdown() = owned.onShutdown()
 
     override fun close() {
         stop()
@@ -40,6 +36,7 @@ class VelocityProxy private constructor(private val owned: OwnedProcess, val por
         ): VelocityProxy {
             val spec = OwnedProcessSpec(
                 "Velocity proxy", "blockwright-velocity", "shutdown", ReadinessDetector::isVelocityReady, stopTimeout, keepRunDir,
+                ReadinessDetector::isVelocityBindFailure,
             )
             return VelocityProxy(OwnedProcess.start(launcher, command, runDir, artifactDir, spec, readyTimeout), port)
         }

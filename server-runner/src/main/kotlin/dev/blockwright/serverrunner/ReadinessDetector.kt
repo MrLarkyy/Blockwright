@@ -6,6 +6,12 @@ object ReadinessDetector {
     private val READY = Regex("""Done \([0-9.,]+s\)! For help, type "help"""")
     private val VELOCITY_READY = Regex("""Done \([0-9.,]+s\)!""")
 
+    // Velocity's own log lines carry no logger name, so a plugin's message does not match.
+    private val VELOCITY_BIND_FAILURE = Regex("""ERROR]: Can't bind to """)
+
+    /** Velocity stays alive when it cannot bind its port, so this line is the only early sign of it. */
+    fun isVelocityBindFailure(line: String): Boolean = matches(VELOCITY_BIND_FAILURE, line)
+
     fun isReady(line: String): Boolean = matches(READY, line)
 
     fun isVelocityReady(line: String): Boolean = matches(VELOCITY_READY, line)

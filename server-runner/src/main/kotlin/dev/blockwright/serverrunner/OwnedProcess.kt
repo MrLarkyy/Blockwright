@@ -30,7 +30,8 @@ internal class OwnedProcess private constructor(
     private val stdin = process.outputWriter(Charsets.UTF_8)
     private val stdinLock = Any()
     private val pump = ConsoleLogPump(process.inputStream, consoleLog, threadName = "${spec.threadPrefix}-console")
-    private val ready = CompletableFuture<Unit>()
+    // True: reported ready; false: reported that it cannot start.
+    private val ready = CompletableFuture<Boolean>()
     private val shutdownHook = Thread(::onShutdown, "${spec.threadPrefix}-shutdown")
     private val cleanupLock = Any()
     private var cleanup: Cleanup? = null
@@ -46,7 +47,9 @@ internal class OwnedProcess private constructor(
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
         hookInstalled = true
-        pump.addListener { line -> if (spec.isReady(line)) ready.complete(Unit) }
+        pump.addListener { line ->
+            if (spec.isReady(line)) ready.complete(true) else if (spec.isStartFailure(line)) ready.complete(false)
+        }
         pump.start()
     }
 
@@ -59,7 +62,8 @@ internal class OwnedProcess private constructor(
         val interrupted = AtomicBoolean(false)
         val descendants = runCatching { process.descendants().toList() }.getOrDefault(emptyList())
         var forced = false
-        if (process.isAlive) {
+        // A process that reported a start failure has no console to take the stop command: kill it right away.
+        if (process.isAlive && ready.getNow(null) != false) {
             runCatching { writeLine(spec.stopCommand) }
             forced = try {
                 !process.waitFor(spec.stopTimeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
@@ -121,7 +125,10 @@ internal class OwnedProcess private constructor(
         } catch (_: TimeoutException) {
             throw ServerStartException("the ${spec.displayName} did not report ready within $timeout; last lines:\n${tailText()}")
         }
-        if (ready.isDone) return
+        if (ready.isDone) {
+            if (ready.join()) return
+            throw ServerStartException("the ${spec.displayName} reported that it cannot start; last lines:\n${tailText()}")
+        }
         pump.join(PUMP_DRAIN)
         throw ServerStartException(
             "the ${spec.displayName} exited with code ${process.exitValue()} before it was ready; last lines:\n${tailText()}",

@@ -18,6 +18,7 @@ class NetworkFixture(
     private val temp: Path,
     private val backendModes: List<String> = listOf("ready", "ready"),
     private val proxyMode: String = "velocity",
+    private val proxyResolvable: Boolean = true,
 ) : AutoCloseable {
     val server = FixtureHttpServer()
     val resolves = AtomicInteger()
@@ -40,6 +41,7 @@ class NetworkFixture(
 
     private val source = PaperBuildSource { version, build ->
         resolves.incrementAndGet()
+        if (!proxyResolvable && version == PROXY_VERSION) throw ServerRunnerException("no such proxy build")
         val sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jarBytes))
         PaperBuild(version, build ?: 1, "STABLE", "server-$version.jar", sha, jarBytes.size.toLong(), server.uri("/server.jar").toString(), 25)
     }
@@ -78,7 +80,7 @@ class NetworkFixture(
         keepProxyRunDir: Boolean = false,
     ) = NetworkRunConfig(
         ProxyRunConfig(
-            version = "3.4.0",
+            version = PROXY_VERSION,
             build = 1,
             plugins = proxyPlugins,
             cacheRoot = temp.resolve("cache"),
@@ -115,5 +117,9 @@ class NetworkFixture(
         started.forEach { it.stop() }
         processes.forEach { it.destroyForcibly() }
         server.close()
+    }
+
+    private companion object {
+        const val PROXY_VERSION = "3.4.0"
     }
 }
