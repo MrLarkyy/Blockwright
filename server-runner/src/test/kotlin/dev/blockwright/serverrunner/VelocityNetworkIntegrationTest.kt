@@ -41,7 +41,9 @@ class VelocityNetworkIntegrationTest {
         val runDirs: List<Path>
         val secret: String
         val backendForwarding: List<String>
+        val backendMetrics: List<List<String>>
         val result = try {
+            backendMetrics = network.backends.values.map { Files.readAllLines(it.runDir.resolve("plugins").resolve("bStats").resolve("config.yml")) }
             pids = listOf(network.proxy.pid) + network.backends.values.map { it.pid }
             runDirs = listOf(network.proxy.runDir) + network.backends.values.map { it.runDir }
             secret = Files.readString(network.proxy.runDir.resolve("forwarding.secret"))
@@ -53,6 +55,7 @@ class VelocityNetworkIntegrationTest {
         }
 
         backendForwarding.forEach { assertTrue(secret in it, "a backend lost the forwarding secret on load") }
+        backendMetrics.forEach { assertTrue("enabled: false" in it, "a backend switched its metrics on: $it") }
         val ends = listOf(result.proxy) + result.backends.values
         assertEquals(listOf(0, 0, 0), ends.map { it.exitCode })
         assertEquals(listOf(false, false, false), ends.map { it.forcedKill })

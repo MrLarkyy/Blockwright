@@ -50,6 +50,9 @@ metadata is capped at 4 MiB and 30 s, the jar at its declared size (hard maximum
 port). RCON listens on loopback only; the password lives in the run directory's `server.properties` and in memory, and
 is never logged, printed, put in a result or in a `toString`.
 
+Every test server, alone or a network backend, has its bStats metrics off (`plugins/bStats/config.yml` in its run
+directory).
+
 ## Console, op, deop and setup
 
 `console(command)` runs one command over RCON and returns a `ConsoleResult(command, output, status, result, truncated)`.

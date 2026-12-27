@@ -40,6 +40,7 @@ class PaperServerRunner(
             ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
             forwarding?.let { PaperForwarding.write(runDir, it) }
             PluginInstaller.install(config.plugins, runDir)
+            PaperMetricsFile.write(runDir)
             eulaWriter(runDir)
             return ServerProcess.start(
                 launcher, command(java, config, bundlerDir, cached), runDir, config.artifactDir, port, rcon,
