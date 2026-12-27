@@ -8,7 +8,7 @@ import kotlin.io.path.ExperimentalPathApi
 
 /** Throwaway server directories; removal retries because Windows releases file handles of a killed JVM late. */
 object RunDirectory {
-    fun create(): Path = Files.createTempDirectory("blockwright-paper-")
+    fun create(prefix: String = "blockwright-paper-"): Path = Files.createTempDirectory(prefix)
 
     @OptIn(ExperimentalPathApi::class)
     fun delete(dir: Path, attempts: Int = 5, pauseMillis: Long = 200): Boolean {
