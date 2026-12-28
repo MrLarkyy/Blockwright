@@ -7,6 +7,7 @@ import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -69,7 +70,8 @@ class ScreenshotCapture(
     fun tick(inWorld: Boolean) {
         if (inWorld) return
         job?.let { fail(it, ErrorCode.NOT_IN_WORLD, "the client left the world") }
-        encoding.toList().forEach { cancel(it, ErrorCode.NOT_IN_WORLD, "the client left the world") }
+        // answered by the encoder, once it has released the image
+        encoding.forEach { it.cancelled.set(true) }
     }
 
     private fun advance(current: Job) {
@@ -153,7 +155,12 @@ class ScreenshotCapture(
                     image.close()
                     encoding -= current
                 }
-                if (outcome != null) reply(current, outcome)
+                if (current.cancelled.get()) {
+                    runCatching { Files.deleteIfExists(directory.resolve("${request.id}.png")) }
+                    reply(current, ErrorMessage(ErrorCode.NOT_IN_WORLD, "the client left the world", request.id))
+                } else if (outcome != null) {
+                    reply(current, outcome)
+                }
             }
         } catch (e: RuntimeException) {
             image.close()
@@ -166,11 +173,6 @@ class ScreenshotCapture(
         release(current)
         current.image?.close()
         current.image = null
-        reply(current, ErrorMessage(code, message, current.request.id))
-    }
-
-    private fun cancel(current: Job, code: ErrorCode, message: String) {
-        current.cancelled.set(true)
         reply(current, ErrorMessage(code, message, current.request.id))
     }
 

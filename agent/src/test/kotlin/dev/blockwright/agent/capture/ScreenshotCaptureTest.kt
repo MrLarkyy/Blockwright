@@ -286,14 +286,21 @@ class ScreenshotCaptureTest {
     fun `leaving the world during the encode deletes the temp file and replies once`(): Unit {
         val capture = capture(pool)
         val gate = CountDownLatch(1)
-        capture.begin()
+        val image = FakeImage(gate = gate)
+        var releasedAtReply: Boolean? = null
+        capture.start(Screenshot(1, 640, 360)) {
+            releasedAtReply = image.closed
+            replies.add(it)
+        }
         frame(capture)
         frame(capture)
-        host.deliver(FakeImage(gate = gate))
+        host.deliver(image)
         frame(capture, rendered = false)
         capture.tick(inWorld = false)
+        assertTrue(replies.isEmpty())
         gate.countDown()
         assertEquals(ErrorCode.NOT_IN_WORLD, (replies.poll(5, TimeUnit.SECONDS) as ErrorMessage).code)
+        assertEquals(true, releasedAtReply)
         pool.shutdown()
         assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
         assertTrue(replies.isEmpty())
