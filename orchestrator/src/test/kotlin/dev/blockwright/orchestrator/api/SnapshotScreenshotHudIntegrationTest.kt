@@ -21,6 +21,7 @@ import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -42,10 +43,16 @@ class SnapshotScreenshotHudIntegrationTest {
         fun differing(other: Screen, area: Rectangle): Int =
             pixels(area).zip(other.pixels(area)).count { (mine, theirs) -> !near(mine, theirs) }
 
-        /** The width in image pixels spanned by [colour] over the whole image. */
-        fun span(colour: Color): Int {
-            val columns = (0 until image.width).filter { x -> (0 until image.height).any { y -> near(Color(image.getRGB(x, y)), colour) } }
-            return if (columns.isEmpty()) 0 else columns.last() - columns.first() + 1
+        /**
+         * The longest unbroken horizontal run of [colour] in image pixels: a menu panel is one wide surface, while the
+         * chest block and distant mobs behind it have only scattered pixels of its grey.
+         */
+        fun widestRun(colour: Color): Int = (0 until image.height).maxOf { y ->
+            var run = 0
+            (0 until image.width).maxOf { x ->
+                run = if (near(Color(image.getRGB(x, y)), colour)) run + 1 else 0
+                run
+            }
         }
 
         private fun pixels(area: Rectangle): Sequence<Color> {
@@ -82,11 +89,7 @@ class SnapshotScreenshotHudIntegrationTest {
 
                 val plain = shot(api, id, kept, "default", "")
                 // the client's own "chat cannot be verified" toast covers the top of the HUD; it leaves on wall time, once frames are drawn
-                shot(api, id, kept, "toast", "&hud=true&screen=false&guiScale=2")
-                Thread.sleep(TOAST_MILLIS)
-                shot(api, id, kept, "toast-leaving", "&hud=true&screen=false&guiScale=2")
-                Thread.sleep(POLL_MILLIS * 2)
-                val hud = run {
+                val hud = shotUntil({ hudElements(it).all { (_, colour, area) -> it.count(colour, area) > TEXT_PIXELS } }) {
                     // the action bar lasts 60 ticks, so it is sent right before the shot
                     game.run("title $USER actionbar {text:\"MMMMMMMM\",color:\"#00ffff\"}")
                     shot(api, id, kept, "hud", "&hud=true&screen=false&guiScale=2")
@@ -97,21 +100,15 @@ class SnapshotScreenshotHudIntegrationTest {
                 val again = shot(api, id, kept, "menu-again", "&guiScale=2")
                 val tooltip = shot(api, id, kept, "tooltip", "&guiScale=2&tooltipSlot=$TOOLTIP_SLOT")
                 val small = shot(api, id, kept, "menu-scale1", "&guiScale=1", scale = 1)
+                // an empty slot: refused once the whole view is already set up, and everything has to be put back
+                val empty = api.screenshot(id, "width=$WIDTH&height=$HEIGHT&hud=true&tabList=true&guiScale=1&tooltipSlot=0")
+                val restored = shot(api, id, kept, "menu-after-refusal", "")
 
                 val w = hud.width
                 val h = hud.height
-                val titleArea = Rectangle(0, h / 2 - 45, w, 45)
-                val actionBarArea = Rectangle(0, h - 78, w, 20)
-                val bossArea = Rectangle(w / 4, 0, w / 2, 20)
-                val sidebarArea = Rectangle(w * 2 / 3, h / 4, w - w * 2 / 3, h / 2)
                 val hotbarSlot = Rectangle(w / 2 - 88, h - 19, 16, 16)
                 val tabArea = Rectangle(w / 4, 0, w / 2, 40)
-                for ((element, colour, area) in listOf(
-                    Triple("title", TITLE, titleArea),
-                    Triple("action bar", ACTION_BAR, actionBarArea),
-                    Triple("boss bar", BOSS_BAR, bossArea),
-                    Triple("sidebar", SIDEBAR, sidebarArea),
-                )) {
+                for ((element, colour, area) in hudElements(hud)) {
                     assertTrue(hud.count(colour, area) > TEXT_PIXELS, "no $element in the HUD shot")
                     assertEquals(0, bare.count(colour, area), "$element drawn without hud=true")
                 }
@@ -119,14 +116,21 @@ class SnapshotScreenshotHudIntegrationTest {
                 assertTrue(tabs.count(TAB_NAME, tabArea) > TAB_PIXELS, "no tab list with tabList=true")
                 assertEquals(0, hud.count(TAB_NAME, tabArea), "tab list drawn without tabList=true")
 
-                val menuSpan = menu.span(PANEL)
-                assertTrue(menuSpan in 2 * 160..2 * 176, "no chest menu at gui scale 2, panel spans $menuSpan px")
-                assertTrue(plain.span(PANEL) >= 160, "the default shot does not show the open chest")
+                val menuRun = menu.widestRun(PANEL)
+                assertTrue(menuRun in 2 * 160..2 * 176, "no chest menu at gui scale 2, widest panel run $menuRun px")
+                assertTrue(plain.widestRun(PANEL) >= 2 * 160, "the default shot does not show the open chest")
                 assertEquals(0, plain.count(TITLE, Rectangle(plain.width, plain.height)), "the default shot shows the HUD")
-                // the chest block itself has a few pixels of the panel grey
-                assertTrue(bare.span(PANEL) < 100, "the menu is drawn with screen=false, panel colour spans ${bare.span(PANEL)} px")
-                assertEquals(menuSpan, again.span(PANEL), "the same request gave another layout")
-                assertTrue(small.span(PANEL) in 160..176, "gui scale 1 panel spans ${small.span(PANEL)} px")
+                assertTrue(bare.widestRun(PANEL) < 100, "the menu is drawn with screen=false, widest panel run ${bare.widestRun(PANEL)} px")
+                assertEquals(menuRun, again.widestRun(PANEL), "the same request gave another layout")
+                assertTrue(small.widestRun(PANEL) in 160..176, "gui scale 1 widest panel run ${small.widestRun(PANEL)} px")
+
+                assertEquals(409, empty.statusCode(), String(empty.body()))
+                assertTrue("no_tooltip" in String(empty.body()), String(empty.body()))
+                val panel = Rectangle(w / 2 - 88, h / 2 - 83, 176, 166)
+                assertTrue(restored.differing(menu, panel) < panel.width * panel.height * 4 / 100, "the menu is not as before the refusal")
+                for (colour in listOf(TITLE, BOSS_BAR, SIDEBAR)) {
+                    assertEquals(0, restored.count(colour, Rectangle(restored.width, restored.height)), "the HUD stayed on after the refusal")
+                }
 
                 val whole = Rectangle(menu.width, menu.height)
                 assertEquals(0, menu.count(TITLE, whole), "tooltip text drawn without tooltipSlot")
@@ -135,6 +139,25 @@ class SnapshotScreenshotHudIntegrationTest {
                 assertEquals(202, api.call("DELETE", "/v0/sessions/$id").statusCode())
             }
         }
+    }
+
+    private fun hudElements(screen: Screen): List<Triple<String, Color, Rectangle>> {
+        val w = screen.width
+        val h = screen.height
+        return listOf(
+            Triple("title", TITLE, Rectangle(0, h / 2 - 45, w, 45)),
+            Triple("action bar", ACTION_BAR, Rectangle(0, h - 78, w, 20)),
+            Triple("boss bar", BOSS_BAR, Rectangle(w / 4, 0, w / 2, 20)),
+            Triple("sidebar", SIDEBAR, Rectangle(w * 2 / 3, h / 4, w - w * 2 / 3, h / 2)),
+        )
+    }
+
+    /** Shoots again until [ready]; past the deadline the last image goes to the assertions, which name what it lacks. */
+    private fun shotUntil(ready: (Screen) -> Boolean, shoot: () -> Screen): Screen {
+        val started = TimeSource.Monotonic.markNow()
+        var image = shoot()
+        while (!ready(image) && started.elapsedNow() < HUD_TIMEOUT) image = shoot()
+        return image
     }
 
     private fun ServerProcess.run(command: String) {
@@ -192,7 +215,7 @@ class SnapshotScreenshotHudIntegrationTest {
         const val TAB_PIXELS = 80
         const val ITEM_PIXELS = 100
         const val POLL_MILLIS = 500L
-        const val TOAST_MILLIS = 12_000L
+        val HUD_TIMEOUT = 60.seconds
 
         val TITLE = Color(0xff00ff)
         val ACTION_BAR = Color(0x00ffff)

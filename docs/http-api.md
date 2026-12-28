@@ -91,8 +91,9 @@ by the orchestrator and is `501 unsupported_format` where the codec has no nativ
 
 Headers of the `200`: `Cache-Control: no-store`, `Blockwright-Frames` (frames rendered for this image),
 `Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`false` when the world was still
-being meshed at the give-up point, 300 frames). How the image travels from the client: `control-protocol.md`. The MCP
-tool `take_screenshot` returns it as image content.
+being meshed at the give-up point, 300 frames or 80 s; `true` speaks only of the chunks the client had received, not of
+ones the server has not sent yet). How the image travels from the client: `control-protocol.md`. The MCP tool
+`take_screenshot` returns it as image content.
 
 ## Identity
 
