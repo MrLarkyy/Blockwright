@@ -25,7 +25,7 @@ object TraceComparison {
         if (r.size != FIELDS || c.size != FIELDS) return "malformed: '$reference' / '$candidate'"
         val positionsClose = (1..3).all { abs(r[it].toDouble() - c[it].toDouble()) <= tolerance }
         val restEqual = r[0] == c[0] && (4..8).all { r[it] == c[it] }
-        return if (positionsClose && restEqual) null else "tick ${r[0]}: reference '$reference' vs logic '$candidate'"
+        return if (positionsClose && restEqual) null else "tick ${r[0]}: reference '$reference' vs candidate '$candidate'"
     }
 
     private const val FIELDS = 9
