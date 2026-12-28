@@ -35,7 +35,8 @@ On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](ht
 
 ### macOS
 
-- `logic` is the headless profile: it needs no window, display session or audio device.
+- `logic` is the headless profile: it opens no window and uses no audio device. Running it with nobody logged in is not
+  tested.
 - `snapshot` and `reference` open a real window, so they need a logged-in desktop session. CI does not test them on
   macOS, and the movement parity test does not run there.
 - The benchmark reports memory (PSS) as `NOT_RUN`, because only Linux provides it ([benchmark](benchmark.md)).

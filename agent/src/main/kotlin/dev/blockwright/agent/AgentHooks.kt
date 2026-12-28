@@ -49,7 +49,8 @@ object AgentHooks {
 
     /** The dummy video driver creates no Cocoa application, so macOS has no window menu to edit. */
     @JvmStatic
-    fun skipsWindowMenu(): Boolean = cutsGpu
+    @JvmOverloads
+    fun skipsWindowMenu(profile: AgentProfile = Agent.profile): Boolean = profile.cutsGpu
 
     /** Null keeps Minecraft's own backends (OpenGL, Vulkan). */
     @JvmStatic
