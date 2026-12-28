@@ -31,7 +31,8 @@
     "SkinManagerMixin",
     "SoundEngineMixin",
     "WaitingForPlayerChunkMixin",
-    "WindowInitFailedMixin"
+    "WindowInitFailedMixin",
+    "WindowMixin"
   ],
   "injectors": {
     "defaultRequire": 1

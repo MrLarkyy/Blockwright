@@ -80,6 +80,28 @@ class LibrarySelectorTest {
         assertEquals(listOf("a.jar", "b.jar"), selection.classpath.map { it.path })
     }
 
+    private val lwjglNatives = "org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux.jar"
+
+    private val withLwjglNatives = listOf(
+        plain("a.jar"),
+        Library("org.lwjgl:lwjgl:3.4.3:natives-linux", LibraryDownloads(artifact = artifact(lwjglNatives))),
+        plain("b.jar"),
+    )
+
+    @Test
+    fun linuxArm64ReplacesAnLwjglNativeInPlaceWithThePinnedJar() {
+        val arm = LibrarySelector(Platform("linux", "arm64", "6.8")).select(withLwjglNatives).classpath
+
+        val path = "org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux-arm64.jar"
+        val pinned = Artifact(path, "101c753b129dbdeed565798d259b2b9544ef3878", 126343, "https://repo.maven.apache.org/maven2/$path")
+        assertEquals(listOf(artifact("a.jar"), pinned, artifact("b.jar")), arm)
+    }
+
+    @Test
+    fun linuxX8664KeepsTheListedLwjglNative() {
+        assertEquals(listOf("a.jar", lwjglNatives, "b.jar"), linux.select(withLwjglNatives).classpath.map { it.path })
+    }
+
     @Test
     fun libraryWithoutDownloadsIsSkipped() {
         assertEquals(LibrarySelection(emptyList(), emptyList()), linux.select(listOf(Library("local:only:1"))))

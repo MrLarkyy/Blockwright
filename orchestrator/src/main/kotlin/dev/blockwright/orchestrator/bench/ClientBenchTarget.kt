@@ -34,6 +34,7 @@ class ClientBenchTarget(
     private val agentJar: Path,
     private val cacheRoot: Path,
     private val artefactDir: Path? = null,
+    private val clientJava: Path? = null,
 ) : BenchTarget {
     private val policy = DownloadPolicy()
     private val transport = JdkHttpTransport(policy)
@@ -80,6 +81,7 @@ class ClientBenchTarget(
             username = name,
             artifactDir = workDir.resolve(name),
             control = expected?.first,
+            javaExecutable = clientJava,
         )
         val process = try {
             launcher.launch(config)

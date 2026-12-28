@@ -11,6 +11,11 @@ Status: early development.
 The Minecraft client is downloaded from Mojang at runtime into your local cache; Blockwright never ships it.
 Blockwright is not an official Minecraft product and is not affiliated with Mojang or Microsoft.
 
+## License
+
+Blockwright is licensed under the [Apache License 2.0](LICENSE). Every package carries the notices of the third-party
+software and the Java runtime it bundles. Nothing from Mojang is included.
+
 ## Build
 
 Gradle runs on JDK 17 or newer; the JDK 25 toolchain is found locally or downloaded automatically. Modules: `protocol`, `launcher`, `agent`,

@@ -54,6 +54,12 @@ jobs:
           - os: windows-latest
             task: bundledDistZip
             archive: zip
+          - os: ubuntu-24.04-arm
+            task: bundledDistTar
+            archive: tar.gz
+          - os: macos-latest
+            task: bundledDistTar
+            archive: tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -75,10 +81,19 @@ jobs:
           path: cli/build/distributions/*.${{ matrix.archive }}
           if-no-files-found: error
 
-  # No Java anywhere: a container without it on Linux, a PATH stripped of every Java on Windows.
+  # No Java anywhere: a container without it on Linux, a PATH stripped of every Java on Windows. macOS always has the
+  # /usr/bin/java stub, so the smoke script shadows it there and fails if the bundle ever calls it.
   package-smoke-linux:
     needs: package
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            classifier: linux-x64
+          - os: ubuntu-24.04-arm
+            classifier: linux-arm64
+    runs-on: ${{ matrix.os }}
     container: ubuntu:24.04
     timeout-minutes: 15
     steps:
@@ -86,11 +101,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: blockwright-ubuntu-latest
+          name: blockwright-${{ matrix.os }}
           path: dist
       - run: |
           mkdir bundle
-          tar -xzf dist/*.tar.gz -C bundle --strip-components=1
+          tar -xzf dist/*-${{ matrix.classifier }}.tar.gz -C bundle --strip-components=1
           bash .github/scripts/smoke-cli.sh bundle
 
   package-smoke-windows:
@@ -111,8 +126,28 @@ jobs:
           PATH=$(echo "$PATH" | tr ':' '\012' | grep -v -i -E 'jdk|java|temurin|jvm' | paste -sd:)
           export PATH
           mkdir bundle
-          unzip -q dist/*.zip -d bundle
+          # The runner's Git Bash has no unzip and its GNU tar cannot read zip; Windows' own tar can.
+          "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C bundle
           bash .github/scripts/smoke-cli.sh bundle/*
+
+  package-smoke-macos:
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: blockwright-macos-latest
+          path: dist
+      - run: |
+          unset "${!JAVA_HOME@}" JDK_HOME
+          mkdir bundle
+          tar -xzf dist/*-macos-arm64.tar.gz -C bundle --strip-components=1
+          bash .github/scripts/smoke-cli.sh bundle
 
   bench:
     needs: build
@@ -168,17 +203,18 @@ jobs:
             server-runner/build/reports/tests
             server-runner/build/blockwright-artifacts
 
-  # Real 26.3 clients against a real Paper server: same EULA gate as server-integration. Windows and Linux start the
-  # logic client without any display; Linux also runs the parity reference (a real GL window) on a virtual Xorg
-  # display with Mesa's llvmpipe, where a missing display fails instead of skipping. The steps after the first run
-  # even when an earlier one failed (the job still fails), so a parity failure never hides the bench numbers; they go
-  # to the job summary. The snapshot steps (Linux) render through a virtual display too and upload the screenshots.
+  # Real 26.3 clients against a real Paper server: same EULA gate as server-integration. Every platform we package
+  # starts the logic client without any display; Linux (x64 and ARM64, the display steps are gated on runner.os) also
+  # runs the parity reference (a real GL window) on a virtual Xorg display with Mesa's llvmpipe, where a missing
+  # display fails instead of skipping. The steps after the first run even when an earlier one failed (the job still
+  # fails), so a parity failure never hides the bench numbers; they go to the job summary. The logic benches skip
+  # macOS. The snapshot steps (Linux) render through a virtual display too and upload the screenshots.
   client-integration:
     if: github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -230,11 +266,11 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: ./gradlew :launcher:integrationTest --tests '*MovementParity*' -Pblockwright.acceptEula=true -Pblockwright.requireParity=true --console=plain --no-daemon
       - name: Bench the logic profile
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
         run: ./gradlew :orchestrator:bench -Pbench.profile=logic -Pblockwright.acceptEula=true --console=plain --no-daemon
-      # The same bench with the bundled runtime as the JVM that launches the clients: what users get, against the budgets.
+      # The same bench with the clients on the bundled runtime: what users get, against the budgets.
       - name: Bench the logic profile on the bundled runtime
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
         run: |
           if [ -d orchestrator/build/reports/bench ]; then rm -rf orchestrator/build/reports/bench-system-java; mv orchestrator/build/reports/bench orchestrator/build/reports/bench-system-java; fi
           ./gradlew :cli:installBundledDist --console=plain --no-daemon

@@ -6,6 +6,7 @@ import dev.blockwright.launcher.launch.ClientProcess
 import dev.blockwright.launcher.launch.LaunchProfile
 import dev.blockwright.launcher.launch.RealClients
 import dev.blockwright.protocol.CloseCodes
+import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.StatusLines
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Attack

@@ -58,7 +58,8 @@ slot tooltip are set for that frame and put back after it). The control protocol
 All cuts are in the agent, each a thin mixin that calls Kotlin, and are active only with `-Dblockwright.profile=logic`:
 
 - **Window and display**: Minecraft 26.3 uses SDL3. Right before `SDL_Init` the agent selects SDL's `dummy` video and
-  audio drivers, so a window exists without a display server, GL driver or audio device (Windows and Linux).
+  audio drivers, so a window exists without a display server, GL driver or audio device (Windows, Linux and macOS).
+  The dummy driver creates no Cocoa application, so the agent also skips Minecraft's macOS window menu edit.
 - **GPU**: Minecraft's backend list (`PreferredGraphicsApi.getBackendsToTry`) is replaced by the agent's
   `NoopGpuBackend`: a hidden dummy window and a `GpuDevice` that keeps sizes and formats but compiles no shader and
   draws nothing. The swapchain is never acquired, so nothing is presented.
@@ -128,6 +129,13 @@ cache's `libraries/` with the usual limits and kept only when SHA-1 and size mat
 those two hosts besides Mojang's. `ClientLauncher.prepare()` does that download ahead of time (the bench calls it
 before anything is timed); a launch after it only verifies the cached jars. Versions live in `gradle/libs.versions.toml` (`minecraft`, `fabric-loader`,
 `sponge-mixin`, `asm`).
+
+## Linux ARM64 natives
+
+Version JSONs list LWJGL natives for x86_64 Linux only. On Linux ARM64 the launcher uses the stock LWJGL
+`natives-linux-arm64` jars from Maven Central instead, pinned by the launcher build (`linux-arm64-natives.json`: path,
+URL, SHA-1, size; `lwjgl` in `gradle/libs.versions.toml`) and cached and verified like the other libraries. They are
+never part of a package. A version with another LWJGL version or module fails to resolve there, naming the library.
 
 ## Checks before launch
 
@@ -230,8 +238,9 @@ skipped without one, unless `-Pblockwright.requireParity=true` makes that a fail
 by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
 it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
 expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
-of them is reported as skipped. In CI the `client-integration` job runs them on Windows and Linux only on a manual
-`workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg display (dummy driver, every
-GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software renderer, using the sRGB
-fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator and the `snapshot` bench
-on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and uploads the screenshots.
+of them is reported as skipped. In CI the `client-integration` job runs them on Windows x64, Linux x64, Linux ARM64 and
+macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
+display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
+renderer, using the sRGB fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator
+and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
+uploads the screenshots. macOS runs no parity, snapshot or bench step.
