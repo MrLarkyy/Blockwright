@@ -126,7 +126,8 @@ jobs:
           PATH=$(echo "$PATH" | tr ':' '\012' | grep -v -i -E 'jdk|java|temurin|jvm' | paste -sd:)
           export PATH
           mkdir bundle
-          unzip -q dist/*.zip -d bundle
+          # The runner's Git Bash has no unzip and its GNU tar cannot read zip; Windows' own tar can.
+          "$SYSTEMROOT/System32/tar.exe" -xf dist/*.zip -C bundle
           bash .github/scripts/smoke-cli.sh bundle/*
 
   package-smoke-macos:
