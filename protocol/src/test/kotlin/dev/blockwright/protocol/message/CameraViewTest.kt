@@ -29,11 +29,4 @@ class CameraViewTest {
         )
         refused.forEach { build -> assertThrows(IllegalArgumentException::class.java) { build() } }
     }
-
-    @Test
-    fun `the limits themselves are accepted`(): Unit {
-        CameraView(FREE, 256.0, -256.0, 256.0, relative = true, yaw = -360f, pitch = 90f, roll = -180f, fov = 10f)
-        CameraView(FREE, 30_000_000.0, 0.0, -30_000_000.0)
-        CameraView(THIRD_PERSON_BACK, fov = 150f)
-    }
 }

@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.core.BlockPos
+import net.minecraft.world.inventory.Slot
 import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.phys.AABB
@@ -26,6 +27,7 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     private val loaded = AtomicBoolean()
     private var saved: Saved? = null
     private var savedCameraType: CameraType? = null
+    private var savedHover: SavedHover? = null
 
     override val directory: Path get() = client().gameDirectory.toPath().resolve(DIRECTORY)
 
@@ -41,8 +43,9 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     override val overlayShown: Boolean get() = client().gui.overlay() != null
 
     override fun prepare(request: ScreenshotRequest) {
-        val camera = request.camera ?: return
         val minecraft = client()
+        parkCursor(minecraft)
+        val camera = request.camera ?: return
         if (savedCameraType == null) savedCameraType = minecraft.options.cameraType
         // third person draws the body and no first-person hand, which a free camera needs too
         minecraft.options.cameraType = when (camera.mode) {
@@ -54,7 +57,24 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
         place(minecraft, camera)
     }
 
+    /**
+     * No frame of a capture may see the real mouse. The hovered slot is set aside, not hovered away from: a screen that
+     * sees its hover end tells the server so (a bundle does).
+     */
+    private fun parkCursor(minecraft: Minecraft) {
+        val screen = minecraft.gui.screen() as? AbstractContainerScreen<*>
+        if (screen != null) {
+            val accessor = screen as AbstractContainerScreenAccessor
+            savedHover = SavedHover(accessor, accessor.blockwrightHoveredSlot())
+            accessor.blockwrightSetHoveredSlot(null)
+        }
+        CaptureOverrides.cursor = OFF_SCREEN
+    }
+
     override fun restore() {
+        CaptureOverrides.cursor = null
+        savedHover?.let { it.screen.blockwrightSetHoveredSlot(it.slot) }
+        savedHover = null
         CaptureOverrides.pose = null
         CaptureOverrides.fov = null
         val before = savedCameraType ?: return
@@ -160,7 +180,10 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
 
     private class Saved(val width: Int, val height: Int, val hudHidden: Boolean, val tabKeyDown: Boolean)
 
+    private class SavedHover(val screen: AbstractContainerScreenAccessor, val slot: Slot?)
+
     private companion object {
+        val OFF_SCREEN = Pair(-10_000.0, -10_000.0)
         const val DIRECTORY = "blockwright-screenshots"
         const val SLOT_CENTER = 8
         const val CHUNK_SHIFT = 4

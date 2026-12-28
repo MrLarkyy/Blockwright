@@ -31,10 +31,4 @@ class ScreenshotViewTest {
     fun `a gui scale that leaves less than 320x240 scaled pixels is refused`(width: Int, height: Int, scale: Int) {
         assertThrows<IllegalArgumentException> { Screenshot(1, width, height, ScreenshotView(guiScale = scale)) }
     }
-
-    @ParameterizedTest
-    @CsvSource("640, 480, 2", "16, 16, 1")
-    fun `a gui scale the image has room for is accepted`(width: Int, height: Int, scale: Int) {
-        Screenshot(1, width, height, ScreenshotView(guiScale = scale))
-    }
 }

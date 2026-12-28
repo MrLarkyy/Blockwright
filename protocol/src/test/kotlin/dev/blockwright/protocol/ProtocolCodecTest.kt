@@ -112,6 +112,13 @@ class ProtocolCodecTest {
             """{"type":"screenshot","id":44,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"third_person_front","relative":false,"fov":90.0}}""",
         Screenshot(45, camera = CameraView(CameraMode.FREE, 1.5, 64.0, -2.0, true, 90f, -30f, 15f)) to
             """{"type":"screenshot","id":45,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":1.5,"y":64.0,"z":-2.0,"relative":true,"yaw":90.0,"pitch":-30.0,"roll":15.0}}""",
+        // the limits of the camera and of the gui scale are themselves accepted
+        Screenshot(47, camera = CameraView(CameraMode.FREE, 256.0, -256.0, 256.0, true, -360f, 90f, -180f, 10f)) to
+            """{"type":"screenshot","id":47,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":256.0,"y":-256.0,"z":256.0,"relative":true,"yaw":-360.0,"pitch":90.0,"roll":-180.0,"fov":10.0}}""",
+        Screenshot(48, camera = CameraView(CameraMode.FREE, 30_000_000.0, 0.0, -30_000_000.0)) to
+            """{"type":"screenshot","id":48,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":3.0E7,"y":0.0,"z":-3.0E7,"relative":false}}""",
+        Screenshot(49, 16, 16, ScreenshotView(guiScale = 1), CameraView(CameraMode.THIRD_PERSON_BACK, fov = 150f)) to
+            """{"type":"screenshot","id":49,"width":16,"height":16,"view":{"hud":false,"tabList":false,"screen":true,"guiScale":1},"camera":{"mode":"third_person_back","relative":false,"fov":150.0}}""",
         ErrorMessage(ErrorCode.CAMERA_UNAVAILABLE, "the camera is inside a block", 46) to
             """{"type":"error","code":"camera_unavailable","message":"the camera is inside a block","id":46}""",
         ScreenshotTaken(41, 640, 360, 1234, 3, 17, true) to

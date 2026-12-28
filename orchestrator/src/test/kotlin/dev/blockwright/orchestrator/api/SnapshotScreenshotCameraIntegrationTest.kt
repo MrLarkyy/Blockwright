@@ -20,6 +20,8 @@ import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The free camera against a real client: seen from the front, the side and above the player's own armour and held block
@@ -55,8 +57,7 @@ class SnapshotScreenshotCameraIntegrationTest {
 
                 // the first shot reloads the render assets and may be taken before the server has sent every chunk
                 shot(api, id, kept, "warm-up", "")
-                Thread.sleep(CHUNKS_MILLIS)
-                val firstPerson = shot(api, id, kept, "first-person", "")
+                val firstPerson = settledShot(api, id, kept)
                 val front = shot(api, id, kept, "front", free(x = 0, y = 0, z = 3, yaw = yaw + 180, pitch = 0))
                 val side = shot(api, id, kept, "side", free(x = 3, y = 0, z = 0, yaw = yaw - 90, pitch = 0))
                 val above = shot(api, id, kept, "above", free(x = 0, y = 3, z = 0, yaw = yaw, pitch = 90))
@@ -80,7 +81,7 @@ class SnapshotScreenshotCameraIntegrationTest {
                 assertTrue("camera_unavailable" in String(buried.body()), String(buried.body()))
                 assertEquals(before, pose(api, id), "the captures moved or turned the player")
                 // only near ground: the sky has drifting clouds and the horizon depends on the far chunks
-                val changed = differingInLowerThird(firstPerson, afterwards)
+                val changed = differing(firstPerson, afterwards, HEIGHT * 2 / 3 until HEIGHT)
                 assertTrue(changed < WIDTH * HEIGHT / 3 / 50, "the normal view was not restored, $changed pixels differ")
 
                 assertEquals(202, api.call("DELETE", "/v0/sessions/$id").statusCode())
@@ -111,6 +112,7 @@ class SnapshotScreenshotCameraIntegrationTest {
     private fun shot(api: IntegrationApi, id: String, kept: Path, name: String, camera: String): BufferedImage {
         val response = api.screenshot(id, "width=$WIDTH&height=$HEIGHT$camera")
         assertEquals(200, response.statusCode(), String(response.body()))
+        println("$name: Blockwright-Complete=${response.headers().firstValue("Blockwright-Complete").orElse("absent")}")
         Files.write(kept.resolve("$name.png"), response.body())
         return checkNotNull(ImageIO.read(ByteArrayInputStream(response.body()))) { "$name is not an image" }
     }
@@ -123,8 +125,24 @@ class SnapshotScreenshotCameraIntegrationTest {
 
     private fun isHeld(c: Color): Boolean = c.red > 50 && c.green < c.red * 2 / 5 && c.blue < c.red * 2 / 5
 
-    private fun differingInLowerThird(a: BufferedImage, b: BufferedImage): Int =
-        (a.height * 2 / 3 until a.height).sumOf { y ->
+    /**
+     * The first-person shot once the server's chunks are in: two shots in a row agree on the ground up to the horizon
+     * (the middle row at pitch 0); the sky above it has drifting clouds.
+     */
+    private fun settledShot(api: IntegrationApi, id: String, kept: Path): BufferedImage {
+        val horizon = HEIGHT / 2 until HEIGHT * 2 / 3
+        val started = TimeSource.Monotonic.markNow()
+        var previous = shot(api, id, kept, "first-person", "")
+        while (true) {
+            val next = shot(api, id, kept, "first-person", "")
+            if (differing(previous, next, horizon) < WIDTH * horizon.count() / 100) return next
+            check(started.elapsedNow() < SETTLE_TIMEOUT) { "the horizon did not settle" }
+            previous = next
+        }
+    }
+
+    private fun differing(a: BufferedImage, b: BufferedImage, rows: IntRange): Int =
+        rows.sumOf { y ->
             (0 until a.width).count { x ->
                 val one = Color(a.getRGB(x, y))
                 val two = Color(b.getRGB(x, y))
@@ -140,6 +158,6 @@ class SnapshotScreenshotCameraIntegrationTest {
         const val HELD_PIXELS = 50
         const val COLOUR_NOISE = 24
         const val STONE_BEHIND = 6
-        const val CHUNKS_MILLIS = 5_000L
+        val SETTLE_TIMEOUT = 60.seconds
     }
 }
