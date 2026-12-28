@@ -1,0 +1,198 @@
+Third-party software in the Blockwright packages
+=================================================
+
+Blockwright is licensed under the Apache License, Version 2.0 (file LICENSE).
+
+No file from Mojang is included in any package. The Minecraft client is downloaded from Mojang into your local cache
+when it is first used. Blockwright is not an official Minecraft product and is not affiliated with Mojang or Microsoft.
+
+The components below are distributed unmodified, in lib/ or nested in agent/blockwright-agent.jar. "Jars" names each
+jar without its version. Apache-2.0 components are covered by the text in LICENSE; other licence texts are in
+licenses/.
+
+
+Components
+----------
+
+Jars: annotations
+  Project:   https://github.com/JetBrains/java-annotations
+  Licence:   Apache-2.0
+  Copyright: Copyright 2000-2021 JetBrains s.r.o.
+
+Jars: config
+  Project:   https://github.com/lightbend/config
+  Licence:   Apache-2.0
+  Copyright: Copyright (C) 2011-2015 Typesafe Inc.
+
+Jars: json-schema-validator-jvm
+  Project:   https://github.com/OptimumCode/json-schema-validator
+  Licence:   MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2023 Oleg Smirnov
+
+Jars: karacteristics-jvm
+  Project:   https://github.com/OptimumCode/Karacteristics
+  Licence:   MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2024 Oleg Smirnov
+
+Jars: kaml-jvm
+  Project:   https://github.com/charleskorn/kaml
+  Licence:   Apache-2.0
+  Copyright: Copyright 2018-2023 Charles Korn.
+
+Jars: kotlin-codepoints-jvm
+  Project:   https://github.com/cketti/kotlin-codepoints
+  Licence:   MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2023 cketti
+
+Jars: kotlin-logging-jvm
+  Project:   https://github.com/oshai/kotlin-logging
+  Licence:   Apache-2.0
+  Copyright: Copyright 2018 Ohad Shai
+
+Jars: kotlin-reflect, kotlin-stdlib, kotlin-stdlib-jdk7, kotlin-stdlib-jdk8
+  Project:   https://github.com/JetBrains/kotlin
+  Licence:   Apache-2.0
+  Copyright: Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
+  The standard library contains code derived from other projects:
+    GWT, Copyright 2007-08 Google Inc. (Apache-2.0)
+    Guava, Copyright 2011 The Guava Authors (Apache-2.0)
+    ThreeTen backport, Copyright (c) 2007-present Stephen Colebourne & Michael Nascimento Santos
+      (licenses/BSD-3-Clause-threetenbp.txt)
+    Boost special math functions, Copyright Eric Ford & Hubert Holin 2001 (licenses/BSL-1.0.txt)
+
+Jars: kotlin-sdk-core-jvm, kotlin-sdk-server-jvm
+  Project:   https://github.com/modelcontextprotocol/kotlin-sdk
+  Licence:   Apache-2.0; contributions not yet relicensed remain MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2024-2026 Model Context Protocol a Series of LF Projects, LLC.
+
+Jars: kotlinx-collections-immutable-jvm
+  Project:   https://github.com/Kotlin/kotlinx.collections.immutable
+  Licence:   Apache-2.0
+  Copyright: Copyright 2016-2026 JetBrains s.r.o.
+
+Jars: kotlinx-coroutines-core-jvm, kotlinx-coroutines-jdk8, kotlinx-coroutines-slf4j
+  Project:   https://github.com/Kotlin/kotlinx.coroutines
+  Licence:   Apache-2.0
+  Copyright: Copyright 2016-2025 JetBrains s.r.o and contributors
+
+Jars: kotlinx-datetime-jvm
+  Project:   https://github.com/Kotlin/kotlinx-datetime
+  Licence:   Apache-2.0
+  Copyright: Copyright 2019-2024 JetBrains s.r.o. and contributors
+  Its date and time calculations are based on the ThreeTen backport project
+  (licenses/BSD-3-Clause-threetenbp.txt).
+
+Jars: kotlinx-io-bytestring-jvm, kotlinx-io-core-jvm
+  Project:   https://github.com/Kotlin/kotlinx-io
+  Licence:   Apache-2.0
+  Copyright: Copyright 2017-2023 JetBrains s.r.o and respective authors and developers
+
+Jars: kotlinx-serialization-cbor-jvm, kotlinx-serialization-core-jvm, kotlinx-serialization-json-io-jvm,
+      kotlinx-serialization-json-jvm
+  Project:   https://github.com/Kotlin/kotlinx.serialization
+  Licence:   Apache-2.0
+  Copyright: Copyright 2017-2019 JetBrains s.r.o and respective authors and developers
+
+Jars: atomicfu-jvm
+  Project:   https://github.com/Kotlin/kotlinx-atomicfu
+  Licence:   Apache-2.0
+  Copyright: Copyright 2017 JetBrains s.r.o and respective authors and developers
+
+Jars: ktor-client-core-jvm, ktor-events-jvm, ktor-http-cio-jvm, ktor-http-jvm, ktor-io-jvm, ktor-network-jvm,
+      ktor-openapi-schema-jvm, ktor-serialization-jvm, ktor-serialization-kotlinx-json-jvm,
+      ktor-serialization-kotlinx-jvm, ktor-server-auth-api-key-jvm, ktor-server-auth-jvm, ktor-server-cio-jvm,
+      ktor-server-content-negotiation-jvm, ktor-server-core-jvm, ktor-server-csrf-jvm,
+      ktor-server-routing-openapi-jvm, ktor-server-sessions-jvm, ktor-server-sse-jvm, ktor-server-status-pages-jvm,
+      ktor-server-websockets-jvm, ktor-sse-jvm, ktor-utils-jvm, ktor-websocket-serialization-jvm,
+      ktor-websockets-jvm
+  Project:   https://github.com/ktorio/ktor
+  Licence:   Apache-2.0
+  Copyright: Copyright 2014-2026 JetBrains s.r.o and contributors
+
+Jars: normalize-jvm
+  Project:   https://github.com/Doist/doistx-normalize
+  Licence:   MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2021-2023 Doist
+
+Jars: okio-jvm
+  Project:   https://github.com/square/okio
+  Licence:   Apache-2.0
+  Copyright: Copyright 2013 Square, Inc.
+
+Jars: slf4j-api, slf4j-nop
+  Project:   https://github.com/qos-ch/slf4j
+  Licence:   MIT (licenses/MIT.txt)
+  Copyright: Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland). All rights reserved.
+
+Jars: snakeyaml-engine
+  Project:   https://github.com/snakeyaml/snakeyaml-engine
+  Licence:   Apache-2.0
+  Copyright: Copyright (c) 2018, SnakeYAML
+
+Jars: snakeyaml-engine-kmp-jvm
+  Project:   https://github.com/krzema12/snakeyaml-engine-kmp
+  Licence:   Apache-2.0
+  Copyright: Copyright (c) 2018, SnakeYAML
+  It contains code from kotlin-codepoints, Copyright (c) 2023 cketti (licenses/MIT.txt).
+
+Jars: uri-jvm
+  Project:   https://github.com/eygraber/uri-kmp
+  Licence:   Apache-2.0
+  Copyright: Copyright 2007 The Android Open Source Project, Copyright 2022 Eliezer Graber
+
+Jars: urlencoder-lib-jvm
+  Project:   https://github.com/ethauvin/urlencoder
+  Licence:   Apache-2.0
+  Copyright: Copyright 2001-2024 the original author or authors.
+
+Jars: webp-imageio
+  Project:   https://github.com/sejda-pdf/webp-imageio
+  Licence:   Apache-2.0
+  Copyright: Copyright 2016 Luciad
+  Its native libraries contain libwebp (https://chromium.googlesource.com/webm/libwebp),
+  Copyright (c) 2010, Google Inc. (licenses/BSD-3-Clause-libwebp.txt).
+
+Jars: fabric-language-kotlin
+  Project:   https://github.com/FabricMC/fabric-language-kotlin
+  Licence:   Apache-2.0
+  Copyright: Copyright 2016 FabricMC
+
+
+NOTICE files
+------------
+
+Kotlin:
+  Kotlin Compiler
+  Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
+
+kotlinx.coroutines:
+  kotlinx.coroutines library.
+  Copyright 2016-2025 JetBrains s.r.o and contributors
+
+kotlinx.serialization:
+  kotlinx.serialization library.
+  Copyright 2017-2019 JetBrains s.r.o and respective authors and developers
+
+kotlinx-io:
+  kotlinx-io library.
+  Copyright 2017-2023 JetBrains s.r.o and respective authors and developers
+
+kotlinx-atomicfu:
+  kotlinx.atoimcfu library.
+  Copyright 2017 JetBrains s.r.o and respective authors and developers
+
+webp-imageio:
+  Luciad WebP Image I/O support library
+  Copyright 2016 Luciad
+
+  This product includes software developed at
+  Luciad (http://www.luciad.com).
+
+
+Java runtime
+------------
+
+The packages that have a runtime/ folder contain a Java runtime built from OpenJDK. It is licensed under the GNU
+General Public License, version 2, with the Classpath Exception. The licence texts and the notices of the code inside
+it are in runtime/legal/, and runtime/release names its version. The packages built by our CI use Eclipse Temurin;
+its source is available from https://adoptium.net/temurin/releases/ and https://github.com/adoptium.

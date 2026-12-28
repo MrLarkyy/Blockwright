@@ -52,6 +52,11 @@ class BundledDistributionTest {
     }
 
     @Test
+    fun theRuntimeKeepsItsLicenceTexts() {
+        assertTrue(Files.isRegularFile(install.resolve("runtime/legal/java.base/LICENSE")))
+    }
+
+    @Test
     @EnabledOnOs(OS.LINUX, OS.MAC)
     fun theScriptsAndTheRuntimeLauncherAreExecutable() {
         listOf("bin/blockwright", "runtime/bin/java", "runtime/lib/jspawnhelper")

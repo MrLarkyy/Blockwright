@@ -7,6 +7,8 @@ ktor = "3.6.2"
 # The client version the agent is built against; the launcher refuses an agent jar built for another one.
 swagger-parser = "2.1.49"
 minecraft = "26.3"
+# Must equal the LWJGL of the pinned Minecraft version: the launcher pins its Linux ARM64 natives, which Mojang lists none of.
+lwjgl = "3.4.3"
 fabric-loader = "0.20.1"
 fabric-loom = "1.19.4"
 fabric-language-kotlin = "1.14.2+kotlin.2.4.21"

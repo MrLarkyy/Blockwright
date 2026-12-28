@@ -90,6 +90,7 @@ object RealClients {
         trace = trace,
         control = control,
         keepRunDir = System.getProperty("blockwright.it.keepRunDir") == "true",
+        javaExecutable = System.getProperty("blockwright.it.javaHome")?.let { JavaRuntime.executableIn(Path.of(it)) },
     )
 
     fun isAlive(pid: Long): Boolean = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
