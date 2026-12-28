@@ -8,6 +8,7 @@ import dev.blockwright.agent.control.LevelLoadReporter
 import dev.blockwright.agent.control.OptionsMoveKeys
 import dev.blockwright.agent.control.SystemMessages
 import dev.blockwright.agent.display.SrgbFallback
+import dev.blockwright.agent.logic.BodyChunks
 import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
 import dev.blockwright.agent.logic.LogicCuts
@@ -35,7 +36,6 @@ import org.lwjgl.sdl.SDLVideo
  * lines in every launcher profile.
  */
 object AgentHooks {
-    private const val CHUNK_SHIFT = 4
     private val cutsNonRender: Boolean get() = Agent.profile.cutsNonRender
     private val cutsGpu: Boolean get() = Agent.profile.cutsGpu
     private val capturing: Boolean get() = Agent.capture?.active == true
@@ -139,10 +139,15 @@ object AgentHooks {
     @JvmStatic
     fun cutsParticles(): Boolean = cutsNonRender
 
-    /** In logic and snapshot the level is ready once the chunk under the player arrived; there is no section to compile. */
+    /** In logic and snapshot the level is ready once the chunks under the player arrived; there is no section to compile. */
     @JvmStatic
-    fun playerChunkReceived(level: ClientLevel, player: LocalPlayer): Boolean =
-        cutsNonRender && level.hasChunk(player.blockX shr CHUNK_SHIFT, player.blockZ shr CHUNK_SHIFT)
+    fun playerChunkReceived(level: ClientLevel, player: LocalPlayer): Boolean {
+        if (!cutsNonRender) return false
+        val box = player.boundingBox
+        // ClientLevel.hasChunk answers true for every chunk; only the chunk source knows what arrived. A player ticked
+        // before that falls through the missing ground and ends up inside it.
+        return BodyChunks.all(box.minX, box.maxX, box.minZ, box.maxZ, level.chunkSource::hasChunk)
+    }
 
     @JvmStatic
     fun onTickEnd(minecraft: Minecraft) = ClientTicker.onTickEnd(minecraft)

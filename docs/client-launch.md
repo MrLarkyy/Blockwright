@@ -71,8 +71,8 @@ All cuts are in the agent, each a thin mixin that calls Kotlin, and are active o
   `models/`, `blockstates/`, `items/`, `atlases/`, `sounds/` or `sounds.json` is counted (`assetReads`).
 - **Sound**: the sound engine never loads its library.
 - **Particles**: particles are not created (their sprites come from the atlases above).
-- **Loading screen**: the level counts as loaded once the chunk under the player arrived (vanilla waits for that
-  section to be compiled for rendering, which never happens).
+- **Loading screen**: the level counts as loaded once the chunks under the player arrived (vanilla waits for the
+  player's section to be compiled for rendering, which never happens).
 
 Never cut: ticks, physics and movement prediction, input handling, networking and anything else the server sees. The
 parity test below checks it.
