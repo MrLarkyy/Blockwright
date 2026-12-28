@@ -1,0 +1,67 @@
+# A task's own offline Paper server and headless-client API. Relative paths resolve against the project directory,
+# which is the repository root (`docker compose --project-directory <root> -f docker/compose.task.yml`), not docker/.
+x-hardening: &hardening
+  init: true
+  restart: "no"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  paper:
+    <<: *hardening
+    build:
+      context: ./docker/server
+    environment:
+      BW_TASK_ACCEPT_EULA: ${BW_TASK_ACCEPT_EULA:-false}
+    ports:
+      - "127.0.0.1:${BW_TASK_SERVER_PORT:?}:25565"
+    volumes:
+      - server-cache:/cache
+      - world:/world
+    stop_grace_period: 60s
+    mem_limit: 2g
+    healthcheck:
+      # The run directory is emptied at every start, so the log line is this start's; the open port covers the
+      # moment before that.
+      test: ["CMD", "bash", "-c", "grep -q 'Done (' /srv/run/logs/latest.log && exec 3<>/dev/tcp/127.0.0.1/25565"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+
+  api:
+    <<: *hardening
+    build:
+      context: ./docker/client
+      additional_contexts:
+        dist: ./cli/build/install/blockwright
+    command: [serve]
+    environment:
+      BLOCKWRIGHT_API_TOKEN: ${BW_TASK_API_TOKEN:?}
+    ports:
+      - "127.0.0.1:${BW_TASK_API_PORT:?}:8080"
+    volumes:
+      - client-cache:/cache
+    mem_limit: 3g
+    healthcheck:
+      # Through the forwarder, so that a dead one is unhealthy. The token goes to curl on stdin, never in argv.
+      test: ["CMD", "bash", "-c", "printf 'Authorization: Bearer %s\n' \"$$BLOCKWRIGHT_API_TOKEN\" | curl -fsS --max-time 4 -H @- -o /dev/null http://127.0.0.1:8080/v0/clients"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # One-shot command line (`run --rm cli run <scenario> --server paper:25565`). It runs the image built for `api`.
+  cli:
+    <<: *hardening
+    profiles: [cli]
+    image: ${COMPOSE_PROJECT_NAME:?}-api
+    pull_policy: never
+    volumes:
+      - client-cache:/cache
+    mem_limit: 2560m
+
+volumes:
+  server-cache:
+  world:
+  client-cache:

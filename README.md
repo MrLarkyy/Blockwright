@@ -49,3 +49,5 @@ or `$XDG_CACHE_HOME/blockwright`, else `~/.cache/blockwright` (Linux); never int
 
 Paper test servers: see [docs/server-runner.md](docs/server-runner.md); their real-server test runs with
 `./gradlew :server-runner:integrationTest -Pblockwright.acceptEula=true` (you accept the Minecraft EULA for that run).
+
+A Docker stack with a test server and a headless client: [docs/task-stack.md](docs/task-stack.md).
