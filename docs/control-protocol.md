@@ -103,7 +103,7 @@ when there were more); `start` and `length` mark the span of `text` an entry rep
 |---|---|---|
 | `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
 | `tabList` | `false` | the player list, as while its key is held; needs `hud` |
-| `screen` | `true` | the open screen, such as a container menu |
+| `screen` | `true` | the open screen, such as a container menu, drawn as if no mouse were over it |
 | `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
 | `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
 

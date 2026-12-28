@@ -63,7 +63,7 @@ What is drawn over the world is chosen by query parameters; without them the HUD
 |---|---|---|
 | `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
 | `tabList` | `false` | the player list; needs `hud` |
-| `screen` | `true` | the open screen, such as a container menu |
+| `screen` | `true` | the open screen, such as a container menu, drawn as if no mouse were over it |
 | `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
 | `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `409 no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
 
