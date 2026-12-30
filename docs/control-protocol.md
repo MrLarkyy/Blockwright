@@ -133,9 +133,12 @@ afterwards, whatever the outcome.
 
 A capture runs on the client thread, one at a time. The first one in a client reloads the render assets and the loading overlay has to be gone before the
 world counts as meshed. The whole capture is bounded by 100 s from the request (below the API's 120 s, so the answer, an image or an
-error, always arrives first; the reload and the meshing stop at 80 s). Nothing is drawn during the reload. It then renders frames until no section waits
-for meshing for 20 frames in a row, at most 300 frames or 80 s; `complete` is `false` when it gave up
-before that. The frame for the image is rendered at the requested size, read back and encoded on a separate thread (a
+error, always arrives first; the reload and the meshing stop at 80 s). Nothing is drawn during the reload. It then renders frames until the world is ready for 20 frames in a row, at most 300 frames or 80 s.
+Ready means: the game's occlusion graph is settled, nothing is queued for meshing, and no visible section of the
+received chunks is waiting to be meshed or uploaded, dirty, or still fading in (a section whose neighbour chunks the
+client has not received and that has no mesh yet does not count). The frame for the image is rendered at the requested
+size, and, because the resize rebuilds what is visible, the world has to be ready again for 2 frames in a row on the
+same frame and time bound. `complete` is `false` when either wait gave up. The frame is then read back and encoded on a separate thread (a
 readback that takes more than 600 frames fails with `internal_error`). `frames` counts the frames rendered since the request
 arrived, `framesTotal` all frames the client rendered since it started: between captures a snapshot client renders and
 presents nothing, so `framesTotal` of one capture equals `framesTotal - frames` of the next. A reply is `internal_error` when the

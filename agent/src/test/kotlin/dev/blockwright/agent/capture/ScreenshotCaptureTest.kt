@@ -40,7 +40,7 @@ class ScreenshotCaptureTest {
         pool.shutdownNow()
     }
 
-    private fun capture(encoder: Executor = Executor { it.run() }, limits: CaptureLimits = CaptureLimits(settleFrames = 1)): ScreenshotCapture {
+    private fun capture(encoder: Executor = Executor { it.run() }, limits: CaptureLimits = CaptureLimits(settleFrames = 1, imageFrames = 1)): ScreenshotCapture {
         host = FakeCaptureHost(dir.resolve("shots")).also { it.resourcesLoaded = true }
         return ScreenshotCapture(host, frames, encoder, limits) { now }
     }
@@ -180,6 +180,58 @@ class ScreenshotCaptureTest {
         host.deliver(FakeImage())
         frame(capture)
         assertFalse((replies.poll() as ScreenshotTaken).complete)
+    }
+
+    @Test
+    fun `the image is read back only after two ready frames at its size`(): Unit {
+        val capture = capture(limits = CaptureLimits(settleFrames = 1))
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        assertEquals(listOf("begin:640x360", "readback"), host.calls)
+    }
+
+    @Test
+    fun `a section pending at the image size restarts the ready streak`(): Unit {
+        val capture = capture(limits = CaptureLimits(settleFrames = 1))
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        host.sectionsBlocked = true
+        frame(capture)
+        host.sectionsBlocked = false
+        frame(capture)
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        assertEquals(listOf("begin:640x360", "readback"), host.calls)
+    }
+
+    @Test
+    fun `a world never ready at the image size is read back at frame 300 and flagged incomplete`(): Unit {
+        val capture = capture(limits = CaptureLimits(settleFrames = 1))
+        capture.begin()
+        frame(capture)
+        host.sectionsBlocked = true
+        repeat(298) { frame(capture) }
+        assertEquals(listOf("begin:640x360"), host.calls)
+        frame(capture)
+        assertEquals(listOf("begin:640x360", "readback"), host.calls)
+        host.deliver(FakeImage())
+        frame(capture)
+        assertFalse((replies.poll() as ScreenshotTaken).complete)
+    }
+
+    @Test
+    fun `an image size frame that is never rendered fails at the total deadline`(): Unit {
+        val capture = capture()
+        capture.begin()
+        frame(capture)
+        now = CaptureLimits().totalTimeoutMillis
+        frame(capture, rendered = false)
+        assertEquals(ErrorCode.INTERNAL_ERROR, (replies.poll() as ErrorMessage).code)
+        assertFalse(capture.active)
     }
 
     @Test
@@ -358,7 +410,7 @@ class ScreenshotCaptureTest {
     @ParameterizedTest
     @ValueSource(strings = ["reload failed", "meshing", "readback failed", "left the world"])
     fun `a capture that ends early restores the view`(end: String): Unit {
-        val capture = capture(limits = CaptureLimits(settleFrames = 1, maxReadbackFrames = 3))
+        val capture = capture(limits = CaptureLimits(settleFrames = 1, imageFrames = 1, maxReadbackFrames = 3))
         host.resourcesLoaded = end != "reload failed"
         capture.begin()
         endEarly(capture, end)
@@ -399,7 +451,7 @@ class ScreenshotCaptureTest {
 
     @Test
     fun `a readback that never arrives gives up`(): Unit {
-        val capture = capture(limits = CaptureLimits(settleFrames = 1, maxReadbackFrames = 3))
+        val capture = capture(limits = CaptureLimits(settleFrames = 1, imageFrames = 1, maxReadbackFrames = 3))
         capture.begin()
         frame(capture)
         frame(capture)

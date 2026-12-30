@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.RenderShape
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import org.slf4j.LoggerFactory
 import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
@@ -28,6 +29,9 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     private var saved: Saved? = null
     private var savedCameraType: CameraType? = null
     private var savedHover: SavedHover? = null
+    private val visibleSections = VisibleSections()
+    private var lastBlocker: String? = null
+    private val log = LoggerFactory.getLogger(MinecraftCaptureHost::class.java)
 
     override val directory: Path get() = client().gameDirectory.toPath().resolve(DIRECTORY)
 
@@ -38,14 +42,24 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
         return client().reloadResourcePacks().thenRun { loaded.set(true) }
     }
 
-    override fun sectionsReady(): Boolean = client().levelRenderer.hasRenderedAllSections()
+    override fun sectionsReady(): Boolean {
+        val blocker = visibleSections.blocker(client())
+        if (blocker != null && blocker != lastBlocker) log.debug("screenshot waits: {}", blocker)
+        lastBlocker = blocker
+        return blocker == null
+    }
 
     override val overlayShown: Boolean get() = client().gui.overlay() != null
 
     override fun prepare(request: ScreenshotRequest) {
         val minecraft = client()
         parkCursor(minecraft)
-        val camera = request.camera ?: return
+        request.camera?.let { apply(minecraft, it) }
+        // the game's own check for a stale graph does not see CaptureOverrides.fov
+        minecraft.levelRenderer.sectionOcclusionGraph().invalidate()
+    }
+
+    private fun apply(minecraft: Minecraft, camera: CameraView) {
         if (savedCameraType == null) savedCameraType = minecraft.options.cameraType
         // third person draws the body and no first-person hand, which a free camera needs too
         minecraft.options.cameraType = when (camera.mode) {

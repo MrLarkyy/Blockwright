@@ -90,9 +90,9 @@ first call of a session reloads the render assets and can take a minute; the cal
 by the orchestrator and is `501 unsupported_format` where the codec has no native library.
 
 Headers of the `200`: `Cache-Control: no-store`, `Blockwright-Frames` (frames rendered for this image),
-`Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`false` when the world was still
-being meshed at the give-up point, 300 frames or 80 s; `true` speaks only of the chunks the client had received, not of
-ones the server has not sent yet). How the image travels from the client: `control-protocol.md`. The MCP tool
+`Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`true`: every visible section of
+the received chunks was drawn and faded in; `false`: the world was still not ready at the give-up point, 300 frames or
+80 s; `true` speaks only of the chunks the client had received, not of ones the server has not sent yet). How the image travels from the client: `control-protocol.md`. The MCP tool
 `take_screenshot` returns it as image content.
 
 ## Identity

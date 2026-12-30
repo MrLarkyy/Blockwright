@@ -15,7 +15,10 @@ interface CaptureHost {
     /** Asks for the render assets and reloads the resources; completes when the reload finished. */
     fun reloadResources(): CompletableFuture<*>
 
-    /** The world around the player is meshed and visible */
+    /**
+     * A frame drawn now shows every visible section of the received chunks: the occlusion graph is settled, nothing is
+     * queued for meshing and no visible section is dirty, unmeshed or still fading in.
+     */
     fun sectionsReady(): Boolean
 
     /** A loading overlay is still drawn over the world (the reload future completes while it fades out). */

@@ -10,6 +10,7 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     val reload = CompletableFuture<Unit>()
     val calls = mutableListOf<String>()
     var sectionsReadyAfter = 0
+    var sectionsBlocked = false
     override var overlayShown = false
     var beginFailure: RuntimeException? = null
     var prepareFailure: RuntimeException? = null
@@ -21,7 +22,7 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
 
     override fun reloadResources(): CompletableFuture<*> = reload.also { calls += "reload" }
 
-    override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter
+    override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter && !sectionsBlocked
 
     override fun prepare(request: Screenshot) {
         prepared++

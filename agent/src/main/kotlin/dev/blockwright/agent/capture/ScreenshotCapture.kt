@@ -100,22 +100,42 @@ class ScreenshotCapture(
     }
 
     private fun mesh(current: Job) {
-        current.meshingFrames++
         // what is meshed answers for the camera only once frames were drawn from it
         val seen = current.request.camera == null || frames.total - current.meshingFrom >= CAMERA_FRAMES
-        current.readyFrames = if (seen && !host.overlayShown && host.sectionsReady()) current.readyFrames + 1 else 0
+        countFrame(current, seen)
         val ready = current.readyFrames >= limits.settleFrames
-        if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
+        if (ready || outOfBound(current)) {
             current.complete = ready
             current.rendering = true
+            current.readyFrames = 0
             host.beginRender(current.request)
             current.renderedFrom = frames.total
             current.phase = Phase.RENDERING
         }
     }
 
+    private fun countFrame(current: Job, seen: Boolean) {
+        current.meshingFrames++
+        current.readyFrames = if (seen && !host.overlayShown && host.sectionsReady()) current.readyFrames + 1 else 0
+    }
+
+    private fun outOfBound(current: Job): Boolean =
+        current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis
+
     private fun awaitRenderedFrame(current: Job) {
-        if (frames.total <= current.renderedFrom) return
+        if (frames.total <= current.renderedFrom) {
+            if (nowMillis() >= current.startedAt + limits.totalTimeoutMillis) fail(current, ErrorCode.INTERNAL_ERROR, "the frame was never rendered")
+            return
+        }
+        current.renderedFrom = frames.total
+        // meshing that already gave up takes the first frame
+        if (current.complete) {
+            countFrame(current, seen = true)
+            if (current.readyFrames < limits.imageFrames) {
+                if (!outOfBound(current)) return
+                current.complete = false
+            }
+        }
         current.phase = Phase.READBACK
         host.readback({ if (current.replied.get()) it.close() else current.image = it }, { current.readbackError = it })
     }
