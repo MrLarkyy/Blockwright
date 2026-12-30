@@ -39,7 +39,7 @@ Unknown fields are refused.
 | `runCommand` | `POST .../actions/command` `{command, feedbackTicks?}` (0-200, default 20) | 200 `{result:"done", status, feedback:[{text,key?}]}` |
 | `suggestCommand` | `POST .../actions/suggest` `{text}` (0-256 characters, no leading `/`) | 200 `{start, length, suggestions:[{text,tooltip?}], truncated}` |
 | `getPlayerState` | `GET .../state/player` | 200 position, motion, health, mode, dimension |
-| `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
+| `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}`, the chunks the client holds; empty about one second after death, when the client drops them |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
 | `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
 | `takeScreenshot` | `GET .../screenshot?width=&height=&format=&hud=&tabList=&screen=&guiScale=&tooltipSlot=&camera[...]=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`; the rest under Screenshots) | 200 the image (`image/png` or `image/webp`) |
