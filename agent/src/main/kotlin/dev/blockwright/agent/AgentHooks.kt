@@ -53,6 +53,11 @@ object AgentHooks {
         if (cutsGpu) HeadlessDisplay.configure()
     }
 
+    /** The API sets the rotation itself; a physical mouse over the grabbed window must not turn the player. */
+    @JvmStatic
+    @JvmOverloads
+    fun blocksMouseLook(profile: AgentProfile = Agent.profile): Boolean = profile.cutsNonRender
+
     /** The dummy video driver creates no Cocoa application, so macOS has no window menu to edit. */
     @JvmStatic
     @JvmOverloads

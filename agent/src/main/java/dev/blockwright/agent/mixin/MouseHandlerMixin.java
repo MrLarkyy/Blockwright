@@ -5,10 +5,18 @@ import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MouseHandler.class)
 abstract class MouseHandlerMixin {
+    @Inject(method = "turnPlayer(D)V", at = @At("HEAD"), cancellable = true)
+    private void blockwright$turn(CallbackInfo info) {
+        if (AgentHooks.blocksMouseLook()) {
+            info.cancel();
+        }
+    }
+
     @Inject(method = "getScaledXPos(Lcom/mojang/blaze3d/platform/Window;)D", at = @At("HEAD"), cancellable = true)
     private void blockwright$x(CallbackInfoReturnable<Double> info) {
         Double x = AgentHooks.cursorX();

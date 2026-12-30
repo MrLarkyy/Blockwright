@@ -10,4 +10,10 @@ class AgentHooksTest {
     fun `the macOS window menu call is skipped only where no real window exists`(profile: AgentProfile, skipped: Boolean) {
         assertEquals(skipped, AgentHooks.skipsWindowMenu(profile))
     }
+
+    @ParameterizedTest
+    @CsvSource("LOGIC, true", "SNAPSHOT, true", "REFERENCE, false", "NONE, false")
+    fun `the physical mouse is kept from turning the player only where the client is driven`(profile: AgentProfile, blocked: Boolean) {
+        assertEquals(blocked, AgentHooks.blocksMouseLook(profile))
+    }
 }
