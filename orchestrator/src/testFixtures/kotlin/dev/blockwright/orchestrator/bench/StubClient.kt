@@ -17,6 +17,8 @@ object StubClient {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        // The test JVM's headless property does not reach this child, and with a DISPLAY not every Linux has the X toolkit
+        System.setProperty("java.awt.headless", "true")
         val allocMib = args.indexOf("--alloc-mib").takeIf { it >= 0 }?.let { args[it + 1].toInt() } ?: 0
         memory = ByteArray(allocMib * 1024 * 1024)
         for (i in memory.indices step PAGE) memory[i] = 1
