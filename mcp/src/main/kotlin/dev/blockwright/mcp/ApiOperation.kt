@@ -11,6 +11,8 @@ data class ApiOperation(
     val pathTemplate: String,
     val pathParams: Set<String>,
     val queryParams: Set<String>,
+    /** The [queryParams] that are objects, sent as `name[key]=value`, with the keys each one takes. */
+    val deepObjectParams: Map<String, Set<String>>,
     val bodyParams: Set<String>,
     val hasBody: Boolean,
     val inputSchema: ToolSchema,

@@ -30,6 +30,16 @@ class IntegrationApi(private val server: ApiServer) {
         return http.send(request, HttpResponse.BodyHandlers.ofString()).also { answers += it.body() }
     }
 
+    /** A screenshot as raw bytes; [query] is the query string without the leading `?`. A first shot reloads the render assets. */
+    fun screenshot(id: String, query: String): HttpResponse<ByteArray> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${server.port}/v0/sessions/$id/screenshot?$query"))
+            .header("Authorization", "Bearer ${server.token.reveal()}")
+            .timeout(java.time.Duration.ofSeconds(SCREENSHOT_TIMEOUT_SECONDS))
+            .GET()
+            .build()
+        return http.send(request, HttpResponse.BodyHandlers.ofByteArray())
+    }
+
     fun json(path: String): JsonObject = Json.parseToJsonElement(call("GET", path).body()).jsonObject
 
     fun create(body: String): JsonObject {
@@ -70,6 +80,7 @@ class IntegrationApi(private val server: ApiServer) {
 
     private companion object {
         const val POLL_MILLIS = 500L
+        const val SCREENSHOT_TIMEOUT_SECONDS = 150L
     }
 }
 

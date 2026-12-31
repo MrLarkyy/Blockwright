@@ -24,10 +24,26 @@ class ToolInput private constructor(val path: String, val query: String, val bod
             for (name in operation.pathParams) {
                 path = path.replace("{$name}", encode(segment(name, given[name])))
             }
-            val query = operation.queryParams.mapNotNull { name -> present(given[name])?.let { "${encode(name)}=${encode(scalar(name, it))}" } }
+            val query = operation.queryParams.flatMap { name ->
+                val value = present(given[name]) ?: return@flatMap emptyList()
+                val keys = operation.deepObjectParams[name] ?: return@flatMap listOf(pair(name, scalar(name, value)))
+                deepObject(name, keys, value)
+            }
             val body = if (operation.hasBody) Json.encodeToString(JsonObject(given.filterKeys { it in operation.bodyParams })) else null
             return ToolInput(path, query.joinToString("&"), body)
         }
+
+        private fun deepObject(name: String, keys: Set<String>, value: JsonElement): List<String> {
+            val fields = value as? JsonObject ?: throw InvalidArgumentsException("the argument '$name' must be an object")
+            val unknown = fields.keys - keys
+            if (unknown.isNotEmpty()) throw InvalidArgumentsException("unknown arguments: ${unknown.sorted().joinToString { "$name.$it" }}")
+            val pairs = fields.mapNotNull { (key, field) -> present(field)?.let { pair("$name[$key]", scalar("$name.$key", it)) } }
+            // without a pair the API would not see the object at all and would answer as if none was given
+            if (pairs.isEmpty()) throw InvalidArgumentsException("the argument '$name' is empty")
+            return pairs
+        }
+
+        private fun pair(name: String, value: String) = "${encode(name)}=${encode(value)}"
 
         private fun segment(name: String, value: JsonElement?): String {
             val text = scalar(name, present(value) ?: throw InvalidArgumentsException("the argument '$name' is required"))

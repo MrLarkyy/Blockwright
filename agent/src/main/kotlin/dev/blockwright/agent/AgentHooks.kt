@@ -1,10 +1,14 @@
 package dev.blockwright.agent
 
 import com.mojang.renderpearl.api.device.GpuBackend
+import dev.blockwright.agent.capture.CameraPose
+import dev.blockwright.agent.capture.CameraResolver
+import dev.blockwright.agent.capture.CaptureOverrides
 import dev.blockwright.agent.control.LevelLoadReporter
 import dev.blockwright.agent.control.OptionsMoveKeys
 import dev.blockwright.agent.control.SystemMessages
 import dev.blockwright.agent.display.SrgbFallback
+import dev.blockwright.agent.logic.BodyChunks
 import dev.blockwright.agent.logic.HeadlessDisplay
 import dev.blockwright.agent.logic.HeadlessFrame
 import dev.blockwright.agent.logic.LogicCuts
@@ -20,6 +24,9 @@ import net.minecraft.network.protocol.common.ClientboundResourcePackPopPacket
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
 import net.minecraft.network.protocol.game.ClientboundLoginPacket
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket
+import net.minecraft.world.phys.AABB
+import org.joml.Quaternionf
+import org.joml.Vector3f
 import org.lwjgl.sdl.SDLVideo
 
 /**
@@ -29,7 +36,6 @@ import org.lwjgl.sdl.SDLVideo
  * lines in every launcher profile.
  */
 object AgentHooks {
-    private const val CHUNK_SHIFT = 4
     private val cutsNonRender: Boolean get() = Agent.profile.cutsNonRender
     private val cutsGpu: Boolean get() = Agent.profile.cutsGpu
     private val capturing: Boolean get() = Agent.capture?.active == true
@@ -46,6 +52,11 @@ object AgentHooks {
     fun beforeSdlInit() {
         if (cutsGpu) HeadlessDisplay.configure()
     }
+
+    /** The API sets the rotation itself; a physical mouse over the grabbed window must not turn the player. */
+    @JvmStatic
+    @JvmOverloads
+    fun blocksMouseLook(profile: AgentProfile = Agent.profile): Boolean = profile.cutsNonRender
 
     /** The dummy video driver creates no Cocoa application, so macOS has no window menu to edit. */
     @JvmStatic
@@ -65,6 +76,32 @@ object AgentHooks {
 
     @JvmStatic
     fun onFrameRendered() = Agent.frames.onRendered()
+
+    /** False while a capture's view leaves the open screen out. */
+    @JvmStatic
+    fun drawsScreen(): Boolean = !CaptureOverrides.hidesScreen
+
+    /** Null keeps the real mouse position. */
+    @JvmStatic
+    fun cursorX(): Double? = CaptureOverrides.cursor?.first
+
+    @JvmStatic
+    fun cursorY(): Double? = CaptureOverrides.cursor?.second
+
+    /** Null keeps the camera where the client put it. */
+    @JvmStatic
+    fun cameraPose(): CameraPose? = CaptureOverrides.pose
+
+    @JvmStatic
+    fun rollCamera(pose: CameraPose, rotation: Quaternionf, forwards: Vector3f, up: Vector3f, left: Vector3f) =
+        CameraResolver.roll(pose.roll, rotation, forwards, up, left)
+
+    /** The player's body is left out when the camera is inside it. */
+    @JvmStatic
+    fun showsBody(pose: CameraPose, body: AABB): Boolean = !body.contains(pose.x, pose.y, pose.z)
+
+    @JvmStatic
+    fun fieldOfView(own: Float): Float = CaptureOverrides.fov ?: own
 
     /** End of every frame loop pass, rendered or skipped: the capture state machine advances here. */
     @JvmStatic
@@ -112,10 +149,15 @@ object AgentHooks {
     @JvmStatic
     fun cutsParticles(): Boolean = cutsNonRender
 
-    /** In logic and snapshot the level is ready once the chunk under the player arrived; there is no section to compile. */
+    /** In logic and snapshot the level is ready once the chunks under the player arrived; there is no section to compile. */
     @JvmStatic
-    fun playerChunkReceived(level: ClientLevel, player: LocalPlayer): Boolean =
-        cutsNonRender && level.hasChunk(player.blockX shr CHUNK_SHIFT, player.blockZ shr CHUNK_SHIFT)
+    fun playerChunkReceived(level: ClientLevel, player: LocalPlayer): Boolean {
+        if (!cutsNonRender) return false
+        val box = player.boundingBox
+        // ClientLevel.hasChunk answers true for every chunk; only the chunk source knows what arrived. A player ticked
+        // before that falls through the missing ground and ends up inside it.
+        return BodyChunks.all(box.minX, box.maxX, box.minZ, box.maxZ, level.chunkSource::hasChunk)
+    }
 
     @JvmStatic
     fun onTickEnd(minecraft: Minecraft) = ClientTicker.onTickEnd(minecraft)

@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -54,8 +55,8 @@ class AgentControlIntegrationTest {
     private val policy = DownloadPolicy()
     private val ids = AtomicLong(1)
 
-    private fun <T : ControlMessage> AgentLink.ask(request: (Long) -> AgentRequest, type: Class<T>): T {
-        val reply = request(request(ids.getAndIncrement()), REPLY_TIMEOUT).get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
+    private fun <T : ControlMessage> AgentLink.ask(request: (Long) -> AgentRequest, type: Class<T>, timeout: Duration = REPLY_TIMEOUT): T {
+        val reply = request(request(ids.getAndIncrement()), timeout).get(timeout.inWholeSeconds, TimeUnit.SECONDS)
         return assertInstanceOf(type, reply, reply.toString())
     }
 
@@ -97,7 +98,8 @@ class AgentControlIntegrationTest {
                         assertEquals("logic", link.hello.profile)
                         assertTrue(link.hello.minecraftVersion.isNotBlank() && link.hello.agentVersion.isNotBlank(), link.hello.toString())
 
-                        link.ask(::GetCurrentScreen, CurrentScreen::class.java)
+                        // hello precedes the boot: requests are only answered once the client ticks
+                        link.ask(::GetCurrentScreen, CurrentScreen::class.java, RealClients.JOIN_TIMEOUT)
                         assertEquals(USER, joinedEvent.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS).player)
                         client.awaitJoined(RealClients.JOIN_TIMEOUT)
 
@@ -137,6 +139,35 @@ class AgentControlIntegrationTest {
                         link.close()
                         eventually("the client to stop") { if (client.isAlive) null else true }
                         consoleIsClean(Files.readString(client.stop().consoleLog))
+                    } finally {
+                        client.stop()
+                    }
+                }
+            }
+        }
+    }
+
+    /** The server withdraws a dead player's chunks, so listing the render distance anyway would report chunks the client dropped. */
+    @Test
+    fun aDeadPlayerOnTheDeathScreenListsNoChunks() {
+        val agent = RealClients.requireEulaAndAgent()
+        val version = RealClients.resolve()
+        val dir = RealClients.artefacts.resolve("control-dead")
+        RealClients.startServer("control-dead").use { server ->
+            AgentEndpoint().use { endpoint ->
+                val (control, future) = endpoint.expect()
+                JdkHttpTransport(policy).use { transport ->
+                    val client = RealClients.launcher(transport)
+                        .launch(RealClients.config(version, agent, server, LaunchProfile.LOGIC, USER, dir.resolve("client"), control = control))
+                    try {
+                        val link = future.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
+                        client.awaitJoined(RealClients.JOIN_TIMEOUT)
+                        eventually("chunks around the living player") { link.ask(::GetLoadedChunks, LoadedChunks::class.java).chunks.takeIf { it.size > 1 } }
+
+                        server.console("kill $USER")
+
+                        eventually("the death screen") { link.ask(::GetCurrentScreen, CurrentScreen::class.java).takeIf { it.screen == "DeathScreen" } }
+                        eventually("the dead player's chunk list to empty") { link.ask(::GetLoadedChunks, LoadedChunks::class.java).takeIf { it.chunks.isEmpty() } }
                     } finally {
                         client.stop()
                     }

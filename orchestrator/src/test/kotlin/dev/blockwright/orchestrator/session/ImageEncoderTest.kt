@@ -4,9 +4,14 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 
 class ImageEncoderTest {
@@ -21,6 +26,24 @@ class ImageEncoderTest {
         val webp = ImageEncoder.encode(Images.png(), ImageFormat.WEBP, 32, 24)
         assertEquals("RIFF", String(webp, 0, 4, Charsets.US_ASCII))
         assertEquals("WEBP", String(webp, 8, 4, Charsets.US_ASCII))
+    }
+
+    /** A defect that lets AWT start with a display: on Linux without libXtst the transcode dies in its X toolkit. */
+    @Test
+    fun `a webp transcode leaves awt headless`(@TempDir dir: Path) {
+        val png = Files.write(dir.resolve("in.png"), Images.png())
+        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+        val builder = ProcessBuilder(java, HeadlessTranscodeMain::class.java.name, png.toString())
+            .redirectOutput(dir.resolve("out.txt").toFile())
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+        builder.environment()["CLASSPATH"] = System.getProperty("java.class.path")
+        val child = builder.start()
+        try {
+            assertTrue(child.waitFor(60, TimeUnit.SECONDS), "the child JVM did not finish")
+        } finally {
+            child.destroyForcibly()
+        }
+        assertEquals("true", Files.readString(dir.resolve("out.txt")).trim())
     }
 
     @Test

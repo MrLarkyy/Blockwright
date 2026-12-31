@@ -89,19 +89,19 @@ class SessionService(
 
     /**
      * Has the client render one frame offscreen and returns it in [format]. Only a `snapshot` session can; any other is
-     * refused here, before a request is sent. Invalid sizes throw [IllegalArgumentException]; the file the agent wrote is read
+     * refused here, before a request is sent. Invalid options throw [IllegalArgumentException]; the file the agent wrote is read
      * from its directory by the request's own id and is gone afterwards, whatever the outcome.
      */
-    suspend fun screenshot(id: String, width: Int?, height: Int?, format: ImageFormat): ScreenshotResult {
-        Screenshot(0, width ?: Screenshot.DEFAULT_WIDTH, height ?: Screenshot.DEFAULT_HEIGHT)
+    suspend fun screenshot(id: String, options: ScreenshotOptions, format: ImageFormat): ScreenshotResult {
+        val wantedWidth = options.width ?: Screenshot.DEFAULT_WIDTH
+        val wantedHeight = options.height ?: Screenshot.DEFAULT_HEIGHT
+        val wanted = Screenshot(0, wantedWidth, wantedHeight, options.view, options.camera)
         val session = get(id)
         if (session.profile != SNAPSHOT_PROFILE) throw SessionException.UnsupportedProfile(id, session.profile)
-        val wantedWidth = width ?: Screenshot.DEFAULT_WIDTH
-        val wantedHeight = height ?: Screenshot.DEFAULT_HEIGHT
         var requestId = 0L
         val outcome = execute(id, {
             requestId = it
-            Screenshot(it, wantedWidth, wantedHeight)
+            wanted.copy(id = it)
         }, screenshotTimeout)
         val directory = session.clientId?.let(pool::screenshotDir)
         try {

@@ -15,6 +15,12 @@ object ImageEncoder {
     private const val MAX_HEIGHT = 2160
     private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     private const val IHDR_END = 24
+    private const val HEADLESS = "java.awt.headless"
+
+    init {
+        // Before the first AWT or ImageIO call: with DISPLAY set, AWT on Linux loads its X toolkit, which needs libXtst
+        if (System.getProperty(HEADLESS) == null) System.setProperty(HEADLESS, "true")
+    }
 
     /** [width] x [height] is the size that was asked for; a transcode refuses a picture of another size before decoding it. */
     fun encode(png: ByteArray, format: ImageFormat, width: Int, height: Int): ByteArray = when (format) {

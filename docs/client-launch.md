@@ -46,10 +46,12 @@ All profiles run the same agent, `options.txt`, JVM heap and quick-play join; on
 `xvfb-run -a -s "-screen 0 1280x720x24"` works; set `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe` for Mesa's software
 renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
 and the render-only reload listeners, but not the GPU and window cuts: the real OpenGL backend runs. While no
-screenshot is being taken the frame is not rendered and not presented, so an idle client costs about what a `logic` client
-does. The first screenshot reloads the resource packs once with the render listeners registered (the client
-then renders like `reference` from there on), waits for the visible sections to be meshed and renders one frame at the
-requested size with the HUD hidden. The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
+screenshot is being taken the frame is not rendered and no swapchain texture is acquired or presented, so an idle client costs about what a `logic` client
+does. A physical mouse over the client's window does not turn the player (in `logic` and `snapshot`; the API sets the
+rotation itself). The first screenshot reloads the resource packs once with the render listeners registered (the client
+then renders like `reference` from there on), waits until every visible section is drawn and renders one frame at the
+requested size, with the HUD hidden unless the request's view asks for it (HUD, tab list, open screen, GUI scale and a
+slot tooltip are set for that frame and put back after it). The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
 [http-api.md](http-api.md#screenshots). The agent property `blockwright.profile` is `snapshot`.
 
 ### What `logic` cuts
@@ -71,8 +73,8 @@ All cuts are in the agent, each a thin mixin that calls Kotlin, and are active o
   `models/`, `blockstates/`, `items/`, `atlases/`, `sounds/` or `sounds.json` is counted (`assetReads`).
 - **Sound**: the sound engine never loads its library.
 - **Particles**: particles are not created (their sprites come from the atlases above).
-- **Loading screen**: the level counts as loaded once the chunk under the player arrived (vanilla waits for that
-  section to be compiled for rendering, which never happens).
+- **Loading screen**: the level counts as loaded once the chunks under the player arrived (vanilla waits for the
+  player's section to be compiled for rendering, which never happens).
 
 Never cut: ticks, physics and movement prediction, input handling, networking and anything else the server sees. The
 parity test below checks it.
@@ -236,10 +238,11 @@ exits within 20 s after its parent is killed) and `MovementParityIntegrationTest
 skipped without one, unless `-Pblockwright.requireParity=true` makes that a failure; it compares `reference` with `logic` and with `snapshot`). The control channel is covered
 by `AgentControlIntegrationTest` in the orchestrator (`./gradlew :orchestrator:integrationTest -Pblockwright.acceptEula=true`):
 it drives a logic client through every request, closes the link and expects a graceful stop, stops the client and
-expects its `stopping` event and a clean close (1000), and expects a refused protocol version to stop the client. Without the EULA flag every one
+expects its `stopping` event and a clean close (1000), checks that a dead player is answered without chunks, and expects a refused protocol version to stop the client. Without the EULA flag every one
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows x64, Linux x64, Linux ARM64 and
 macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
 display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
-renderer, using the sRGB fallback below. The same job then runs `SnapshotScreenshotIntegrationTest` in the orchestrator
+renderer, using the sRGB fallback below. The same job then runs the orchestrator's
+`SnapshotScreenshot*IntegrationTest` classes and `SnapshotFirstShotIntegrationTest`
 and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
 uploads the screenshots. macOS runs no parity, snapshot or bench step.

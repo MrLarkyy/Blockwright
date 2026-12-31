@@ -1,10 +1,13 @@
 package dev.blockwright.orchestrator.api
 
 import dev.blockwright.orchestrator.session.Images
+import dev.blockwright.protocol.message.CameraMode
+import dev.blockwright.protocol.message.CameraView
 import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
+import dev.blockwright.protocol.message.ScreenshotView
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
@@ -81,6 +84,77 @@ class ScreenshotApiTest {
             val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
             assertEquals(Screenshot.DEFAULT_WIDTH, request.width)
             assertEquals(Screenshot.DEFAULT_HEIGHT, request.height)
+            assertEquals(ScreenshotView(hud = false, tabList = false, screen = true, guiScale = null, tooltipSlot = null), request.view)
+        }
+    }
+
+    @Test
+    fun `the view parameters reach the client as asked`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val seen = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val query = "?hud=true&tabList=true&guiScale=2&tooltipSlot=13"
+            assertEquals(HttpStatusCode.OK, client.call(HttpMethod.Get, path(running.session.id, query)).status)
+            val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
+            assertEquals(ScreenshotView(hud = true, tabList = true, screen = true, guiScale = 2, tooltipSlot = 13), request.view)
+        }
+    }
+
+    @Test
+    fun `a slot without a tooltip is 409 no_tooltip`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ErrorMessage(ErrorCode.NO_TOOLTIP, "slot 3 shows no item", it.id) }
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?tooltipSlot=3"))
+            assertEquals(HttpStatusCode.Conflict, response.status)
+            assertEquals("no_tooltip", response.error())
+        }
+    }
+
+    @Test
+    fun `every camera field reaches the client as asked`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val seen = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val query = "?camera[mode]=free&camera[x]=1.5&camera[y]=64&camera[z]=-2&camera[relative]=true" +
+                "&camera[yaw]=90&camera[pitch]=-30&camera[roll]=15&camera[fov]=40"
+            assertEquals(HttpStatusCode.OK, client.call(HttpMethod.Get, path(running.session.id, query)).status)
+            val request = seen.get(WAIT, TimeUnit.SECONDS) as Screenshot
+            assertEquals(CameraView(CameraMode.FREE, 1.5, 64.0, -2.0, true, 90f, -30f, 15f, 40f), request.camera)
+        }
+    }
+
+    @Test
+    fun `a camera the client cannot draw from is 409 camera_unavailable`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            f.answer(running.agent) { ErrorMessage(ErrorCode.CAMERA_UNAVAILABLE, "chunk not loaded", it.id) }
+            val response = client.call(HttpMethod.Get, path(running.session.id, "?camera[mode]=free&camera[x]=9000&camera[y]=64&camera[z]=0"))
+            assertEquals(HttpStatusCode.Conflict, response.status)
+            assertEquals("camera_unavailable", response.error())
+        }
+    }
+
+    @Test
+    fun `a malformed camera is 400 and nothing is asked of the client`() {
+        val f = fixture()
+        f.run {
+            val running = f.harness.ready("snapshot")
+            val asked = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val queries = listOf(
+                "?camera=free", "?camera[fov]=40", "?camera[mode]=orbit", "?camera[mode]=first_person&camera[zoom]=2",
+                "?camera[mode]=free&camera[x]=1&camera[y]=2", "?camera[mode]=free&camera[x]=abc&camera[y]=2&camera[z]=3",
+                "?camera[mode]=free&camera[x]=NaN&camera[y]=2&camera[z]=3", "?camera[mode]=first_person&camera[relative]=yes",
+                "?camera[mode]=first_person&camera[fov]=500",
+            )
+            for (query in queries) {
+                assertEquals(HttpStatusCode.BadRequest, client.call(HttpMethod.Get, path(running.session.id, query)).status, query)
+            }
+            assertFalse(asked.isDone)
         }
     }
 
@@ -131,13 +205,20 @@ class ScreenshotApiTest {
     }
 
     @Test
-    fun `bad sizes and formats are 400 and nothing is asked of the client`() {
+    fun `bad sizes, formats and view options are 400 and nothing is asked of the client`() {
         val f = fixture()
         f.run {
             val running = f.harness.ready("snapshot")
-            for (query in listOf("?width=8", "?height=99999", "?width=abc", "?format=gif", "?width=-1")) {
+            val asked = f.answer(running.agent, taken(running.client.screenshotDir!!, Images.png()))
+            val queries = listOf(
+                "?width=8", "?height=99999", "?width=abc", "?format=gif", "?width=-1",
+                "?hud=yes", "?guiScale=big", "?guiScale=0", "?tooltipSlot=-1", "?tabList=true",
+                "?screen=false&tooltipSlot=0", "?width=320&height=240&guiScale=2",
+            )
+            for (query in queries) {
                 assertEquals(HttpStatusCode.BadRequest, client.call(HttpMethod.Get, path(running.session.id, query)).status, query)
             }
+            assertFalse(asked.isDone)
         }
     }
 

@@ -25,8 +25,8 @@ One message is one text frame of JSON, at most 64 KiB. Binary frames close the c
 3. Any other first message gets `error` with `handshake_required` and close 4000.
 
 ```json
-{"type":"hello","version":5,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
-{"type":"welcome","version":5}
+{"type":"hello","version":6,"agentVersion":"0.1.0","minecraftVersion":"26.3","profile":"logic"}
+{"type":"welcome","version":6}
 ```
 
 ## Requests (orchestrator to agent)
@@ -45,8 +45,9 @@ Each carries a number `id`; the reply carries the same `id`.
 {"type":"get_loaded_chunks","id":8}
 {"type":"get_visible_entities","id":9,"radius":64}
 {"type":"get_current_screen","id":10}
-{"type":"screenshot","id":40,"width":854,"height":480}
-{"type":"screenshot","id":41,"width":640,"height":360}
+{"type":"screenshot","id":40,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true}}
+{"type":"screenshot","id":41,"width":640,"height":480,"view":{"hud":true,"tabList":true,"screen":true,"guiScale":2,"tooltipSlot":13}}
+{"type":"screenshot","id":45,"width":854,"height":480,"view":{"hud":false,"tabList":false,"screen":true},"camera":{"mode":"free","x":1.5,"y":64.0,"z":-2.0,"relative":true,"yaw":90.0,"pitch":-30.0,"roll":15.0}}
 ```
 
 | request | effect | reply |
@@ -58,10 +59,10 @@ Each carries a number `id`; the reply carries the same `id`.
 | `command` | runs a command without the leading `/`, same limits, sent as the chat screen sends it (signed when the session has keys); `feedbackTicks` 0-200, default 20: how long to collect the server's system messages (see below); 0 answers `sent` at once | `command_result`; `busy` while another command's window is open; `not_in_world` when the player leaves during the window |
 | `suggest` | completions of `text` (0-256 characters, no control characters, no leading `/`) from the client's command tree, also those the server completes (`ask_server`); one at a time; given up after 100 ticks | `suggestions`; `busy` while another `suggest` waits; `no_answer` after 100 ticks without an answer |
 | `get_player_state` | | `player_state` |
-| `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk | `loaded_chunks` |
+| `get_loaded_chunks` | the chunks the client holds within its render distance (at most 24) of the player's chunk; empty once a dead player is removed (about one second after death), because the client drops its chunks then | `loaded_chunks` |
 | `get_visible_entities` | entities other than the player within `radius` blocks (1-128, default 64), nearest first, at most 256; names are cut at 64 characters | `visible_entities` |
 | `get_current_screen` | the open screen's class name and title (cut at 256 characters); answered also outside a world | `current_screen` |
-| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) with the HUD hidden, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture |
+| `screenshot` | renders one frame offscreen at `width` x `height` (16-3840 and 16-2160, default 854 x 480) showing what `view` asks for, from `camera` when given, only in the `snapshot` profile (see below) | `screenshot_taken`; `unsupported` in any other profile (checked before the world); `busy` while another capture runs; `not_in_world` when the player is not in a level or leaves during the capture; `no_tooltip` when the slot of `view.tooltipSlot` has no tooltip to draw; `camera_unavailable` when a free camera cannot be drawn from where it is |
 
 Coordinates must be finite and within ±30,000,000. A request that breaks a limit gets `invalid_message` with its `id`.
 
@@ -96,6 +97,33 @@ when there were more); `start` and `length` mark the span of `text` an entry rep
 
 ## Screenshots
 
+`view` says what is drawn over the world; it and each of its fields may be left out.
+
+| field | default | meaning |
+|---|---|---|
+| `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
+| `tabList` | `false` | the player list, as while its key is held; needs `hud` |
+| `screen` | `true` | the open screen, such as a container menu, drawn as if no mouse were over it |
+| `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
+| `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
+
+`camera` says where the picture is taken from; without it the client's own view is drawn, unchanged. The player does not
+move or turn and nothing is sent to the server. The client's view is restored after the capture, also when it fails.
+
+| field | default | meaning |
+|---|---|---|
+| `mode` | required | `first_person`, `third_person_back`, `third_person_front` (the client's own cameras) or `free` |
+| `x`, `y`, `z` | none | required for `free`, refused otherwise: world coordinates within ±30,000,000, or with `relative` an offset of at most 256 per axis |
+| `relative` | `false` | `free` only: `x` is right, `y` up and `z` forward from the player's eye, in the player's yaw |
+| `yaw`, `pitch` | the player's | `free` only: degrees as in the game, ±360 and ±90 |
+| `roll` | 0 | `free` only: ±180, positive tilts the camera clockwise as seen from behind it |
+| `fov` | the client's own | any mode: the vertical field of view in degrees, 10-150 |
+
+A `free` camera draws the player's body with its held items and no first-person hand; a camera inside the player's
+bounding box draws no body. `camera_unavailable` when the chunk at the camera is not loaded on the client or the camera is
+inside a block that blocks the view; the message names the reason and the position. A capture with a camera waits for two
+rendered frames from it before it counts the world as meshed.
+
 An image does not fit a text frame, so `screenshot_taken` only announces it: the PNG of request `id` is the file
 `blockwright-screenshots/<id>.png` in the client's game directory, `bytes` long. The agent writes it to a temporary name
 and moves it into place atomically, then replies; a capture dropped by a disconnect or by leaving the world deletes its
@@ -105,9 +133,15 @@ afterwards, whatever the outcome.
 
 A capture runs on the client thread, one at a time. The first one in a client reloads the render assets and the loading overlay has to be gone before the
 world counts as meshed. The whole capture is bounded by 100 s from the request (below the API's 120 s, so the answer, an image or an
-error, always arrives first; the reload and the meshing stop at 80 s). It renders frames until every visible section is meshed,
-at most 300 frames or 80 s; `complete` is `false` when it gave up
-before that. The frame for the image is rendered at the requested size, read back and encoded on a separate thread (a
+error, always arrives first; the reload and the meshing stop at 80 s). Nothing is drawn during the reload. It then renders frames until the world is ready for 20 frames in a row, at most 300 frames or 80 s.
+Ready means: the game's occlusion graph is settled, nothing is queued for meshing, and no visible section of the
+received chunks is waiting to be meshed or uploaded, dirty, or still fading in (a section whose neighbour chunks the
+client has not received and that has no mesh yet does not count). The frame for the image is rendered at the requested
+size, and, because the resize rebuilds what is visible, the world has to be ready again for 2 frames in a row on the
+same frame and time bound; a `free` camera is placed again on each of those waiting frames, so a `relative` one follows
+a moving player. `complete` is `false` when either wait gave up. Limit: a section already meshed that is still being
+recompiled after a block change counts as drawn, so a change made in the last frames before the shot can show the old
+mesh with `complete` `true`. The frame is then read back and encoded on a separate thread (a
 readback that takes more than 600 frames fails with `internal_error`). `frames` counts the frames rendered since the request
 arrived, `framesTotal` all frames the client rendered since it started: between captures a snapshot client renders and
 presents nothing, so `framesTotal` of one capture equals `framesTotal - frames` of the next. A reply is `internal_error` when the
@@ -164,6 +198,8 @@ replacement of the same `id` is dropped without a status.
 | `invalid_message` | valid JSON that breaks a limit above, or a message the agent does not accept (a reply or an event sent to it) |
 | `not_in_world` | the request needs a level and a player and there is none (only `get_current_screen` works without) |
 | `unsupported` | the request needs a profile that is not running (`screenshot` outside `snapshot`) |
+| `no_tooltip` | the `screenshot` asked for the tooltip of a slot that has none to draw |
+| `camera_unavailable` | the `screenshot` asked for a camera in a chunk the client has not loaded or inside a block |
 | `busy` | 64 requests are already waiting, `screenshot` while another capture runs, `move_to` while a movement trace or another walk runs, `command` while another command's window is open, `suggest` while another waits |
 | `move_failed` | the walk timed out, made no progress or lost the player |
 | `no_answer` | a `suggest` got no answer within 100 ticks, or the completion failed |
@@ -198,5 +234,5 @@ names, screen titles, kick reasons) are cut before they are sent. Events sent be
 
 ## Versioning
 
-`ProtocolVersion.CURRENT` is `5` (`screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
+`ProtocolVersion.CURRENT` is `6` (`screenshot` gained `view` and `camera`, and the `no_tooltip` and `camera_unavailable` error codes were added; at `5` `screenshot`, `screenshot_taken` and the `unsupported` error code were added; at `4` `level_loading` was added; at `3` the three `resource_pack_*` events were added; at `2`: `disconnected` gained `key` and is sent before the join too; `command` answers `command_result`, `suggest`, `system_message` and `no_answer` were added). Any change to a message, a field, an error code or a close code bumps it. Versions
 are not compatible with each other: the handshake refuses a different one.

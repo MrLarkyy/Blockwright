@@ -64,6 +64,13 @@ class OpenApiOperationsTest {
     }
 
     @Test
+    fun theScreenshotCameraIsAnObjectArgumentWithItsFields() {
+        val screenshot = RealOpenApi.operation("take_screenshot")
+        assertEquals(mapOf("camera" to setOf("mode", "x", "y", "z", "relative", "yaw", "pitch", "roll", "fov")), screenshot.deepObjectParams)
+        assertEquals("object", screenshot.inputSchema.properties!!.getValue("camera").jsonObject.getValue("type").jsonPrimitive.content)
+    }
+
+    @Test
     fun theCommandToolsTakeTheirArgumentsFromTheApi() {
         val run = RealOpenApi.operation("run_command")
         assertEquals(setOf("sessionId"), run.pathParams)
