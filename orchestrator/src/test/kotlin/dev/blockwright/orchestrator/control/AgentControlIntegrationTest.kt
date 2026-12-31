@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -54,8 +55,8 @@ class AgentControlIntegrationTest {
     private val policy = DownloadPolicy()
     private val ids = AtomicLong(1)
 
-    private fun <T : ControlMessage> AgentLink.ask(request: (Long) -> AgentRequest, type: Class<T>): T {
-        val reply = request(request(ids.getAndIncrement()), REPLY_TIMEOUT).get(REPLY_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS)
+    private fun <T : ControlMessage> AgentLink.ask(request: (Long) -> AgentRequest, type: Class<T>, timeout: Duration = REPLY_TIMEOUT): T {
+        val reply = request(request(ids.getAndIncrement()), timeout).get(timeout.inWholeSeconds, TimeUnit.SECONDS)
         return assertInstanceOf(type, reply, reply.toString())
     }
 
@@ -97,7 +98,8 @@ class AgentControlIntegrationTest {
                         assertEquals("logic", link.hello.profile)
                         assertTrue(link.hello.minecraftVersion.isNotBlank() && link.hello.agentVersion.isNotBlank(), link.hello.toString())
 
-                        link.ask(::GetCurrentScreen, CurrentScreen::class.java)
+                        // hello precedes the boot: requests are only answered once the client ticks
+                        link.ask(::GetCurrentScreen, CurrentScreen::class.java, RealClients.JOIN_TIMEOUT)
                         assertEquals(USER, joinedEvent.get(RealClients.JOIN_TIMEOUT.inWholeSeconds, TimeUnit.SECONDS).player)
                         client.awaitJoined(RealClients.JOIN_TIMEOUT)
 
