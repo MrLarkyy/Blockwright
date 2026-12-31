@@ -12,8 +12,14 @@ class AgentHooksTest {
     }
 
     @ParameterizedTest
+    @CsvSource("LOGIC, 8232", "SNAPSHOT, 8232", "REFERENCE, 8224", "NONE, 8224")
+    fun `the window is created hidden only where the client is driven`(profile: AgentProfile, flags: Long) {
+        assertEquals(flags, AgentHooks.windowFlags(8224, profile))
+    }
+
+    @ParameterizedTest
     @CsvSource("LOGIC, true", "SNAPSHOT, true", "REFERENCE, false", "NONE, false")
-    fun `the physical mouse is kept from turning the player only where the client is driven`(profile: AgentProfile, blocked: Boolean) {
-        assertEquals(blocked, AgentHooks.blocksMouseLook(profile))
+    fun `physical input is ignored only where the client is driven`(profile: AgentProfile, blocked: Boolean) {
+        assertEquals(blocked, AgentHooks.blocksPhysicalInput(profile))
     }
 }

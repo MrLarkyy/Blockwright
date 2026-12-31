@@ -32,8 +32,8 @@ import org.lwjgl.sdl.SDLVideo
 /**
  * The only entry points of the mixins: each mixin hooks one place in the client and calls one function here,
  * which decides from the profile. Nothing is cut in the reference profile; the snapshot profile cuts what logic cuts
- * except the window and the GPU, and renders only while a screenshot is taken; error boxes are replaced by status
- * lines in every launcher profile.
+ * except the GPU, keeps a hidden real window and renders only while a screenshot is taken; error boxes are replaced by
+ * status lines in every launcher profile.
  */
 object AgentHooks {
     private val cutsNonRender: Boolean get() = Agent.profile.cutsNonRender
@@ -53,10 +53,16 @@ object AgentHooks {
         if (cutsGpu) HeadlessDisplay.configure()
     }
 
-    /** The API sets the rotation itself; a physical mouse over the grabbed window must not turn the player. */
+    /** A driven client takes input only from the API, and the person's desktop cursor is not touched. */
     @JvmStatic
     @JvmOverloads
-    fun blocksMouseLook(profile: AgentProfile = Agent.profile): Boolean = profile.cutsNonRender
+    fun blocksPhysicalInput(profile: AgentProfile = Agent.profile): Boolean = profile.cutsNonRender
+
+    /** A driven client shows no window, so no taskbar entry and no focus either. */
+    @JvmStatic
+    @JvmOverloads
+    fun windowFlags(flags: Long, profile: AgentProfile = Agent.profile): Long =
+        if (profile.cutsNonRender) flags or SDLVideo.SDL_WINDOW_HIDDEN else flags
 
     /** The dummy video driver creates no Cocoa application, so macOS has no window menu to edit. */
     @JvmStatic

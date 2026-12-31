@@ -37,8 +37,9 @@ On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](ht
 
 - `logic` is the headless profile: it opens no window and uses no audio device. Running it with nobody logged in is not
   tested.
-- `snapshot` and `reference` open a real window, so they need a logged-in desktop session. CI does not test them on
-  macOS, and the movement parity test does not run there.
+- `reference` opens a real window and `snapshot` a hidden one; both need a logged-in desktop session. CI does not test
+  them on macOS, and the movement parity test does not run there. `snapshot` ignores the physical mouse and keyboard
+  ([client launch](client-launch.md#what-snapshot-does)).
 - The benchmark reports memory (PSS) as `NOT_RUN`, because only Linux provides it ([benchmark](benchmark.md)).
 - The package is not signed or notarised by us. macOS may refuse to start a copy downloaded with a browser; remove the
   quarantine mark from the extracted folder with `xattr -dr com.apple.quarantine <extracted folder>`.

@@ -36,7 +36,7 @@ A cached version JSON is reused without network while it is younger than the `Re
 |---|---|---|---|---|---|
 | `LOGIC` | none | no-op device | off | not loaded | correctness tests, bench `logic` |
 | `REFERENCE` | real window | OpenGL | on | loaded | the parity baseline only |
-| `SNAPSHOT` | real window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
+| `SNAPSHOT` | hidden window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
 
 All profiles run the same agent, `options.txt`, JVM heap and quick-play join; only the cuts differ.
 
@@ -45,10 +45,11 @@ All profiles run the same agent, `options.txt`, JVM heap and quick-play join; on
 `SNAPSHOT` needs a display, like `REFERENCE`: on Linux `DISPLAY` must name an X server with GLX (a virtual one such as
 `xvfb-run -a -s "-screen 0 1280x720x24"` works; set `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe` for Mesa's software
 renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
-and the render-only reload listeners, but not the GPU and window cuts: the real OpenGL backend runs. While no
+and the render-only reload listeners, but not the GPU cuts: the real OpenGL backend runs on a real window that is
+hidden, so nothing shows on the desktop or taskbar and the client takes no focus. While no
 screenshot is being taken the frame is not rendered and no swapchain texture is acquired or presented, so an idle client costs about what a `logic` client
-does. A physical mouse over the client's window does not turn the player (in `logic` and `snapshot`; the API sets the
-rotation itself). The first screenshot reloads the resource packs once with the render listeners registered (the client
+does. In `logic` and `snapshot` the physical mouse, keyboard and file drops are ignored and the cursor is never grabbed
+or moved; input comes from the API. The first screenshot reloads the resource packs once with the render listeners registered (the client
 then renders like `reference` from there on), waits until every visible section is drawn and renders one frame at the
 requested size, with the HUD hidden unless the request's view asks for it (HUD, tab list, open screen, GUI scale and a
 slot tooltip are set for that frame and put back after it). The control protocol side is in [control-protocol.md](control-protocol.md#screenshots), the HTTP side in
@@ -64,7 +65,8 @@ All cuts are in the agent, each a thin mixin that calls Kotlin, and are active o
 - **GPU**: Minecraft's backend list (`PreferredGraphicsApi.getBackendsToTry`) is replaced by the agent's
   `NoopGpuBackend`: a hidden dummy window and a `GpuDevice` that keeps sizes and formats but compiles no shader and
   draws nothing. The swapchain is never acquired, so nothing is presented.
-- **Frame**: the frame loop keeps window updates, mouse input, picking and the frame limiter (60 per second), but
+- **Frame**: the frame loop keeps window updates, mouse handling (physical input is cut; API input is handled as in
+  vanilla), picking and the frame limiter (60 per second), but
   `GameRenderer.extract` and `GameRenderer.render` do not run. A finished loading overlay is removed by the agent (in
   vanilla that happens during render-state extraction).
 - **Resources**: reload listeners that only feed rendering or audio are not registered: everything in
@@ -76,8 +78,8 @@ All cuts are in the agent, each a thin mixin that calls Kotlin, and are active o
 - **Loading screen**: the level counts as loaded once the chunks under the player arrived (vanilla waits for the
   player's section to be compiled for rendering, which never happens).
 
-Never cut: ticks, physics and movement prediction, input handling, networking and anything else the server sees. The
-parity test below checks it.
+Never cut: ticks, physics and movement prediction, the handling of API input, networking and anything else the server
+sees (only physical input is cut). The parity test below checks it.
 
 ### JVM flags and options
 
