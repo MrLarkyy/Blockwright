@@ -2,6 +2,7 @@ package dev.blockwright.orchestrator.scenario
 
 import dev.blockwright.orchestrator.session.AgentOutcome
 import dev.blockwright.orchestrator.session.ImageFormat
+import dev.blockwright.orchestrator.session.ScreenshotOptions
 import dev.blockwright.orchestrator.session.ScreenshotResult
 import dev.blockwright.orchestrator.session.SessionAction
 import dev.blockwright.orchestrator.session.SessionException
@@ -102,7 +103,7 @@ internal class StepExecutor(
 
     private suspend fun screenshot(index: Int, step: ScreenshotStep): StepOutcome {
         val store = images ?: return StepOutcome.Broken("no artefact directory")
-        val image = when (val result = service.screenshot(sessionId, step.width, step.height, ImageFormat.PNG)) {
+        val image = when (val result = service.screenshot(sessionId, ScreenshotOptions(step.width, step.height), ImageFormat.PNG)) {
             is ScreenshotResult.Taken -> result.image
             is ScreenshotResult.Refused -> return verdict(result.outcome) { StepOutcome.Failed("the client sent no screenshot") }
         }
