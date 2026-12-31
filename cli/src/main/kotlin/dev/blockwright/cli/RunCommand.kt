@@ -113,12 +113,12 @@ class RunCommand(
     private fun report(result: ScenarioResult) {
         out.println("scenario ${result.scenario}: ${result.status.name.lowercase()} (${result.findings.size} finding(s))")
         result.steps.filter { it.status != ResultStatus.PASSED && it.status != ResultStatus.SKIPPED }
-            .forEach { err.println("blockwright: step ${it.index} ${it.kind}${on(it.client)}: ${it.status.name.lowercase()}${it.message?.let { m -> ": $m" }.orEmpty()}") }
+            .forEach { err.println("blockwright: step ${it.index} ${it.kind}${on(it.client)}: ${it.status.name.lowercase()}${it.message?.let { m -> ": ${BatchOutput.printable(m)}" }.orEmpty()}") }
         result.findings.forEach {
             val where = it.step?.let { step -> "at step $step" } ?: "before the first step"
             err.println("blockwright: ${it.detector}${on(it.client)}: ${it.cause} $where (event ${it.seq})")
         }
-        result.error?.let { err.println("blockwright: $it") }
+        result.error?.let { err.println("blockwright: ${BatchOutput.printable(it)}") }
         options.reportDir?.let { dir ->
             result.images.forEach { out.println("wrote ${dir.resolve(it.file)}") }
             ScenarioReports.write(result, dir).forEach { out.println("wrote $it") }

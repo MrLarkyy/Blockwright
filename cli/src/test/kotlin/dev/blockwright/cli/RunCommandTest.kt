@@ -10,6 +10,7 @@ import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
+import dev.blockwright.protocol.message.CurrentScreen
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
@@ -114,6 +115,17 @@ class RunCommandTest {
         assertEquals(RunCommand.EXIT_PASSED, exit, stderr.toString())
         assertTrue(Files.readString(reports.resolve("result.json")).contains("\"status\": \"passed\""))
         assertTrue(stdout.toString().contains("scenario cli-run: passed"), stdout.toString())
+    }
+
+    @Test
+    fun `a single run prints server text without its terminal escape sequences`(@TempDir dir: Path) {
+        val text = joined.replace("- chat: {message: hello}", "- expect_screen: {screen: ChatScreen}")
+
+        val exit = runWithAgent(dir, text, dir.resolve("reports")) { request, _ -> CurrentScreen(request.id, "Evil\u001b[2JScreen") }
+
+        assertEquals(RunCommand.EXIT_FAILED, exit, stderr.toString())
+        assertTrue(stderr.toString().contains("got Evil[2JScreen"), stderr.toString())
+        assertFalse(stderr.toString().contains('\u001b'), stderr.toString())
     }
 
     @Test

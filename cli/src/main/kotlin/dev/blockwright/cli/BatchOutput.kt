@@ -30,6 +30,8 @@ internal class BatchOutput(private val out: PrintStream) {
         return "${test.verdict.name.lowercase()} ${test.title}: $counts"
     }
 
-    /** A message can carry text of the server; it stays on its line and cannot drive the terminal. */
-    private fun printable(text: String) = text.lineSequence().first().filterNot(Char::isISOControl)
+    companion object {
+        /** A message can carry text of the server; it stays on its line and cannot drive the terminal. */
+        fun printable(text: String) = text.lineSequence().first().filterNot(Char::isISOControl)
+    }
 }
