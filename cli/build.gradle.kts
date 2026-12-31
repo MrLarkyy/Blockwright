@@ -21,9 +21,18 @@ application {
 
 val agentJar = project(":agent").tasks.named<Jar>("jar").flatMap { it.archiveFile }
 
+val repositoryLicense = rootProject.layout.projectDirectory.file("LICENSE")
+
+// What every package carries in its root, whichever distribution it is built from.
+val licenseFiles = copySpec {
+    from(repositoryLicense)
+    from(layout.projectDirectory.dir("src/notices"))
+}
+
 distributions {
     main {
         contents {
+            with(licenseFiles)
             // Our own agent only: the Minecraft client is downloaded into the user's cache at runtime, never shipped.
             from(agentJar) {
                 into("agent")
@@ -52,7 +61,14 @@ tasks.test {
     dependsOn(tasks.installDist)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     val installDir = layout.buildDirectory.dir("install/blockwright")
+    // Without this a changed distribution file (a notice, a script) leaves the task up to date.
+    inputs.dir(installDir)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.install=${installDir.get().asFile.absolutePath}") })
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.file(repositoryLicense)
+    systemProperty("blockwright.license", repositoryLicense.asFile.absolutePath)
 }
 
 // The bundled distribution: the same program with its own Java runtime, for users without a Java installation. The
@@ -64,7 +80,13 @@ val runtimeModules = listOf(
 
 val hostClassifier: String = run {
     val os = System.getProperty("os.name").lowercase().let { if (it.startsWith("windows")) "windows" else if (it.startsWith("mac")) "macos" else "linux" }
-    val arch = System.getProperty("os.arch").lowercase().let { if (it == "amd64" || it == "x86_64") "x64" else it }
+    val arch = System.getProperty("os.arch").lowercase().let {
+        when (it) {
+            "amd64", "x86_64" -> "x64"
+            "aarch64" -> "arm64"
+            else -> it
+        }
+    }
     "$os-$arch"
 }
 
@@ -112,6 +134,7 @@ distributions {
     create("bundled") {
         distributionBaseName = "blockwright-bundled"
         contents {
+            with(licenseFiles)
             into("lib") {
                 from(tasks.jar)
                 from(configurations.runtimeClasspath)

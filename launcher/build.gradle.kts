@@ -12,7 +12,17 @@ val fabricRuntime: Configuration by configurations.creating {
     isTransitive = false
 }
 
+// Mojang lists no Linux ARM64 natives: these stock LWJGL jars stand in for its `natives-linux` ones there. Pinned here,
+// downloaded and verified by the launcher at runtime, never bundled.
+val linuxArm64Natives: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    listOf("", "-freetype", "-jemalloc", "-openal", "-opengl", "-sdl", "-shaderc", "-spvc", "-stb", "-vma").forEach {
+        linuxArm64Natives("org.lwjgl:lwjgl$it:${libs.versions.lwjgl.get()}:natives-linux-arm64")
+    }
     implementation(project(":protocol"))
     fabricRuntime(libs.fabric.loader)
     fabricRuntime(libs.sponge.mixin)
@@ -28,8 +38,12 @@ dependencies {
     testFixturesImplementation(libs.junit.jupiter)
 }
 
-abstract class GenerateFabricRuntime : DefaultTask() {
-    @get:Input abstract val loaderVersion: Property<String>
+/** Writes the pin list of a resolved configuration (coordinates, location, SHA-1, size) as a JSON resource. */
+abstract class GeneratePinnedArtifacts : DefaultTask() {
+    /** Members written ahead of `artifacts`. */
+    @get:Input abstract val header: MapProperty<String, String>
+
+    @get:Input abstract val resource: Property<String>
 
     @get:Input abstract val coordinates: ListProperty<String>
 
@@ -41,25 +55,41 @@ abstract class GenerateFabricRuntime : DefaultTask() {
     fun write() {
         val entries = coordinates.get().zip(jars.get().map { it.asFile }).sortedBy { it.first }.joinToString(",\n") { (coordinate, jar) ->
             val sha1 = MessageDigest.getInstance("SHA-1").digest(jar.readBytes()).joinToString("") { "%02x".format(it) }
-            val repository = if (coordinate.startsWith("net.fabricmc:")) "https://maven.fabricmc.net/" else "https://repo.maven.apache.org/maven2/"
-            """    {"coordinates": "$coordinate", "sha1": "$sha1", "size": ${jar.length()}, "repository": "$repository"}"""
+            val (group, module, version) = coordinate.split(':')
+            val path = "${group.replace('.', '/')}/$module/$version/${jar.name}"
+            val repository = if (group == "net.fabricmc") "https://maven.fabricmc.net/" else "https://repo.maven.apache.org/maven2/"
+            """    {"coordinates": "$coordinate", "path": "$path", "repository": "$repository", "url": "$repository$path", "sha1": "$sha1", "size": ${jar.length()}}"""
         }
-        val target = outputDir.get().file("dev/blockwright/launcher/launch/fabric/fabric-runtime.json").asFile
+        val members = header.get().entries.joinToString("") { (name, value) -> "  \"$name\": \"$value\",\n" }
+        val target = outputDir.get().file(resource.get()).asFile
         target.parentFile.mkdirs()
-        target.writeText("{\n  \"loaderVersion\": \"${loaderVersion.get()}\",\n  \"artifacts\": [\n$entries\n  ]\n}\n")
+        target.writeText("{\n$members  \"artifacts\": [\n$entries\n  ]\n}\n")
+    }
+
+    fun pins(configuration: Configuration) {
+        val artifacts = configuration.incoming.artifacts.resolvedArtifacts
+        coordinates.set(artifacts.map { set -> set.map { (it.id.componentIdentifier as ModuleComponentIdentifier).let { id -> "${id.group}:${id.module}:${id.version}" } } })
+        val directory = project.layout.projectDirectory
+        jars.set(artifacts.map { set -> set.map { directory.file(it.file.absolutePath) } })
     }
 }
 
-val generateFabricRuntime by tasks.registering(GenerateFabricRuntime::class) {
-    val artifacts = fabricRuntime.incoming.artifacts.resolvedArtifacts
-    loaderVersion.set(libs.versions.fabric.loader)
-    coordinates.set(artifacts.map { set -> set.map { (it.id.componentIdentifier as ModuleComponentIdentifier).let { id -> "${id.group}:${id.module}:${id.version}" } } })
-    jars.set(artifacts.map { set -> set.map { layout.projectDirectory.file(it.file.absolutePath) } })
+val generateFabricRuntime by tasks.registering(GeneratePinnedArtifacts::class) {
+    pins(fabricRuntime)
+    header.put("loaderVersion", libs.versions.fabric.loader)
+    resource.set("dev/blockwright/launcher/launch/fabric/fabric-runtime.json")
     outputDir.set(layout.buildDirectory.dir("generated/fabric-runtime"))
+}
+
+val generateLinuxArm64Natives by tasks.registering(GeneratePinnedArtifacts::class) {
+    pins(linuxArm64Natives)
+    resource.set("dev/blockwright/launcher/natives/linux-arm64-natives.json")
+    outputDir.set(layout.buildDirectory.dir("generated/linux-arm64-natives"))
 }
 
 sourceSets.main {
     resources.srcDir(generateFabricRuntime)
+    resources.srcDir(generateLinuxArm64Natives)
 }
 
 // The real-client integration tests need the agent jar and, for parity, may be told that a skip is a failure.

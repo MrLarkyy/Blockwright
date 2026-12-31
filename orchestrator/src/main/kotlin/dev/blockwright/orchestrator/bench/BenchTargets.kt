@@ -1,6 +1,7 @@
 package dev.blockwright.orchestrator.bench
 
 import dev.blockwright.launcher.cache.CacheLayout
+import dev.blockwright.launcher.launch.JavaRuntime
 import dev.blockwright.launcher.launch.LaunchProfile
 import java.nio.file.Files
 import java.nio.file.Path
@@ -14,6 +15,7 @@ object BenchTargets {
     const val AGENT_JAR = "blockwright.agentJar"
     const val CACHE_DIR = "blockwright.it.cacheDir"
     const val ARTEFACT_DIR = "blockwright.bench.artefactDir"
+    const val CLIENT_JAVA_HOME = "blockwright.it.javaHome"
 
     fun forProfile(
         profile: String,
@@ -56,7 +58,8 @@ object BenchTargets {
         val agent = agentJar(properties) ?: return null
         val cache = properties(CACHE_DIR)?.takeIf { it.isNotBlank() }?.let(Path::of) ?: CacheLayout.defaultRoot()
         val artefacts = properties(ARTEFACT_DIR)?.takeIf { it.isNotBlank() }?.let(Path::of)
-        return ClientBenchTarget(name, profile, agent, cache, artefacts)
+        val java = properties(CLIENT_JAVA_HOME)?.takeIf { it.isNotBlank() }?.let { JavaRuntime.executableIn(Path.of(it)) }
+        return ClientBenchTarget(name, profile, agent, cache, artefacts, java)
     }
 
     private fun agentJar(properties: (String) -> String?): Path? =

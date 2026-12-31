@@ -1,0 +1,11 @@
+scenario: 0
+name: stack-join
+server: {host: paper, port: 25565}
+# A name of its own: the API's clients take the offline pool "bot" on the same server.
+client: {identity: {type: offline, name: stack_join}}
+timeoutSeconds: 600
+steps:
+  - wait_for: {event: joined, timeoutSeconds: 300}
+  - command: {command: help, expect: ok}
+  - wait: {ticks: 10}
+  - expect_player: {gameMode: survival, dimension: "minecraft:overworld"}

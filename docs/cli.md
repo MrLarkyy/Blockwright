@@ -5,12 +5,21 @@ does and which exit code means what; the other pages link here instead of repeat
 
 ## Install
 
-Download the archive for your system (`blockwright-VERSION-windows-x64.zip` or `blockwright-VERSION-linux-x64.tar.gz`,
-built by CI for each system), extract it anywhere and run
-`bin/blockwright` (`bin\blockwright.bat` on Windows). It carries its own Java 25 runtime in `runtime/`: **no Java
-installation is needed**, and the launcher ignores `JAVA_HOME` and `PATH`. The client's own JVM is the same runtime.
+Download the archive for your system, built by CI on that system:
+
+| system | archive |
+|---|---|
+| Windows x64 | `blockwright-VERSION-windows-x64.zip` |
+| Linux x64 | `blockwright-VERSION-linux-x64.tar.gz` |
+| Linux ARM64 | `blockwright-VERSION-linux-arm64.tar.gz` |
+| macOS ARM64 (Apple silicon) | `blockwright-VERSION-macos-arm64.tar.gz` |
+
+There is no package for Intel Macs. Extract it anywhere and run `bin/blockwright` (`bin\blockwright.bat` on Windows).
+It carries its own Java 25 runtime in `runtime/`: **no Java installation is needed**, and the launcher ignores
+`JAVA_HOME` and `PATH`. The client's own JVM is the same runtime.
 It holds our agent (`agent/blockwright-agent.jar`) and no Minecraft file: the client is downloaded into your cache the
 first time a session starts.
+Its root holds `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `licenses/`; the Java runtime's own notices are in `runtime/legal/`.
 
 ```
 blockwright --version
@@ -21,6 +30,18 @@ the system it is built on), or the plain distribution with `./gradlew :cli:insta
 (`cli/build/install/blockwright/bin/blockwright`); that script needs Java 25 in `JAVA_HOME` or first on the `PATH`.
 
 Extra JVM options go in `BLOCKWRIGHT_OPTS` (for example `-Xmx2g`).
+
+On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](http-api.md#screenshots)).
+
+### macOS
+
+- `logic` is the headless profile: it opens no window and uses no audio device. Running it with nobody logged in is not
+  tested.
+- `snapshot` and `reference` open a real window, so they need a logged-in desktop session. CI does not test them on
+  macOS, and the movement parity test does not run there.
+- The benchmark reports memory (PSS) as `NOT_RUN`, because only Linux provides it ([benchmark](benchmark.md)).
+- The package is not signed or notarised by us. macOS may refuse to start a copy downloaded with a browser; remove the
+  quarantine mark from the extracted folder with `xattr -dr com.apple.quarantine <extracted folder>`.
 
 ## Commands
 

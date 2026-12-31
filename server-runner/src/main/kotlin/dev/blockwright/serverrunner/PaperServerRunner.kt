@@ -1,8 +1,6 @@
 package dev.blockwright.serverrunner
 
 import dev.blockwright.serverrunner.fill.FillApiClient
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.nio.file.Path
 
 /**
@@ -19,18 +17,30 @@ class PaperServerRunner(
     private val runDirs: () -> Path = RunDirectory::create,
 ) {
     fun start(config: ServerRunConfig): ServerProcess {
+        return start(config, forwarding = null)
+    }
+
+    /** Refuses what can be refused without a request, file or process. */
+    internal fun check(config: ServerRunConfig) {
         if (!config.acceptEula) throw EulaNotAcceptedException()
         PluginInstaller.check(config.plugins)
+    }
+
+    /** [forwarding] non-null makes the server a backend of a proxy that holds the same secret. */
+    internal fun start(config: ServerRunConfig, forwarding: ForwardingSecret?): ServerProcess {
+        check(config)
         val cached = PaperJarCache(config.cacheRoot, http).obtain(source, config.version, config.build)
         JavaRequirement.check(cached.build, config.javaExecutable)
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
         val bundlerDir = preparer.prepare(java, cached)
-        val port = config.port ?: freeLoopbackPort()
-        val rcon = RconEndpoint.generate(generateSequence { freeLoopbackPort() }.first { it != port })
+        val port = config.port ?: LoopbackPorts.free()
+        val rcon = RconEndpoint.generate(LoopbackPorts.free(setOf(port)))
         val runDir = runDirs()
         try {
             ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
+            forwarding?.let { PaperForwarding.write(runDir, it) }
             PluginInstaller.install(config.plugins, runDir)
+            PaperMetricsFile.write(runDir)
             eulaWriter(runDir)
             return ServerProcess.start(
                 launcher, command(java, config, bundlerDir, cached), runDir, config.artifactDir, port, rcon,
@@ -53,8 +63,4 @@ class PaperServerRunner(
         cached.jar.toString(),
         "--nogui",
     )
-
-    // The port is free when picked and could be taken before Paper binds it; Paper then exits early and start
-    // reports that with the log tail. Callers that need certainty pin ServerRunConfig.port.
-    private fun freeLoopbackPort(): Int = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 }

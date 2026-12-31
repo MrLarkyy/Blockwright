@@ -42,6 +42,19 @@ class BundlerPreparerTest {
     }
 
     @Test
+    fun forwardingSecretVariablesOfTheCallerDoNotReachThePatchProcess() {
+        val secrets = listOf("VELOCITY_FORWARDING_SECRET", "PAPER_VELOCITY_SECRET")
+        // Set on the Gradle test task: without them this test proves nothing.
+        assertTrue(System.getenv().keys.containsAll(secrets), "the parent must carry $secrets")
+
+        val bundlerDir = preparer("print-env").prepare(JavaRequirement.currentJava(), cached())
+
+        val inherited = Files.readAllLines(bundlerDir.resolve("prepare.log"))
+        assertTrue(inherited.any { it.equals("PATH", ignoreCase = true) }, "$inherited")
+        assertEquals(emptyList<String>(), inherited.filter { it in secrets })
+    }
+
+    @Test
     fun failedPatchReportsTheLogTailAndLeavesNoMarker() {
         val error = assertThrows(ServerStartException::class.java) {
             preparer("prepare-fail").prepare(JavaRequirement.currentJava(), cached())

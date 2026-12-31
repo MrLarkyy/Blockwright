@@ -16,6 +16,7 @@ object OpenApiOperations {
     private const val OPEN_API_DOCUMENT = "getOpenApi"
     private const val UPGRADE_STATUS = "101"
     private const val JSON = "application/json"
+    private const val DEEP_OBJECT = "deepObject"
     private val METHODS = setOf("get", "post", "put", "patch", "delete")
 
     fun parse(document: JsonObject): List<ApiOperation> {
@@ -35,6 +36,7 @@ object OpenApiOperations {
         val schema = ArgumentSchema(id)
         val pathParams = linkedSetOf<String>()
         val queryParams = linkedSetOf<String>()
+        val deepObjects = linkedMapOf<String, Set<String>>()
         for (raw in shared + op["parameters"]?.jsonArray.orEmpty()) {
             val parameter = refs.resolveObject(raw.jsonObject)
             val name = parameter.getValue("name").jsonPrimitive.content
@@ -43,7 +45,11 @@ object OpenApiOperations {
                 "query" -> queryParams += name
                 else -> throw IllegalArgumentException("$id: a $location parameter is not supported")
             }
-            schema.add(name, parameterSchema(refs, parameter), parameter["required"]?.jsonPrimitive?.boolean == true)
+            val argument = parameterSchema(refs, parameter)
+            if (parameter["style"]?.jsonPrimitive?.content == DEEP_OBJECT) {
+                deepObjects[name] = argument["properties"]?.jsonObject.orEmpty().keys
+            }
+            schema.add(name, argument, parameter["required"]?.jsonPrimitive?.boolean == true)
         }
         val bodyParams = op["requestBody"]?.let { body -> bodyProperties(refs, id, refs.resolveObject(body.jsonObject), schema) }
         return ApiOperation(
@@ -54,6 +60,7 @@ object OpenApiOperations {
             pathTemplate = path,
             pathParams = pathParams,
             queryParams = queryParams,
+            deepObjectParams = deepObjects,
             bodyParams = bodyParams.orEmpty(),
             hasBody = bodyParams != null,
             inputSchema = schema.build(),

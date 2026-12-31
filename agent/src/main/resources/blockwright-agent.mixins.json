@@ -4,6 +4,8 @@
   "package": "dev.blockwright.agent.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AbstractContainerScreenAccessor",
+    "CameraMixin",
     "ChatListenerMixin",
     "ClientCommonPacketListenerImplMixin",
     "ClientLevelMixin",
@@ -11,23 +13,28 @@
     "DisconnectedScreenAccessor",
     "GameRendererMixin",
     "GlBackendMixin",
+    "GuiMixin",
     "KeyboardInputMixin",
+    "LevelExtractorAccessor",
     "LoadingOverlayAccessor",
     "LocalPlayerMixin",
     "MainArgsMixin",
     "MessageBoxMixin",
     "MinecraftAccessor",
     "MinecraftMixin",
+    "MouseHandlerMixin",
     "MultiPackResourceManagerMixin",
     "ParticleEngineMixin",
     "PreferredGraphicsApiMixin",
     "RealmsClientMixin",
     "ReloadableResourceManagerMixin",
     "RenderSystemMixin",
+    "SectionOcclusionGraphAccessor",
     "SkinManagerMixin",
     "SoundEngineMixin",
     "WaitingForPlayerChunkMixin",
-    "WindowInitFailedMixin"
+    "WindowInitFailedMixin",
+    "WindowMixin"
   ],
   "injectors": {
     "defaultRequire": 1
