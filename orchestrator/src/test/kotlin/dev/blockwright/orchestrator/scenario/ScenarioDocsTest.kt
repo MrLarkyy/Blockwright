@@ -64,12 +64,14 @@ class ScenarioDocsTest {
     @Test
     fun `scenario_steps_md documents every step kind`() {
         val text = docs("scenario-steps.md")
-        val kinds = ScenarioLoader.load(
-            Files.readAllBytes(Path.of(javaClass.getResource("/scenario/valid/all-steps.yaml")!!.toURI())),
-            ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true),
-        ).steps.map { it.kind }.distinct()
+        val kinds = listOf("all-steps", "two-clients").flatMap { name ->
+            ScenarioLoader.load(
+                Files.readAllBytes(Path.of(javaClass.getResource("/scenario/valid/$name.yaml")!!.toURI())),
+                ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true),
+            ).steps.map { it.kind }
+        }.distinct()
 
-        assertEquals(11, kinds.size)
+        assertEquals(13, kinds.size)
         kinds.forEach { assertTrue("| `$it` |" in text, it) }
     }
 }

@@ -30,9 +30,10 @@ class ScenarioSchemaTest {
     @Test
     fun `every sealed step subclass has a schema branch and the other way round`() {
         val kinds = subclasses.map { it.serialName }
-        assertEquals(kinds.sorted(), stepProperties.keys.sorted())
+        // `client` addresses a step, it is not a kind of one.
+        assertEquals(kinds.sorted(), (stepProperties.keys - "client").sorted())
         val named = schema.getValue("\$defs").jsonObject.getValue("step").jsonObject.getValue("propertyNames").jsonObject.getValue("enum").jsonArray
-        assertEquals(kinds.sorted(), named.map { it.jsonPrimitive.content }.sorted())
+        assertEquals(kinds.sorted(), named.map { it.jsonPrimitive.content }.minus("client").sorted())
     }
 
     @Test
@@ -93,7 +94,7 @@ class ScenarioSchemaTest {
 
     @Test
     fun `the valid resources validate`() {
-        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml").forEach { name ->
+        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml", "valid/two-clients.yaml").forEach { name ->
             ScenarioLoader.load(ScenarioSchemaTest::class.java.getResourceAsStream("/scenario/$name")!!.use { it.readBytes() }, ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true))
         }
     }

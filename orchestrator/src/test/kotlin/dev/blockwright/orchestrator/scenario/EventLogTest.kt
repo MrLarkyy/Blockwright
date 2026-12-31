@@ -44,11 +44,11 @@ class EventLogTest {
         val harness = SessionHarness()
         try {
             val log = log(1000)
-            val executor = StepExecutor(harness.service, "s", "p", ScenarioTarget("h", 1), null, log)
+            val executor = StepExecutor(harness.service, "s", "p", ScenarioTarget("h", 1), null, log, null)
 
             runBlocking {
-                executor.execute(WaitStep(ticks = 1))
-                executor.execute(WaitStep(ticks = 1))
+                executor.execute(0, WaitStep(ticks = 1))
+                executor.execute(1, WaitStep(ticks = 1))
             }
 
             assertEquals(0, log.held)

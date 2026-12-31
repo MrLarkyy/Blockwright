@@ -65,6 +65,8 @@ tasks.register<JavaExec>("bench") {
 // production headless switch is proven apart from this, in a child JVM that does not get the property.
 tasks.named<Test>("test") {
     systemProperty("java.awt.headless", "true")
+    // Tests read the published docs, so a docs-only change has to run them again.
+    inputs.dir(rootProject.layout.projectDirectory.dir("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.
