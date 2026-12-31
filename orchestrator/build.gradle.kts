@@ -69,6 +69,7 @@ tasks.named<Test>("test") {
     inputs.dir(rootProject.layout.projectDirectory.dir("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.layout.projectDirectory.file("perf/budgets.json")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.layout.projectDirectory.dir("examples")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.layout.projectDirectory.dir("docker/server")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.

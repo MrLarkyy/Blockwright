@@ -133,7 +133,11 @@ batch of tests, each file or row being one test:
   `--max-clients`, is refused (exit 2).
 - Two files with the same `name` (ignoring case) are refused.
 - Runs that join one server under the same fixed `name` or `account` run one after the other. For parallel runs use
-  pool identities and `${player}`: a fixed `bot1` can collide with the pool `bot`.
+  pool identities and `${player}`: a fixed `bot1` can collide with the pool `bot`. One account written as its name in one
+  file and as its UUID in another is not recognised as the same: files run in parallel must spell it the same way.
+- A Paper or Spigot server reached over anything but `127.0.0.1` (another machine, a container) refuses a second join
+  from one address within 4 s, and the run ends with `start_failed`. For parallel runs and for several clients set
+  `settings.connection-throttle: -1` in its `bukkit.yml`; the task stack's server does.
 - Ctrl+C starts no further run, closes every client and writes no summary and no verdict.
 
 The `console` and `op` steps need a Paper server managed by the test (`server-runner.md`); the command

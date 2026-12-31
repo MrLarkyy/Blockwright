@@ -21,6 +21,9 @@ blockwright run examples/join.yaml
 blockwright run examples/*.yaml --report-dir out
 ```
 
+For `--parallel` against a server that is not on `127.0.0.1`, set `settings.connection-throttle: -1` in its
+`bukkit.yml` ([docs/scenarios.md](../docs/scenarios.md#running)).
+
 Windows shells (PowerShell, `cmd`) do not expand `*`: name the files one by one there.
 
 `resource-pack-policy.yaml` needs a server that offers an optional resource pack (`resource-pack=URL` and

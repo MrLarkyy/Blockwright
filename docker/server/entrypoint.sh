@@ -44,5 +44,12 @@ enable-query=false
 white-list=false
 PROPERTIES
 
+# Bukkit refuses a second join from one address within 4 s, exempting only 127.0.0.1; clients of this stack join from
+# a container or gateway address, several at once. Paper fills in every other setting.
+cat > bukkit.yml <<'BUKKIT'
+settings:
+  connection-throttle: -1
+BUKKIT
+
 exec java -Xmx1g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \
     -DbundlerRepoDir=/cache/bundler -jar "$jar" --nogui --universe /world

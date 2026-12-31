@@ -102,7 +102,8 @@ class BatchRunner(
             return errorEntry(case, number, clock, e.message ?: e::class.simpleName, directory)
         }
         val kept = try {
-            directory?.let { evidence?.keep(it, result) }
+            // The JVM of an interrupted batch exits mid-write and would leave an empty directory behind.
+            directory?.takeUnless { stopRequested }?.let { evidence?.keep(it, result) }
         } catch (e: Exception) {
             // The exception's own message carries the absolute path, which does not belong in a report.
             return errorEntry(case, number, clock, "could not write the evidence of the run (${e::class.simpleName})")
@@ -128,7 +129,12 @@ class BatchRunner(
     private fun firstFailure(result: ScenarioResult): String? {
         if (result.status == ResultStatus.PASSED) return null
         return result.error
-            ?: result.steps.firstOrNull { it.status != ResultStatus.PASSED && it.message != null }?.message
+            ?: result.steps.firstOrNull { it.status in NOT_HELD && it.message != null }?.message
             ?: result.findings.firstOrNull()?.let { "${it.detector}: ${it.cause}" }
+    }
+
+    private companion object {
+        /** A skipped step only says which other one stopped it. */
+        val NOT_HELD = setOf(ResultStatus.FAILED, ResultStatus.ERROR)
     }
 }

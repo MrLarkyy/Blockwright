@@ -25,6 +25,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -58,10 +59,12 @@ class BatchRunnerTest {
     private fun play(answer: (AgentRequest) -> AgentReply = ::ok): FakeClient =
         ScriptedAgent.join(harness.spawner, "bot") { request, _ -> if (request is Command) answer(request) else Done(request.id) }.client
 
-    private fun join(client: FakeClient) {
+    private fun join(client: FakeClient, username: String = "bot", answer: (AgentRequest) -> AgentReply? = ::ok) {
         val agent = client.connect()
-        agent.send(Joined("bot"))
-        Thread { runCatching { while (true) (agent.next() as? AgentRequest)?.let { agent.send(ok(it)) } } }.apply { isDaemon = true }.start()
+        agent.send(Joined(username))
+        Thread { runCatching { while (true) (agent.next() as? AgentRequest)?.let { answer(it)?.let(agent::send) } } }
+            .apply { isDaemon = true }
+            .start()
     }
 
     private suspend fun assertStillRunning(running: Deferred<BatchResult?>) = assertNull(withTimeoutOrNull(500) { running.await() })
@@ -155,6 +158,49 @@ class BatchRunnerTest {
 
         assertNull(running.await())
         assertEquals(1, harness.spawner.requests.size)
+    }
+
+    @Test
+    fun `a stopped batch leaves no directory for the run it interrupted`(@TempDir reports: Path) = runBlocking<Unit> {
+        val batch = BatchRunner(runner, BatchOptions(100_000, reportDir = reports))
+        val running = async(Dispatchers.Default) { batch.run(listOf(case("t"))) }
+        val client = harness.spawner.next()
+        batch.stop()
+        join(client, answer = ::denied)
+
+        assertNull(running.await())
+        assertFalse(reports.resolve("runs").exists())
+    }
+
+    @Test
+    fun `the message of a failed run is that of the failing client, not of the one it stopped`() = runBlocking<Unit> {
+        val scenario = ScenarioLoader.load(
+            """
+            scenario: 0
+            name: two
+            server: {host: 127.0.0.1, port: 25565}
+            clients: {alice: {identity: {type: offline, name: Alice1}}, bob: {identity: {type: offline, name: Bobby1}}}
+            steps:
+              - {client: bob, chat: {message: b}}
+              - {client: alice, command: {command: x, expect: ok}}
+            """.trimIndent().toByteArray(),
+        )
+        val bobAsked = CountDownLatch(1)
+        val running = async(Dispatchers.Default) { batch().run(listOf(ScenarioCase(scenario))) }
+        val alice = harness.spawner.next("Alice1")
+        val bob = harness.spawner.next("Bobby1")
+        join(bob, "Bobby1") {
+            bobAsked.countDown()
+            null
+        }
+        join(alice, "Alice1") {
+            bobAsked.await(5, TimeUnit.SECONDS)
+            denied(it)
+        }
+
+        val entry = running.await()!!.tests.single().entries.single()
+        assertEquals(ResultStatus.FAILED, entry.status)
+        assertTrue("NO_PERMISSION" in entry.message.orEmpty(), entry.message)
     }
 
     @Test
