@@ -92,7 +92,8 @@ by the orchestrator and is `501 unsupported_format` where the codec has no nativ
 Headers of the `200`: `Cache-Control: no-store`, `Blockwright-Frames` (frames rendered for this image),
 `Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`true`: every visible section of
 the received chunks was drawn and faded in; `false`: the world was still not ready at the give-up point, 300 frames or
-80 s; `true` speaks only of the chunks the client had received, not of ones the server has not sent yet). How the image travels from the client: `control-protocol.md`. The MCP tool
+80 s; `true` speaks only of the chunks the client had received, not of ones the server has not sent yet. Limit: a section already meshed that is still being recompiled after a block
+change counts as drawn, so a change made in the last frames before the shot can show the old mesh with `true`). How the image travels from the client: `control-protocol.md`. The MCP tool
 `take_screenshot` returns it as image content.
 
 ## Identity

@@ -307,7 +307,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: llvmpipe
-        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:integrationTest --tests '*SnapshotScreenshot*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:integrationTest --tests '*SnapshotScreenshot*' --tests '*SnapshotFirstShot*' -Pblockwright.acceptEula=true --console=plain --no-daemon
       - name: Bench the snapshot profile
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         env:

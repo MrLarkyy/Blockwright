@@ -10,7 +10,10 @@ data class SectionState(
     val neighboursReceived: Boolean,
     val visibility: Float,
 ) {
-    /** Whether a frame drawn now would miss something of this section that is still on its way. */
+    /**
+     * Whether a frame drawn now would miss something of this section that is still on its way. Limit: a section already
+     * meshed that is still being recompiled after a block change counts as drawn, so it can show the old mesh.
+     */
     val pending: Boolean
         get() = when {
             // the game never meshes a first mesh without the neighbours, so there is nothing to wait for
