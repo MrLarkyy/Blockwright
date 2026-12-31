@@ -52,7 +52,7 @@ docker compose -p blockwright-task --project-directory . -f docker/compose.task.
 
 In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` for this command, or `/scenario.yaml` is rewritten to a Windows path.
 
-The exit code is that of `blockwright run` ([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error.
+The exit code is that of `blockwright run` ([cli.md](cli.md#exit-codes)).
 
 `console` and `op` steps do not work here: they need a server that the run itself manages. `screenshot` steps and the
 `snapshot` and `reference` profiles do not work either: the client image has no X server. Give the scenario's client an

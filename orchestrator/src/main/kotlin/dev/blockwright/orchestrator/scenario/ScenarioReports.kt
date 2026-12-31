@@ -11,13 +11,13 @@ object ScenarioReports {
     const val JSON_FILE = "result.json"
     const val JUNIT_FILE = "junit.xml"
 
-    private val json = Json {
+    internal val format = Json {
         prettyPrint = true
         explicitNulls = false
         encodeDefaults = true
     }
 
-    fun json(result: ScenarioResult): String = json.encodeToString(ScenarioResult.serializer(), result) + "\n"
+    fun json(result: ScenarioResult): String = format.encodeToString(ScenarioResult.serializer(), result) + "\n"
 
     /** Creates [directory] if needed and writes both files into it; returns their paths. */
     fun write(result: ScenarioResult, directory: Path): List<Path> {

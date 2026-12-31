@@ -108,10 +108,9 @@ class AgentControlIntegrationTest {
                         assertEquals("minecraft:overworld", start.dimension)
 
                         val chunk = (floor(start.x).toInt() shr 4) to (floor(start.z).toInt() shr 4)
-                        val chunks = eventually("the player's chunk to be loaded") {
-                            link.ask(::GetLoadedChunks, LoadedChunks::class.java).chunks.takeIf { all -> all.any { it.x == chunk.first && it.z == chunk.second } }
+                        eventually("the player's chunk and its neighbours to be loaded") {
+                            link.ask(::GetLoadedChunks, LoadedChunks::class.java).chunks.takeIf { all -> all.size > 1 && all.any { it.x == chunk.first && it.z == chunk.second } }
                         }
-                        assertTrue(chunks.size > 1, "only the player's chunk is loaded")
 
                         val entities = link.ask({ GetVisibleEntities(it, 64) }, VisibleEntities::class.java)
                         assertTrue(entities.entities.none { it.uuid == start.uuid }, "the player sees itself among the entities")

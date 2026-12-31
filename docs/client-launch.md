@@ -243,7 +243,8 @@ of them is reported as skipped. In CI the `client-integration` job runs them on 
 macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
 display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
 renderer, using the sRGB fallback below. On all four platforms the job also runs the orchestrator's
-`TwoClientScenarioIntegrationTest` without a display. On Linux it then runs the orchestrator's
+`TwoClientScenarioIntegrationTest`, `UnstableScenarioIntegrationTest` and `ExampleScenariosIntegrationTest` without a
+display. On Linux it then runs the orchestrator's
 `SnapshotScreenshot*IntegrationTest` classes, `SnapshotFirstShotIntegrationTest`, `ScenarioScreenshotIntegrationTest`
 and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
 uploads the screenshots. macOS runs no parity, snapshot or bench step.

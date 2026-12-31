@@ -19,6 +19,9 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
     /** While set, a start blocks until it is counted down. */
     @Volatile var gate: CountDownLatch? = null
 
+    /** While set, stopping a client blocks until it is counted down. */
+    @Volatile var stopGate: CountDownLatch? = null
+
     /** While set, a start fails with it, after the control token was issued. */
     @Volatile var failure: Exception? = null
 
@@ -31,7 +34,7 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
             link.completeExceptionally(it)
             throw it
         }
-        return FakeClient(link, control, screenshotRoot?.resolve(id), request.username).also {
+        return FakeClient(link, control, screenshotRoot?.resolve(id), request.username) { stopGate }.also {
             all += it
             started += it
         }

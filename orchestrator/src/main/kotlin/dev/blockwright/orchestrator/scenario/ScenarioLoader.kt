@@ -31,21 +31,69 @@ object ScenarioLoader {
     private val json = Json { classDiscriminator = "type" }
     private val DEVICE_NAME = Regex("con|prn|aux|nul|com[0-9]|lpt[0-9]", RegexOption.IGNORE_CASE)
 
-    fun load(path: Path, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {
-        val bytes = try {
-            if (!Files.isRegularFile(path)) throw ScenarioInvalidException("/", "${path.fileName} is not a file")
-            if (Files.size(path) > MAX_BYTES) throw tooLarge()
-            Files.readAllBytes(path)
-        } catch (e: java.io.IOException) {
-            throw ScenarioInvalidException("/", "cannot read ${path.fileName}: ${e.message}")
+    fun load(path: Path, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario = load(read(path), options)
+
+    /** The one run a file without `parameters` describes; a file with them is refused. */
+    fun load(bytes: ByteArray, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {
+        val document = document(bytes)
+        if (ScenarioParameters.KEY in document) {
+            throw ScenarioInvalidException("/${ScenarioParameters.KEY}", "a file with parameters describes several runs, use loadCases")
         }
-        return load(bytes, options)
+        return build(ScenarioParameters.expand(document, null), options)
     }
 
-    fun load(bytes: ByteArray, options: ScenarioLoadOptions = ScenarioLoadOptions()): Scenario {
+    fun loadCases(path: Path, options: ScenarioLoadOptions = ScenarioLoadOptions()): List<ScenarioCase> = loadCases(read(path), options)
+
+    /** One case per row of `parameters`, or the single case of a file without them. All rows are checked, or none is returned. */
+    fun loadCases(bytes: ByteArray, options: ScenarioLoadOptions = ScenarioLoadOptions()): List<ScenarioCase> {
+        val document = document(bytes)
+        val parameters = document[ScenarioParameters.KEY]
+            ?: return listOf(ScenarioCase(build(ScenarioParameters.expand(document, null), options)))
+        return rows(parameters).mapIndexed { index, row ->
+            val number = index + 1
+            val scenario = try {
+                build(JsonObject(ScenarioParameters.expand(document, row) - ScenarioParameters.KEY), options)
+            } catch (e: ScenarioInvalidException) {
+                throw ScenarioInvalidException(e.problems.map { it.copy(message = "row $number: ${it.message}") })
+            }
+            ScenarioCase(scenario, number, row.mapValues { it.value.jsonPrimitive })
+        }
+    }
+
+    private fun rows(parameters: JsonElement): List<JsonObject> {
+        // Checked apart from the rest of the file, which only fits the schema once a row is filled in.
+        val problems = ScenarioSchema.validate(JsonObject(mapOf(ScenarioParameters.KEY to parameters)))
+            .filter { it.path.startsWith("/${ScenarioParameters.KEY}") }
+        if (problems.isNotEmpty()) throw ScenarioInvalidException(problems)
+        val rows = parameters.jsonArray.map { it.jsonObject }
+        val keys = rows.first().keys
+        rows.forEachIndexed { index, row ->
+            if (row.keys != keys) {
+                throw ScenarioInvalidException(
+                    "/${ScenarioParameters.KEY}/$index",
+                    "row ${index + 1}: needs the same keys as row 1 (${keys.joinToString()}), found ${row.keys.joinToString()}",
+                )
+            }
+        }
+        return rows
+    }
+
+    private fun read(path: Path): ByteArray = try {
+        if (!Files.isRegularFile(path)) throw ScenarioInvalidException("/", "${path.fileName} is not a file")
+        if (Files.size(path) > MAX_BYTES) throw tooLarge()
+        Files.readAllBytes(path)
+    } catch (e: java.io.IOException) {
+        throw ScenarioInvalidException("/", "cannot read ${path.fileName}: ${e.message}")
+    }
+
+    private fun document(bytes: ByteArray): JsonObject {
         if (bytes.size > MAX_BYTES) throw tooLarge()
         val document = YamlJson.convert(parse(decode(bytes)))
         if (document !is JsonObject) throw ScenarioInvalidException("/", "a scenario is a map, found ${kind(document)}")
+        return document
+    }
+
+    private fun build(document: JsonObject, options: ScenarioLoadOptions): Scenario {
         val problems = ScenarioSchema.validate(document)
         if (problems.isNotEmpty()) throw ScenarioInvalidException(problems)
         val scenario = try {

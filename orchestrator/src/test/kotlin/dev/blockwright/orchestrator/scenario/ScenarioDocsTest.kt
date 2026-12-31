@@ -33,7 +33,7 @@ class ScenarioDocsTest {
         val blocks = yamlBlocks(docs("scenarios.md"))
 
         assertTrue(blocks.isNotEmpty())
-        blocks.forEach { ScenarioLoader.load(it.toByteArray(), ScenarioLoadOptions()) }
+        blocks.forEach { ScenarioLoader.loadCases(it.toByteArray(), ScenarioLoadOptions()) }
     }
 
     @Test

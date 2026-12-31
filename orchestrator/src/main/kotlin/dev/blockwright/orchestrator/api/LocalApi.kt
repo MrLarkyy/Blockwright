@@ -40,6 +40,7 @@ object LocalApi {
                 options.config,
                 spawner,
                 endpoint,
+                poolConfig = options.pool,
                 accounts = accounts,
                 beforePoolClose = {
                     spawner.close()

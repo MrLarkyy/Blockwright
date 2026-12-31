@@ -22,6 +22,8 @@ object Placeholders {
             val name = match.groupValues[1]
             when {
                 match.groupValues[2].isEmpty() -> "unterminated placeholder"
+                name.startsWith(ScenarioParameters.PREFIX) ->
+                    "\${$name} is not replaced: only the file's own text may use `${ScenarioParameters.KEY}`, a value is not expanded again"
                 name !in known -> "unknown placeholder \${$name}, expected one of ${known.joinToString { "\${$it}" }}"
                 else -> null
             }
