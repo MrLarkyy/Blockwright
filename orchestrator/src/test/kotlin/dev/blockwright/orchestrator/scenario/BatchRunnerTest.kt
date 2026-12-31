@@ -9,8 +9,13 @@ import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
+import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.exists
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
+import kotlin.io.path.writeText
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -18,8 +23,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class BatchRunnerTest {
     private val harness = SessionHarness()
@@ -148,6 +155,31 @@ class BatchRunnerTest {
 
         assertNull(running.await())
         assertEquals(1, harness.spawner.requests.size)
+    }
+
+    @Test
+    fun `only the run that did not pass leaves its reports behind`(@TempDir reports: Path) = runBlocking<Unit> {
+        val batch = BatchRunner(runner, BatchOptions(100_000, repeat = 2, reportDir = reports))
+        val running = async(Dispatchers.Default) { batch.run(listOf(case("t"))) }
+        play()
+        play(::denied)
+
+        val entries = running.await()!!.tests.single().entries
+        assertEquals(listOf(null, reports.resolve("runs/t01-t-r002")), entries.map { it.evidence })
+        assertEquals(listOf("t01-t-r002"), reports.resolve("runs").listDirectoryEntries().map { it.name })
+        assertEquals(true, reports.resolve("runs/t01-t-r002/result.json").exists())
+    }
+
+    @Test
+    fun `evidence that cannot be written is an error that names no path`(@TempDir reports: Path) = runBlocking<Unit> {
+        reports.resolve("runs").writeText("in the way")
+        val batch = BatchRunner(runner, BatchOptions(100_000, reportDir = reports))
+        val running = async(Dispatchers.Default) { batch.run(listOf(case("t"))) }
+        play(::denied)
+
+        val entry = running.await()!!.tests.single().entries.single()
+        assertEquals(ResultStatus.ERROR, entry.status)
+        assertFalse(reports.toString() in entry.message!!)
     }
 
     @Test

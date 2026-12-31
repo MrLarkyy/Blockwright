@@ -1,5 +1,7 @@
 package dev.blockwright.orchestrator.scenario
 
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,6 +28,8 @@ class BatchRunner(
     private class Finished(val case: Int, val entry: RunEntry)
 
     @Volatile private var stopRequested = false
+
+    private val evidence = options.reportDir?.let { RunEvidence(it, options.keepPassed) }
 
     /** No run starts after this, and [run] returns no result: an interrupted batch has no verdict. */
     fun stop() {
@@ -57,7 +61,7 @@ class BatchRunner(
                         val case = index
                         val number = ++started[index]
                         active++
-                        launch(dispatcher) { finished.send(Finished(case, attempt(cases[case], number))) }
+                        launch(dispatcher) { finished.send(Finished(case, attempt(cases[case], case + 1, number))) }
                     }
                     RunAdmission.Decision.BLOCKED_BY_IDENTITY -> index++
                     RunAdmission.Decision.BLOCKED_BY_CAPACITY -> return
@@ -81,22 +85,45 @@ class BatchRunner(
         }
     }
 
-    private suspend fun attempt(case: ScenarioCase, number: Int): RunEntry {
+    private suspend fun attempt(case: ScenarioCase, test: Int, number: Int): RunEntry {
         val clock = TimeSource.Monotonic.markNow()
-        return try {
-            val result = runner.run(case.scenario, server, target, awaitStop = true)
-            RunEntry(case.title, number, result.status, result.durationMs, firstFailure(result))
+        val directory = try {
+            evidence?.prepare(test, case.scenario.name, number)
+        } catch (e: Exception) {
+            return errorEntry(case, number, clock, "could not clear the run directory (${e::class.simpleName})")
+        }
+        val result = try {
+            runner.run(case.scenario, server, target, directory, awaitStop = true)
         } catch (e: CancellationException) {
             // A cancellation that is not this run's own would leave the scheduler waiting for an entry.
             currentCoroutineContext().ensureActive()
-            errorEntry(case, number, clock, e)
+            return errorEntry(case, number, clock, e.message ?: e::class.simpleName, directory)
         } catch (e: Exception) {
-            errorEntry(case, number, clock, e)
+            return errorEntry(case, number, clock, e.message ?: e::class.simpleName, directory)
         }
+        val kept = try {
+            directory?.let { evidence?.keep(it, result) }
+        } catch (e: Exception) {
+            // The exception's own message carries the absolute path, which does not belong in a report.
+            return errorEntry(case, number, clock, "could not write the evidence of the run (${e::class.simpleName})")
+        }
+        return RunEntry(case.title, number, result.status, result.durationMs, firstFailure(result), kept)
     }
 
-    private fun errorEntry(case: ScenarioCase, number: Int, clock: TimeSource.Monotonic.ValueTimeMark, e: Exception) =
-        RunEntry(case.title, number, ResultStatus.ERROR, clock.elapsedNow().inWholeMilliseconds, e.message ?: e::class.simpleName)
+    private fun errorEntry(
+        case: ScenarioCase,
+        number: Int,
+        clock: TimeSource.Monotonic.ValueTimeMark,
+        message: String?,
+        directory: Path? = null,
+    ) = RunEntry(
+        case.title,
+        number,
+        ResultStatus.ERROR,
+        clock.elapsedNow().inWholeMilliseconds,
+        message,
+        directory?.takeIf { Files.exists(it) },
+    )
 
     private fun firstFailure(result: ScenarioResult): String? {
         if (result.status == ResultStatus.PASSED) return null
