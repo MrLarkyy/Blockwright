@@ -15,6 +15,8 @@ internal inline fun <reified T : AgentReply> AgentOutcome.expect(): T = when (th
 internal fun agentCode(code: ErrorCode): ApiErrorCode = when (code) {
     ErrorCode.NOT_IN_WORLD -> ApiErrorCode.NOT_IN_WORLD
     ErrorCode.BUSY -> ApiErrorCode.BUSY
+    ErrorCode.NO_TOOLTIP -> ApiErrorCode.NO_TOOLTIP
+    ErrorCode.CAMERA_UNAVAILABLE -> ApiErrorCode.CAMERA_UNAVAILABLE
     ErrorCode.UNSUPPORTED -> ApiErrorCode.UNSUPPORTED_PROFILE
     ErrorCode.MOVE_FAILED -> ApiErrorCode.MOVE_FAILED
     ErrorCode.NO_ANSWER -> ApiErrorCode.AGENT_TIMEOUT

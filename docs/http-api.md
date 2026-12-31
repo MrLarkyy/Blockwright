@@ -39,10 +39,10 @@ Unknown fields are refused.
 | `runCommand` | `POST .../actions/command` `{command, feedbackTicks?}` (0-200, default 20) | 200 `{result:"done", status, feedback:[{text,key?}]}` |
 | `suggestCommand` | `POST .../actions/suggest` `{text}` (0-256 characters, no leading `/`) | 200 `{start, length, suggestions:[{text,tooltip?}], truncated}` |
 | `getPlayerState` | `GET .../state/player` | 200 position, motion, health, mode, dimension |
-| `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}` |
+| `getLoadedChunks` | `GET .../state/chunks` | 200 `{chunks:[{x,z}]}`, the chunks the client holds; empty about one second after death, when the client drops them |
 | `getVisibleEntities` | `GET .../state/entities?radius=` (1-128, default 64) | 200 `{entities:[...]}` |
 | `getCurrentScreen` | `GET .../state/screen` | 200 `{screen?, title?}`, empty object when no screen is open |
-| `takeScreenshot` | `GET .../screenshot?width=&height=&format=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`) | 200 the image (`image/png` or `image/webp`) |
+| `takeScreenshot` | `GET .../screenshot?width=&height=&format=&hud=&tabList=&screen=&guiScale=&tooltipSlot=&camera[...]=` (16-3840 x 16-2160, default 854 x 480; `png` default, or `webp`; the rest under Screenshots) | 200 the image (`image/png` or `image/webp`) |
 | `listEvents` | `GET .../events?after=` (0 or more, default 0) | 200 `{events:[...]}`, the retained events after `seq` |
 | `streamEvents` | `GET /v0/events?session=` (WebSocket) | 101 |
 
@@ -55,15 +55,46 @@ refuses (a tolerance outside 0.1-16, a chat line starting with `/`, ...) are `40
 
 `takeScreenshot` answers the bytes of the image, not JSON. Only a session of the `snapshot` profile can take one; any other
 is `409 unsupported_profile` at once, without a request to the client. The client renders one frame offscreen at the
-size (an out-of-range or non-numeric size, or a format other than `png` and `webp`, is `400`), the HUD hidden. The
+size (an out-of-range or non-numeric size, or a format other than `png` and `webp`, is `400`).
+
+What is drawn over the world is chosen by query parameters; without them the HUD is hidden and an open screen is drawn.
+
+| parameter | default | meaning |
+|---|---|---|
+| `hud` | `false` | the in-game HUD: hotbar, title, action bar, boss bars, sidebar |
+| `tabList` | `false` | the player list; needs `hud` |
+| `screen` | `true` | the open screen, such as a container menu, drawn as if no mouse were over it |
+| `guiScale` | the client's own | at least 1; above 1 the image must still be 320 x 240 scaled pixels or more (`width / guiScale`, `height / guiScale`, rounded down) |
+| `tooltipSlot` | none | the slot index in the open container screen whose tooltip is drawn, 0 or more; needs `screen`. `409 no_tooltip` when no container screen is open, the slot is missing, inactive or empty, or the cursor carries an item |
+
+`camera` says where the picture is taken from, as one `camera[<field>]` query parameter per field
+(`?camera[mode]=free&camera[x]=10&camera[y]=80&camera[z]=-4&camera[pitch]=30`). Without it the client's own view is drawn.
+The player does not move or turn and nothing is sent to the server.
+
+| field | default | meaning |
+|---|---|---|
+| `mode` | required | `first_person`, `third_person_back`, `third_person_front` (the client's own cameras) or `free` |
+| `x`, `y`, `z` | none | required for `free`, refused otherwise: world coordinates within ±30,000,000, or with `relative` an offset of at most 256 per axis |
+| `relative` | `false` | `free` only: `x` is right, `y` up and `z` forward from the player's eye, in the player's yaw |
+| `yaw`, `pitch` | the player's | `free` only: degrees as in the game, ±360 and ±90 |
+| `roll` | 0 | `free` only: ±180, positive tilts the camera clockwise as seen from behind it |
+| `fov` | the client's own | any mode: the vertical field of view in degrees, 10-150 |
+
+A `free` camera draws the player's body with its held items. In a chunk the client has not loaded or inside a block that
+blocks the view it is `409 camera_unavailable`; the message names the reason and the position.
+
+A flag other than `true` or `false`, a `camera` parameter that is unknown or not a number where one is needed, or a
+combination that breaks a rule above, is `400`. The
 first call of a session reloads the render assets and can take a minute; the call waits up to 120 s (`504 agent_timeout` after). One capture runs at a time per client
 (`429 busy`); a player that is not in a world is `409 not_in_world`. `png` is what the client wrote; `webp` is transcoded
 by the orchestrator and is `501 unsupported_format` where the codec has no native library.
 
 Headers of the `200`: `Cache-Control: no-store`, `Blockwright-Frames` (frames rendered for this image),
-`Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`false` when the world was still
-being meshed at the give-up point, 300 frames). How the image travels from the client: `control-protocol.md`. The MCP
-tool `take_screenshot` returns it as image content.
+`Blockwright-Frames-Total` (all frames the client rendered) and `Blockwright-Complete` (`true`: every visible section of
+the received chunks was drawn and faded in; `false`: the world was still not ready at the give-up point, 300 frames or
+80 s; `true` speaks only of the chunks the client had received, not of ones the server has not sent yet. Limit: a section already meshed that is still being recompiled after a block
+change counts as drawn, so a change made in the last frames before the shot can show the old mesh with `true`). How the image travels from the client: `control-protocol.md`. The MCP tool
+`take_screenshot` returns it as image content.
 
 ## Identity
 
@@ -114,6 +145,8 @@ Every non-2xx answer is `{"error":{"code","message"}}`:
 | 409 | `session_not_ready` | the session has not joined yet |
 | 409 | `not_in_world` | the client's player is not in a world |
 | 409 | `unsupported_profile` | the session's client profile cannot take screenshots (only `snapshot` can) |
+| 409 | `no_tooltip` | the slot of a screenshot's `tooltipSlot` has no tooltip to draw |
+| 409 | `camera_unavailable` | a screenshot's free camera is in a chunk the client has not loaded or inside a block |
 | 410 | `session_ended` | the session has ended |
 | 413 | `payload_too_large` | body over 64 KiB |
 | 422 | `move_failed` | the walk could not be completed |

@@ -17,17 +17,20 @@ class ScreenshotToolTest {
     private val operation = RealOpenApi.operation("take_screenshot")
 
     @Test
-    fun theToolTakesTheSessionASizeAndAFormat() {
+    fun theToolTakesTheSessionASizeAFormatAndTheViewOptions() {
         assertEquals("GET", operation.method)
         assertEquals(setOf("sessionId"), operation.pathParams)
-        assertEquals(setOf("width", "height", "format"), operation.queryParams)
+        assertEquals(setOf("width", "height", "format", "hud", "tabList", "screen", "guiScale", "tooltipSlot", "camera"), operation.queryParams)
         assertEquals(listOf("sessionId"), operation.inputSchema.required)
         val input = ToolInput.parse(operation, buildJsonObject {
             put("sessionId", "s1")
             put("width", 640)
             put("format", "webp")
+            put("hud", true)
+            put("screen", false)
+            put("guiScale", 2)
         })
-        assertEquals("/v0/sessions/s1/screenshot?width=640&format=webp", input.target)
+        assertEquals("/v0/sessions/s1/screenshot?width=640&format=webp&hud=true&screen=false&guiScale=2", input.target)
     }
 
     @Test

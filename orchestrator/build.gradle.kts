@@ -61,6 +61,12 @@ tasks.register<JavaExec>("bench") {
     outputs.upToDateWhen { false }
 }
 
+// The tests draw their own pictures; with a display AWT would load its X toolkit, which not every Linux has. The
+// production headless switch is proven apart from this, in a child JVM that does not get the property.
+tasks.named<Test>("test") {
+    systemProperty("java.awt.headless", "true")
+}
+
 // The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.
 tasks.named<Test>("integrationTest") {
     val agentJar = project(":agent").tasks.named<Jar>("jar").flatMap { it.archiveFile }

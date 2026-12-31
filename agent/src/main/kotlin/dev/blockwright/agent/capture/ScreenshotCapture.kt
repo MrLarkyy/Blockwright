@@ -7,6 +7,7 @@ import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -25,7 +26,10 @@ class ScreenshotCapture(
     private val limits: CaptureLimits = CaptureLimits(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    /** True from [start] until the client is restored; the profile renders frames only then. */
+    /**
+     * True from the moment the render assets are loaded until the client is restored; the profile renders frames only then.
+     * Not during the first reload: the world would be drawn with the renderers that reload has yet to build.
+     */
     @Volatile var active: Boolean = false
         private set
 
@@ -37,10 +41,9 @@ class ScreenshotCapture(
         if (job != null) throw ControlFailure(ErrorCode.BUSY, "a screenshot is already being taken")
         val started = Job(request, finished, frames.total, nowMillis())
         job = started
-        active = true
         try {
             if (host.resourcesLoaded) {
-                started.phase = Phase.MESHING
+                startMeshing(started)
             } else {
                 started.reload = host.reloadResources()
                 started.phase = Phase.RELOADING
@@ -56,6 +59,8 @@ class ScreenshotCapture(
         val current = job ?: return
         try {
             advance(current)
+        } catch (e: ControlFailure) {
+            fail(current, e.code, e.message.orEmpty())
         } catch (e: RuntimeException) {
             fail(current, ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}")
         }
@@ -65,7 +70,8 @@ class ScreenshotCapture(
     fun tick(inWorld: Boolean) {
         if (inWorld) return
         job?.let { fail(it, ErrorCode.NOT_IN_WORLD, "the client left the world") }
-        encoding.toList().forEach { cancel(it, ErrorCode.NOT_IN_WORLD, "the client left the world") }
+        // answered by the encoder, once it has released the image
+        encoding.forEach { it.cancelled.set(true) }
     }
 
     private fun advance(current: Job) {
@@ -81,25 +87,58 @@ class ScreenshotCapture(
         val reload = current.reload!!
         when {
             reload.isCompletedExceptionally -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload failed")
-            reload.isDone -> current.phase = Phase.MESHING
+            reload.isDone -> startMeshing(current)
             nowMillis() >= current.startedAt + limits.meshingDeadlineMillis -> fail(current, ErrorCode.INTERNAL_ERROR, "the resource reload took too long")
         }
     }
 
+    private fun startMeshing(current: Job) {
+        active = true
+        current.phase = Phase.MESHING
+        current.meshingFrom = frames.total
+        host.prepare(current.request)
+    }
+
     private fun mesh(current: Job) {
-        current.meshingFrames++
-        val ready = !host.overlayShown && host.sectionsReady()
-        if (ready || current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis) {
+        // what is meshed answers for the camera only once frames were drawn from it
+        val seen = current.request.camera == null || frames.total - current.meshingFrom >= CAMERA_FRAMES
+        countFrame(current, seen)
+        val ready = current.readyFrames >= limits.settleFrames
+        if (ready || outOfBound(current)) {
             current.complete = ready
             current.rendering = true
-            host.beginRender(current.request.width, current.request.height)
+            current.readyFrames = 0
+            host.beginRender(current.request)
             current.renderedFrom = frames.total
             current.phase = Phase.RENDERING
         }
     }
 
+    private fun countFrame(current: Job, seen: Boolean) {
+        current.meshingFrames++
+        current.readyFrames = if (seen && !host.overlayShown && host.sectionsReady()) current.readyFrames + 1 else 0
+    }
+
+    private fun outOfBound(current: Job): Boolean =
+        current.meshingFrames >= limits.maxMeshingFrames || nowMillis() >= current.startedAt + limits.meshingDeadlineMillis
+
     private fun awaitRenderedFrame(current: Job) {
-        if (frames.total <= current.renderedFrom) return
+        if (frames.total <= current.renderedFrom) {
+            if (nowMillis() >= current.startedAt + limits.totalTimeoutMillis) fail(current, ErrorCode.INTERNAL_ERROR, "the frame was never rendered")
+            return
+        }
+        current.renderedFrom = frames.total
+        // meshing that already gave up takes the first frame
+        if (current.complete) {
+            countFrame(current, seen = true)
+            if (current.readyFrames < limits.imageFrames) {
+                if (!outOfBound(current)) {
+                    host.followCamera(current.request)
+                    return
+                }
+                current.complete = false
+            }
+        }
         current.phase = Phase.READBACK
         host.readback({ if (current.replied.get()) it.close() else current.image = it }, { current.readbackError = it })
     }
@@ -127,16 +166,23 @@ class ScreenshotCapture(
         encoding += current
         try {
             encoder.execute {
-                try {
-                    val size = PngWriter.write(directory, request.id, image, current.cancelled)
-                    if (size != null) reply(current, ScreenshotTaken(request.id, image.width, image.height, size, framesTaken, framesTotal, current.complete))
+                // The reply comes last: whoever receives it may rely on the image being released.
+                val outcome = try {
+                    PngWriter.write(directory, request.id, image, current.cancelled)
+                        ?.let { ScreenshotTaken(request.id, image.width, image.height, it, framesTaken, framesTotal, current.complete) }
                 } catch (e: IOException) {
-                    reply(current, ErrorMessage(ErrorCode.INTERNAL_ERROR, "the screenshot could not be written", request.id))
+                    ErrorMessage(ErrorCode.INTERNAL_ERROR, "the screenshot could not be written", request.id)
                 } catch (e: RuntimeException) {
-                    reply(current, ErrorMessage(ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}", request.id))
+                    ErrorMessage(ErrorCode.INTERNAL_ERROR, "screenshot failed: ${e.javaClass.simpleName}", request.id)
                 } finally {
                     image.close()
                     encoding -= current
+                }
+                if (current.cancelled.get()) {
+                    runCatching { Files.deleteIfExists(directory.resolve("${request.id}.png")) }
+                    reply(current, ErrorMessage(ErrorCode.NOT_IN_WORLD, "the client left the world", request.id))
+                } else if (outcome != null) {
+                    reply(current, outcome)
                 }
             }
         } catch (e: RuntimeException) {
@@ -153,11 +199,6 @@ class ScreenshotCapture(
         reply(current, ErrorMessage(code, message, current.request.id))
     }
 
-    private fun cancel(current: Job, code: ErrorCode, message: String) {
-        current.cancelled.set(true)
-        reply(current, ErrorMessage(code, message, current.request.id))
-    }
-
     /** Puts the client back; the capture no longer owns the render loop afterwards. */
     private fun release(current: Job) {
         if (job === current) job = null
@@ -165,7 +206,11 @@ class ScreenshotCapture(
             if (current.rendering) host.endRender()
         } finally {
             current.rendering = false
-            if (job == null) active = false
+            try {
+                host.restore()
+            } finally {
+                if (job == null) active = false
+            }
         }
     }
 
@@ -173,12 +218,18 @@ class ScreenshotCapture(
         if (current.replied.compareAndSet(false, true)) current.finished(message)
     }
 
+    private companion object {
+        const val CAMERA_FRAMES = 2
+    }
+
     private enum class Phase { RELOADING, MESHING, RENDERING, READBACK }
 
     private class Job(val request: Screenshot, val finished: (ControlMessage) -> Unit, val framesAtStart: Long, val startedAt: Long) {
         var phase = Phase.MESHING
         var reload: CompletableFuture<*>? = null
+        var meshingFrom = 0L
         var meshingFrames = 0
+        var readyFrames = 0
         var readbackFrames = 0
         var complete = true
         var rendering = false

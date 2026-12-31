@@ -8,4 +8,10 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface LoadingOverlayAccessor {
     @Accessor("fadeOutStart")
     long blockwrightFadeOutStart();
+
+    @Accessor("fadeInStart")
+    long blockwrightFadeInStart();
+
+    @Accessor("fadeInStart")
+    void blockwrightSetFadeInStart(long millis);
 }

@@ -64,7 +64,8 @@ class MinecraftGameControl(
         val centerZ = player.blockZ shr CHUNK_SHIFT
         val chunks = buildList {
             for (x in centerX - radius..centerX + radius) for (z in centerZ - radius..centerZ + radius) {
-                if (level.hasChunk(x, z)) add(ChunkCoord(x, z))
+                // ClientLevel.hasChunk answers true for every chunk
+                if (level.chunkSource.hasChunk(x, z)) add(ChunkCoord(x, z))
             }
         }
         return LoadedChunks(id, chunks)

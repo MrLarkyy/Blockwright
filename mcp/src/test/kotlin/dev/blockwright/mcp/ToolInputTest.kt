@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 class ToolInputTest {
     private fun parse(tool: String, arguments: JsonObject?) = ToolInput.parse(RealOpenApi.operation(tool), arguments)
@@ -116,6 +118,43 @@ class ToolInputTest {
         assertThrows<InvalidArgumentsException> { parse("get_session", buildJsonObject { put("sessionId", "..") }) }
         assertThrows<InvalidArgumentsException> { parse("get_session", buildJsonObject { put("sessionId", "") }) }
         assertThrows<InvalidArgumentsException> { parse("get_session", buildJsonObject { put("sessionId", JsonObject(emptyMap())) }) }
+    }
+
+    @Test
+    fun theCameraObjectBecomesOneQueryPairPerField() {
+        val input = parse("take_screenshot", buildJsonObject {
+            put("sessionId", "s1")
+            put("camera", buildJsonObject {
+                put("mode", "free")
+                put("x", 1.5)
+                put("y", -2)
+                put("roll", JsonNull)
+                put("relative", true)
+            })
+        })
+        assertEquals(
+            "/v0/sessions/s1/screenshot?camera%5Bmode%5D=free&camera%5Bx%5D=1.5&camera%5By%5D=-2&camera%5Brelative%5D=true",
+            input.target,
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """"free"""",
+            """{}""",
+            """{"mode":"free","zoom":2}""",
+            """{"mode":"free","x":{"n":1}}""",
+            """{"mode":"free","x":[1]}""",
+        ],
+    )
+    fun aMalformedCameraIsRefused(camera: String) {
+        assertThrows<InvalidArgumentsException> {
+            parse("take_screenshot", buildJsonObject {
+                put("sessionId", "s1")
+                put("camera", Json.parseToJsonElement(camera))
+            })
+        }
     }
 
     @Test

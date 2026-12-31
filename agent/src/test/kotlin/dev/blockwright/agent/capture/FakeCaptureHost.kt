@@ -1,5 +1,6 @@
 package dev.blockwright.agent.capture
 
+import dev.blockwright.protocol.message.Screenshot
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -9,19 +10,38 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
     val reload = CompletableFuture<Unit>()
     val calls = mutableListOf<String>()
     var sectionsReadyAfter = 0
+    var sectionsBlocked = false
     override var overlayShown = false
-    var failBegin = false
+    var beginFailure: RuntimeException? = null
+    var prepareFailure: RuntimeException? = null
+    var prepared = 0
+    var restored = 0
     private var sectionChecks = 0
     private var onImage: ((CapturedImage) -> Unit)? = null
     private var onFailure: ((String) -> Unit)? = null
 
     override fun reloadResources(): CompletableFuture<*> = reload.also { calls += "reload" }
 
-    override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter
+    override fun sectionsReady(): Boolean = ++sectionChecks > sectionsReadyAfter && !sectionsBlocked
 
-    override fun beginRender(width: Int, height: Int) {
-        calls += "begin:${width}x$height"
-        if (failBegin) throw IllegalStateException("begin failed")
+    override fun prepare(request: Screenshot) {
+        prepared++
+        prepareFailure?.let { throw it }
+    }
+
+    override fun restore() {
+        restored++
+    }
+
+    var followed = 0
+
+    override fun followCamera(request: Screenshot) {
+        followed++
+    }
+
+    override fun beginRender(request: Screenshot) {
+        calls += "begin:${request.width}x${request.height}"
+        beginFailure?.let { throw it }
     }
 
     override fun endRender() {

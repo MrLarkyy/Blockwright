@@ -16,6 +16,8 @@ enum class ApiErrorCode(val wire: String, val status: HttpStatusCode) {
     UNAVAILABLE("unavailable", HttpStatusCode.ServiceUnavailable),
     NOT_IN_WORLD("not_in_world", HttpStatusCode.Conflict),
     UNSUPPORTED_PROFILE("unsupported_profile", HttpStatusCode.Conflict),
+    NO_TOOLTIP("no_tooltip", HttpStatusCode.Conflict),
+    CAMERA_UNAVAILABLE("camera_unavailable", HttpStatusCode.Conflict),
     BUSY("busy", HttpStatusCode.TooManyRequests),
     MOVE_FAILED("move_failed", HttpStatusCode.UnprocessableEntity),
     UNSUPPORTED_FORMAT("unsupported_format", HttpStatusCode.NotImplemented),
