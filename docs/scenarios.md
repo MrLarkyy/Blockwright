@@ -3,7 +3,7 @@
 A scenario is a YAML file that joins one server with one real client, or [several named ones](#several-clients), runs
 steps and reports a result. Format version
 0; the JSON Schema is `orchestrator/src/main/resources/scenario/scenario-v0.schema.json`. A file that does not match it
-is refused before any client or server starts.
+is refused before any client or server starts. Ready-made files to copy are in [examples/](../examples/README.md).
 
 ```yaml
 scenario: 0

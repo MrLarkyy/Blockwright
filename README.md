@@ -45,6 +45,8 @@ blockwright run scenario.yaml --report-dir out
 
 A scenario is a YAML file that joins a server, runs steps and writes `result.json` and `junit.xml`; it fails on a
 loading screen a healthy run does not have. Format and detector: [docs/scenarios.md](docs/scenarios.md); every command and exit code: [docs/cli.md](docs/cli.md).
+`--repeat N` runs a test several times and calls it stable, unstable or failing, so a failure is never retried away.
+Commented examples: [examples/README.md](examples/README.md).
 
 Performance budgets and the benchmark harness: [docs/benchmark.md](docs/benchmark.md).
 

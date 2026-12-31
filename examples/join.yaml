@@ -1,0 +1,13 @@
+# Joins the server and checks that the player stands in the world with no screen open.
+scenario: 0
+name: join
+# Change this, or pass --server HOST:PORT.
+server: {host: 127.0.0.1, port: 25565}
+# A pool identity gets the names bot1, bot2, ... so that runs side by side do not collide.
+client: {identity: {type: offline, pool: bot}, profile: logic}
+timeoutSeconds: 180
+steps:
+  - wait: {ticks: 20}
+  # A new player spawns in the overworld; change this if your server sends players elsewhere.
+  - expect_player: {dimension: "minecraft:overworld"}
+  - expect_screen: {none: true}

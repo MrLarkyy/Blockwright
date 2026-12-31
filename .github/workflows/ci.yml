@@ -262,7 +262,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         shell: bash
@@ -277,9 +277,9 @@ jobs:
           cache-read-only: true
       - name: Headless client and parent death (no display)
         run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :launcher:integrationTest --tests '*HeadlessClient*' --tests '*ParentDeath*' -Pblockwright.acceptEula=true --console=plain --no-daemon
-      - name: Control channel and two-client scenario (orchestrator drives logic clients, no display)
+      - name: Control channel, two-client, unstable and example scenarios (orchestrator drives logic clients, no display)
         if: ${{ !cancelled() }}
-        run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' --tests '*TwoClientScenario*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+        run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' --tests '*TwoClientScenario*' --tests '*UnstableScenario*' --tests '*ExampleScenarios*'-Pblockwright.acceptEula=true --console=plain --no-daemon
       - name: Headless client on the bundled runtime
         if: ${{ !cancelled() }}
         run: |

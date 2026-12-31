@@ -1,0 +1,15 @@
+# Runs commands as a player without operator rights and checks what the server answers.
+scenario: 0
+name: command
+server: {host: 127.0.0.1, port: 25565}
+client: {identity: {type: offline, pool: bot}, profile: logic}
+timeoutSeconds: 180
+steps:
+  # `expect` fails the step when the command ends with any other status.
+  - command: {command: help, expect: ok}
+  # Sees the events since the step before it began, so it catches the answer to `help`.
+  - wait_for: {event: system_message, timeoutSeconds: 30}
+  # What the client's tab completion offers for a half-typed command.
+  - suggest: {text: "hel", expect: {contains: help}}
+  # ${player} is the name this client joined with.
+  - chat: {message: "hello from ${player}"}
