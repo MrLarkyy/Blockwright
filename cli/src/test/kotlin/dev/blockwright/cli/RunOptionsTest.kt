@@ -6,13 +6,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 class RunOptionsTest {
     @Test
     fun `a file alone is enough`() {
         val options = RunOptions.parse(listOf("a.yaml"))
 
-        assertEquals(Path.of("a.yaml"), options.file)
+        assertEquals(listOf(Path.of("a.yaml")), options.files)
         assertNull(options.server)
         assertNull(options.reportDir)
     }
@@ -34,11 +36,39 @@ class RunOptionsTest {
     }
 
     @Test
-    fun `missing file, second file, unknown option and missing value are usage errors`() {
+    fun `missing file, unknown option and missing value are usage errors`() {
         assertThrows<UsageException> { RunOptions.parse(emptyList()) }
-        assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", "b.yaml")) }
         assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", "--nope")) }
         assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", "--server")) }
         assertThrows<UsageException> { RunOptions.parse(listOf("--report-dir")) }
+    }
+
+    @Test
+    fun `several files and the batch options are read`() {
+        val options = RunOptions.parse(
+            listOf(
+                "a.yaml", "--repeat", "1000", "--until-failure", "--parallel", "16", "--max-clients", "1",
+                "--max-memory", "2048", "--report-dir", "out", "--keep-passed", "b.yaml",
+            ),
+        )
+
+        assertEquals(
+            RunOptions(
+                listOf(Path.of("a.yaml"), Path.of("b.yaml")), reportDir = Path.of("out"), repeat = 1000,
+                untilFailure = true, parallel = 16, maxClients = 1, maxMemoryMiB = 2048, keepPassed = true,
+            ),
+            options,
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "--repeat 0", "--repeat 1001", "--repeat x", "--parallel 0", "--parallel 17", "--max-clients 0",
+            "--max-clients 17", "--max-memory 0", "--max-memory 1.5", "--until-failure", "--keep-passed",
+        ],
+    )
+    fun `a value out of range or an option without the one it needs is a usage error`(arguments: String) {
+        assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml") + arguments.split(" ")) }
     }
 }

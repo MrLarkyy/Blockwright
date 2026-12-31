@@ -1,7 +1,6 @@
 package dev.blockwright.orchestrator.scenario
 
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /** The JUnit XML of a [BatchResult]: a suite per test with a testcase per run and, for repeated runs, a `verdict` one. */
 object BatchJUnitXml {
@@ -44,9 +43,7 @@ object BatchJUnitXml {
     private fun verdict(test: TestResult): Case {
         if (test.verdict == TestVerdict.STABLE) return Case("verdict", 0)
         val runs = test.entries.size
-        // Never "0 %" or "100 %" for a test that both passed and did not.
-        val percent = (test.failureRate * 100).roundToInt().let { if (test.verdict == TestVerdict.UNSTABLE) it.coerceIn(1, 99) else it }
-        val message = "${test.verdict.name.lowercase()}: ${runs - test.passed} of $runs runs did not pass ($percent %)"
+        val message = "${test.verdict.name.lowercase()}: ${runs - test.passed} of $runs runs did not pass (${test.failurePercent} %)"
         return Case("verdict", 0, "failure", message)
     }
 

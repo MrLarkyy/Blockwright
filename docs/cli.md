@@ -47,7 +47,7 @@ On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](ht
 
 | command | does |
 |---|---|
-| `run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]` | runs a scenario ([scenarios.md](scenarios.md)) and reports the result; `--report-dir` is required when the scenario has `screenshot` steps |
+| `run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH] [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB] [--keep-passed]` | runs scenarios ([scenarios.md](scenarios.md#running)) and reports the results; `--report-dir` is required when a scenario has `screenshot` steps |
 | `serve [--port N] [--agent-jar PATH]` | serves the [HTTP API](http-api.md) of this process until stopped |
 | `mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]` | the [MCP tools](mcp.md) over stdio or loopback HTTP |
 | `account login [--client-id ID] \| list \| remove NAME_OR_UUID` | the Microsoft accounts ([accounts.md](accounts.md)) |
@@ -67,14 +67,17 @@ A supplied token is never printed. `--port` defaults to 0 (any free port).
 
 ## Exit codes
 
-| command | 0 | 1 | 2 | 3 |
-|---|---|---|---|---|
-| `run` | scenario passed | scenario failed | invalid file or usage; nothing started | error: the run itself broke |
-| `serve` | stopped by Ctrl+C or SIGTERM | startup failure (agent jar missing, port in use) | usage error | |
-| `mcp` | stdin closed (stdio), or stopped by Ctrl+C or SIGTERM (`--http`) | startup failure | usage error | |
-| `account` | done | failed | usage error | |
-| `help`, `--version` | always | | | |
-| no command, unknown command | | | usage on stderr | |
+| command | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| `run` | every run passed | a test failed | invalid file or usage; nothing started | error: a run itself broke | a test is unstable: it passed some runs and not others |
+| `serve` | stopped by Ctrl+C or SIGTERM | startup failure (agent jar missing, port in use) | usage error | | |
+| `mcp` | stdin closed (stdio), or stopped by Ctrl+C or SIGTERM (`--http`) | startup failure | usage error | | |
+| `account` | done | failed | usage error | | |
+| `help`, `--version` | always | | | | |
+| no command, unknown command | | | usage on stderr | | |
+
+With several runs the worst one decides: any run in `error` is 3, else any failing test (no run passed) is 1, else any
+unstable test is 4, else 0.
 
 A startup failure prints one line on stderr and never a token. Everything the command opened (the API, every client)
 is closed before it exits.

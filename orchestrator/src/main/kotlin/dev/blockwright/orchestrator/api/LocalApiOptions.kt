@@ -3,6 +3,7 @@ package dev.blockwright.orchestrator.api
 import dev.blockwright.launcher.account.AccountSource
 import dev.blockwright.launcher.cache.CacheLayout
 import dev.blockwright.launcher.download.DownloadPolicy
+import dev.blockwright.orchestrator.pool.PoolConfig
 import java.net.URI
 import java.nio.file.Path
 
@@ -21,4 +22,5 @@ data class LocalApiOptions(
     val policy: DownloadPolicy = DownloadPolicy(),
     val manifestUri: URI? = null,
     val accounts: AccountSource? = null,
+    val pool: PoolConfig = PoolConfig(),
 )

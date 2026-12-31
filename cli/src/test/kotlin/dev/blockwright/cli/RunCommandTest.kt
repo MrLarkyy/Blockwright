@@ -8,6 +8,8 @@ import dev.blockwright.orchestrator.pool.FakeClientSpawner
 import dev.blockwright.orchestrator.scenario.ScriptedAgent
 import dev.blockwright.protocol.message.AgentReply
 import dev.blockwright.protocol.message.AgentRequest
+import dev.blockwright.protocol.message.CommandResult
+import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
@@ -23,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -53,7 +56,7 @@ class RunCommandTest {
 
     @Test
     fun `an invalid scenario exits 2 with its problems and starts nothing`(@TempDir dir: Path) {
-        val exit = run(RunOptions(file(dir, "scenario: 1\nname: x\nsteps: []\n")))
+        val exit = run(RunOptions(listOf(file(dir, "scenario: 1\nname: x\nsteps: []\n"))))
 
         assertEquals(RunCommand.EXIT_INVALID, exit)
         assertEquals(0, started.get())
@@ -65,20 +68,20 @@ class RunCommandTest {
     fun `a console step is invalid because the cli has no managed server`(@TempDir dir: Path) {
         val text = valid.replace("- wait: {ticks: 1}", "- console: {command: list}")
 
-        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(file(dir, text))))
+        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(listOf(file(dir, text)))))
         assertEquals(0, started.get())
         assertTrue(stderr.toString().contains("managed server"), stderr.toString())
     }
 
     @Test
     fun `a missing file exits 2`(@TempDir dir: Path) {
-        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(dir.resolve("absent.yaml"))))
+        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(listOf(dir.resolve("absent.yaml")))))
         assertEquals(0, started.get())
     }
 
     @Test
     fun `a directory instead of a file exits 2`(@TempDir dir: Path) {
-        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(dir)))
+        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(listOf(dir))))
         assertEquals(0, started.get())
         assertTrue(stderr.toString().contains("not a file"), stderr.toString())
     }
@@ -87,7 +90,7 @@ class RunCommandTest {
         val endpoint = AgentEndpoint()
         val spawner = FakeClientSpawner(endpoint)
         val player = Thread { ScriptedAgent.join(spawner, "bot1", answer) }.apply { isDaemon = true; start() }
-        val exit = run(RunOptions(file(dir, text), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
+        val exit = run(RunOptions(listOf(file(dir, text)), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
         player.join(10_000)
         return exit
     }
@@ -133,7 +136,7 @@ class RunCommandTest {
     fun `a scenario without a server is invalid until --server names one`(@TempDir dir: Path) {
         val text = valid.replace("server: {host: 127.0.0.1, port: 25565}\n", "")
 
-        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(file(dir, text))))
+        assertEquals(RunCommand.EXIT_INVALID, run(RunOptions(listOf(file(dir, text)))))
         assertEquals(0, started.get())
     }
 
@@ -149,7 +152,7 @@ class RunCommandTest {
 
     @Test
     fun `a screenshot step without --report-dir exits 2 and starts nothing`(@TempDir dir: Path) {
-        val exit = run(RunOptions(file(dir, screenshot)))
+        val exit = run(RunOptions(listOf(file(dir, screenshot))))
 
         assertEquals(RunCommand.EXIT_INVALID, exit)
         assertEquals(0, started.get())
@@ -176,7 +179,7 @@ class RunCommandTest {
             }
         }.apply { isDaemon = true; start() }
 
-        val exit = run(RunOptions(file(dir, screenshot), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
+        val exit = run(RunOptions(listOf(file(dir, screenshot)), reportDir = reports)) { ApiServer(ApiConfig(), spawner, endpoint) }
         player.join(10_000)
 
         assertEquals(RunCommand.EXIT_PASSED, exit, stderr.toString())
@@ -190,7 +193,7 @@ class RunCommandTest {
         val reports = dir.resolve("reports")
         var api: ApiServer? = null
 
-        val exit = run(RunOptions(file(dir, valid), reportDir = reports)) { fakeApi().also { api = it } }
+        val exit = run(RunOptions(listOf(file(dir, valid)), reportDir = reports)) { fakeApi().also { api = it } }
 
         assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
         assertEquals(1, started.get())
@@ -202,7 +205,7 @@ class RunCommandTest {
 
     @Test
     fun `an api that fails to start is an error`(@TempDir dir: Path) {
-        val exit = run(RunOptions(file(dir, valid))) { error("no agent jar") }
+        val exit = run(RunOptions(listOf(file(dir, valid)))) { error("no agent jar") }
 
         assertEquals(RunCommand.EXIT_ERROR, exit)
         assertTrue(stderr.toString().contains("no agent jar"), stderr.toString())
@@ -215,5 +218,136 @@ class RunCommandTest {
 
         assertEquals(BlockwrightCli.EXIT_USAGE, cli.run(listOf("run")))
         assertTrue(err.toString().contains("blockwright run FILE"), err.toString())
+    }
+
+    private val command = """
+        scenario: 0
+        name: cli-repeat
+        server: {host: 127.0.0.1, port: 25565}
+        timeoutSeconds: 30
+        steps:
+          - command: {command: list, expect: ok}
+    """.trimIndent()
+
+    /** Three runs of [command]; the clients answer them with [answers], in order. */
+    private fun runThrice(dir: Path, vararg answers: CommandStatus, reports: Path? = null): Int {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint)
+        val player = Thread {
+            answers.forEachIndexed { index, status ->
+                ScriptedAgent.join(spawner, "bot${index + 1}") { request, _ -> CommandResult(request.id, status) }
+            }
+        }.apply { isDaemon = true; start() }
+        val options = RunOptions(listOf(file(dir, command)), reportDir = reports, repeat = 3)
+        val exit = run(options) { ApiServer(ApiConfig(), spawner, endpoint) }
+        player.join(10_000)
+        return exit
+    }
+
+    @Test
+    fun `a test that fails in one of three runs exits 4 and is reported with its rate`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+
+        val exit = runThrice(dir, CommandStatus.OK, CommandStatus.NO_PERMISSION, CommandStatus.OK, reports = reports)
+
+        assertEquals(4, exit, stderr.toString())
+        assertTrue(stdout.toString().contains("unstable cli-repeat: 2 of 3 passed, 1 failed (33 %)"), stdout.toString())
+        assertTrue(Files.isRegularFile(reports.resolve("summary.json")))
+    }
+
+    @Test
+    fun `a test that fails in every run exits 1`(@TempDir dir: Path) {
+        val exit = runThrice(dir, CommandStatus.NO_PERMISSION, CommandStatus.NO_PERMISSION, CommandStatus.NO_PERMISSION)
+
+        assertEquals(1, exit, stderr.toString())
+    }
+
+    @Test
+    fun `a test that passes in every run exits 0`(@TempDir dir: Path) {
+        val exit = runThrice(dir, CommandStatus.OK, CommandStatus.OK, CommandStatus.OK)
+
+        assertEquals(0, exit, stderr.toString())
+    }
+
+    @Test
+    fun `a run that cannot judge makes the batch exit 3`(@TempDir dir: Path) {
+        val options = RunOptions(listOf(file(dir, valid)), repeat = 2)
+
+        assertEquals(3, run(options), stderr.toString())
+    }
+
+    @Test
+    fun `an interrupted batch writes no summary and no verdict`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint)
+        val options = RunOptions(listOf(file(dir, command)), reportDir = reports, repeat = 3)
+        val running = RunCommand(options, PrintStream(stdout, true), PrintStream(stderr, true)) {
+            ApiServer(ApiConfig(), spawner, endpoint)
+        }
+        val player = Thread {
+            ScriptedAgent.join(spawner, "bot1") { _, _ ->
+                running.interrupt()
+                null
+            }
+        }.apply { isDaemon = true; start() }
+
+        running.run()
+        player.join(10_000)
+
+        assertEquals(1, spawner.requests.size)
+        assertFalse(Files.exists(reports.resolve("summary.json")))
+        assertFalse(stdout.toString().contains("cli-repeat:"), stdout.toString())
+    }
+
+    @Test
+    fun `an invalid second file exits 2 naming it and starts nothing`(@TempDir dir: Path) {
+        val broken = Files.writeString(dir.resolve("broken.yaml"), "scenario: 1\nname: x\nsteps: []\n")
+
+        val exit = run(RunOptions(listOf(file(dir, valid), broken)))
+
+        assertEquals(RunCommand.EXIT_INVALID, exit)
+        assertEquals(0, started.get())
+        assertTrue(stderr.toString().contains("broken.yaml: /"), stderr.toString())
+    }
+
+    @Test
+    fun `two files with one scenario name in different case exit 2`(@TempDir dir: Path) {
+        val other = Files.writeString(dir.resolve("other.yaml"), valid.replace("cli-test", "CLI-Test"))
+
+        val exit = run(RunOptions(listOf(file(dir, valid), other)))
+
+        assertEquals(RunCommand.EXIT_INVALID, exit)
+        assertEquals(0, started.get())
+    }
+
+    @Test
+    fun `a test with more clients than the limit exits 2`(@TempDir dir: Path) {
+        val text = valid.replace("steps:", "clients: {alice: {}, bob: {}}\nsteps:").replace("- wait:", "- client: alice\n    wait:")
+
+        val exit = run(RunOptions(listOf(file(dir, text)), maxClients = 1))
+
+        assertEquals(RunCommand.EXIT_INVALID, exit)
+        assertEquals(0, started.get())
+        assertTrue(stderr.toString().contains("needs 2 clients"), stderr.toString())
+    }
+
+    @Test
+    fun `a test needing more memory than --max-memory exits 2`(@TempDir dir: Path) {
+        val exit = run(RunOptions(listOf(file(dir, valid)), maxMemoryMiB = 1023))
+
+        assertEquals(RunCommand.EXIT_INVALID, exit)
+        assertEquals(0, started.get())
+        assertTrue(stderr.toString().contains("needs 1024 MiB"), stderr.toString())
+    }
+
+    @Test
+    fun `a single plain file writes only its two reports`(@TempDir dir: Path) {
+        val reports = dir.resolve("reports")
+
+        runWithAgent(dir, joined, reports) { request, _ -> Done(request.id) }
+
+        val written = Files.list(reports).use { files -> files.map { it.fileName.toString() }.sorted().toList() }
+        assertEquals(listOf("junit.xml", "result.json"), written)
     }
 }

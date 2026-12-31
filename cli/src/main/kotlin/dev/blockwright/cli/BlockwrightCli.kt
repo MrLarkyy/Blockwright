@@ -7,7 +7,7 @@ import java.io.PrintStream
 
 /**
  * The `blockwright` command line; docs/cli.md is the authority on every command's exit codes. `run`: 0 passed,
- * 1 failed, 2 invalid or usage, 3 error. `serve`: 0 stopped, 1 startup failure, 2 usage. `mcp`: 0 stdin ended or
+ * 1 failed, 2 invalid or usage, 3 error, 4 unstable. `serve`: 0 stopped, 1 startup failure, 2 usage. `mcp`: 0 stdin ended or
  * stopped (`--http`), 1 startup failure, 2 usage. `account`: 0, 1, 2. `help`, `--version`: 0. No command or an unknown
  * one: 2.
  */
@@ -78,7 +78,9 @@ class BlockwrightCli(
         const val EXIT_OK = 0
         const val EXIT_STARTUP_FAILURE = 1
         const val EXIT_USAGE = 2
-        const val USAGE = "usage: blockwright run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]\n" +
+        const val USAGE = "usage: blockwright run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]\n" +
+            "                       [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB]\n" +
+            "                       [--keep-passed]\n" +
             "       blockwright serve [--port N] [--agent-jar PATH]\n" +
             "       blockwright mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]\n" +
             "       blockwright account login [--client-id ID] | list | remove NAME_OR_UUID\n" +

@@ -23,7 +23,7 @@ docker run --rm --stop-timeout 60 -v blockwright-cache:/cache -v "$PWD/scenario.
 ```
 
 The server must be reachable from the container. The exit code is that of `blockwright run`
-([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error (an unusable `/cache` or display too).
+([cli.md](cli.md#exit-codes)); an unusable `/cache` or display is an error too.
 The first run downloads the client; later runs with the same volume use it.
 
 ## Serve the HTTP API
