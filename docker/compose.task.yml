@@ -33,11 +33,13 @@ services:
     <<: *hardening
     build:
       context: ./docker/client
+      target: task
       additional_contexts:
         dist: ./cli/build/install/blockwright
     command: [serve]
     environment:
       BLOCKWRIGHT_API_TOKEN: ${BW_TASK_API_TOKEN:?}
+      BLOCKWRIGHT_API_EXPOSE: "true"
     ports:
       - "127.0.0.1:${BW_TASK_API_PORT:?}:8080"
     volumes:
