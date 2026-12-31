@@ -17,7 +17,8 @@ interface CaptureHost {
 
     /**
      * A frame drawn now shows every visible section of the received chunks: the occlusion graph is settled, nothing is
-     * queued for meshing and no visible section is dirty, unmeshed or still fading in.
+     * queued for meshing and no visible section is dirty, unmeshed or still fading in. Limit: a section already meshed
+     * that is still being recompiled after a block change counts as drawn.
      */
     fun sectionsReady(): Boolean
 
@@ -30,6 +31,9 @@ interface CaptureHost {
      * where it is.
      */
     fun prepare(request: Screenshot)
+
+    /** Places the request's free camera again, as the player may have moved; throws like [prepare]. */
+    fun followCamera(request: Screenshot)
 
     /** Puts the client's own view back; also after a failed [prepare] or without one. */
     fun restore()

@@ -118,9 +118,13 @@ class MinecraftCaptureHost(private val client: () -> Minecraft) : CaptureHost {
     private fun cameraUnavailable(reason: String, pose: CameraPose): Nothing =
         throw ControlFailure(ErrorCode.CAMERA_UNAVAILABLE, "the camera at %.2f %.2f %.2f %s".format(Locale.ROOT, pose.x, pose.y, pose.z, reason))
 
+    override fun followCamera(request: ScreenshotRequest) {
+        request.camera?.let { place(client(), it) }
+    }
+
     override fun beginRender(request: ScreenshotRequest) {
         val minecraft = client()
-        request.camera?.let { place(minecraft, it) }
+        followCamera(request)
         val window = minecraft.window
         val view = request.view
         saved = Saved(window.width, window.height, minecraft.gui.hud.isHidden, minecraft.options.keyPlayerList.isDown)

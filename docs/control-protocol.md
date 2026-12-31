@@ -138,7 +138,10 @@ Ready means: the game's occlusion graph is settled, nothing is queued for meshin
 received chunks is waiting to be meshed or uploaded, dirty, or still fading in (a section whose neighbour chunks the
 client has not received and that has no mesh yet does not count). The frame for the image is rendered at the requested
 size, and, because the resize rebuilds what is visible, the world has to be ready again for 2 frames in a row on the
-same frame and time bound. `complete` is `false` when either wait gave up. The frame is then read back and encoded on a separate thread (a
+same frame and time bound; a `free` camera is placed again on each of those waiting frames, so a `relative` one follows
+a moving player. `complete` is `false` when either wait gave up. Limit: a section already meshed that is still being
+recompiled after a block change counts as drawn, so a change made in the last frames before the shot can show the old
+mesh with `complete` `true`. The frame is then read back and encoded on a separate thread (a
 readback that takes more than 600 frames fails with `internal_error`). `frames` counts the frames rendered since the request
 arrived, `framesTotal` all frames the client rendered since it started: between captures a snapshot client renders and
 presents nothing, so `framesTotal` of one capture equals `framesTotal - frames` of the next. A reply is `internal_error` when the

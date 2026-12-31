@@ -132,7 +132,10 @@ class ScreenshotCapture(
         if (current.complete) {
             countFrame(current, seen = true)
             if (current.readyFrames < limits.imageFrames) {
-                if (!outOfBound(current)) return
+                if (!outOfBound(current)) {
+                    host.followCamera(current.request)
+                    return
+                }
                 current.complete = false
             }
         }

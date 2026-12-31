@@ -76,6 +76,19 @@ class ScreenshotCaptureTest {
     }
 
     @Test
+    fun `the camera is placed again on every frame the image waits`(): Unit {
+        val capture = capture(limits = CaptureLimits(settleFrames = 1, imageFrames = 3))
+        capture.begin()
+        frame(capture)
+        frame(capture)
+        frame(capture)
+        assertEquals(2, host.followed)
+        frame(capture)
+        assertEquals(listOf("begin:640x360", "readback"), host.calls)
+        assertEquals(2, host.followed)
+    }
+
+    @Test
     fun `a second request while one runs is busy`(): Unit {
         val capture = capture()
         capture.begin(1)

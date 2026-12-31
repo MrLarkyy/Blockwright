@@ -33,6 +33,12 @@ class FakeCaptureHost(override val directory: Path) : CaptureHost {
         restored++
     }
 
+    var followed = 0
+
+    override fun followCamera(request: Screenshot) {
+        followed++
+    }
+
     override fun beginRender(request: Screenshot) {
         calls += "begin:${request.width}x${request.height}"
         beginFailure?.let { throw it }
