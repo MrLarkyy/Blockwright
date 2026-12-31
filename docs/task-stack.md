@@ -51,8 +51,9 @@ docker compose -p blockwright-task --project-directory . -f docker/compose.task.
 
 The exit code is that of `blockwright run` ([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error.
 
-`console` and `op` steps do not work here: they need a server that the run itself manages. Give the scenario's client an
-offline name of its own; the API's clients use `bot1`, `bot2`, ...
+`console` and `op` steps do not work here: they need a server that the run itself manages. `screenshot` steps and the
+`snapshot` profile do not work either: the client image has no X server. Give the scenario's client an offline name of its
+own; the API's clients use `bot1`, `bot2`, ...
 
 ## Mojang files
 

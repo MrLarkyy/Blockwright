@@ -118,7 +118,9 @@ an earlier run are not removed; `result.json` lists only the ones of this run.
 ```
 
 `images` is always present, and empty without `screenshot` steps. `file` is relative to the report directory and uses
-`/`. `complete` is `false` when the client gave up waiting for the world to be fully meshed.
+`/`. `complete` is `false` when a visible section of the received chunks was not drawn by the time the client gave up;
+`true` does not cover chunks the server has not sent yet or sections still being recompiled
+([Screenshots](http-api.md#screenshots)).
 
 With `clients`, `session` and `player` are replaced by `clients`, one entry per client in declaration order:
 `{"name": "alice", "status": "passed", "session": "s1", "player": "bot1", "detectors": ["loading_screen"]}`. A client is
