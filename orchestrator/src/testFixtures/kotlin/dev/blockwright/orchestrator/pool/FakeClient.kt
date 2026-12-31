@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A client without a process: the test plays its agent over a real control connection and decides when it exits. */
@@ -19,14 +20,21 @@ class FakeClient(
     override val screenshotDir: Path? = null,
     /** The name the client was started with. */
     val username: String = "",
+    /** While it yields a latch, a stop blocks until it is counted down. */
+    private val stopGate: () -> CountDownLatch? = { null },
 ) : PooledClient {
     override val pid: Long = 4242
     override val exited = CompletableFuture<Int?>()
     val stops = AtomicInteger()
+
+    /** Completes when the first stop begins. */
+    val stopEntered = CompletableFuture<Unit>()
     private val agents = CopyOnWriteArrayList<TestAgentClient>()
 
     override fun stop() {
         stops.incrementAndGet()
+        stopEntered.complete(Unit)
+        stopGate()?.await()
         exited.complete(0)
     }
 

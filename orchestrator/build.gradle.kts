@@ -67,6 +67,7 @@ tasks.named<Test>("test") {
     systemProperty("java.awt.headless", "true")
     // Tests read the published docs, so a docs-only change has to run them again.
     inputs.dir(rootProject.layout.projectDirectory.dir("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("perf/budgets.json")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.

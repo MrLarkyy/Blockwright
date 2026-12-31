@@ -1,0 +1,107 @@
+package dev.blockwright.orchestrator.scenario
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+/**
+ * Runs each [ScenarioCase] [BatchOptions.repeat] times, as many at once as the options allow. All state of a batch
+ * belongs to the coroutine that called [run]; the runs only send it what they came to. [onRunFinished] is called by
+ * that coroutine only.
+ */
+class BatchRunner(
+    private val runner: ScenarioRunner,
+    private val options: BatchOptions,
+    private val server: ScenarioServer? = null,
+    private val target: ScenarioTarget? = null,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val onRunFinished: (RunEntry) -> Unit = {},
+) {
+    private class Finished(val case: Int, val entry: RunEntry)
+
+    @Volatile private var stopRequested = false
+
+    /** No run starts after this, and [run] returns no result: an interrupted batch has no verdict. */
+    fun stop() {
+        stopRequested = true
+    }
+
+    /** Null when the batch was stopped. */
+    suspend fun run(cases: List<ScenarioCase>): BatchResult? = coroutineScope {
+        require(cases.all { RunAdmission.clientsOf(it.scenario).size <= options.maxClients }) {
+            "a test needs more than ${options.maxClients} clients at once"
+        }
+        val admission = RunAdmission(options.maxClients, options.maxMemoryMiB, target)
+        val started = IntArray(cases.size)
+        val entries = List(cases.size) { ArrayList<RunEntry>() }
+        val finished = Channel<Finished>(Channel.UNLIMITED)
+        var active = 0
+
+        fun startDue() {
+            var index = 0
+            while (!stopRequested && active < options.parallel && index < cases.size) {
+                val done = started[index] == options.repeat ||
+                    (options.untilFailure && entries[index].any { it.status != ResultStatus.PASSED })
+                if (done) {
+                    index++
+                    continue
+                }
+                when (admission.tryAdmit(cases[index])) {
+                    RunAdmission.Decision.ADMITTED -> {
+                        val case = index
+                        val number = ++started[index]
+                        active++
+                        launch(dispatcher) { finished.send(Finished(case, attempt(cases[case], number))) }
+                    }
+                    RunAdmission.Decision.BLOCKED_BY_IDENTITY -> index++
+                    RunAdmission.Decision.BLOCKED_BY_CAPACITY -> return
+                }
+            }
+        }
+
+        startDue()
+        while (active > 0) {
+            val next = finished.receive()
+            active--
+            admission.release(cases[next.case])
+            entries[next.case] += next.entry
+            if (!stopRequested) onRunFinished(next.entry)
+            startDue()
+        }
+        if (stopRequested) {
+            null
+        } else {
+            BatchResult(cases.mapIndexed { i, case -> TestResult(case.title, case.values, entries[i].sortedBy { it.run }) })
+        }
+    }
+
+    private suspend fun attempt(case: ScenarioCase, number: Int): RunEntry {
+        val clock = TimeSource.Monotonic.markNow()
+        return try {
+            val result = runner.run(case.scenario, server, target, awaitStop = true)
+            RunEntry(case.title, number, result.status, result.durationMs, firstFailure(result))
+        } catch (e: CancellationException) {
+            // A cancellation that is not this run's own would leave the scheduler waiting for an entry.
+            currentCoroutineContext().ensureActive()
+            errorEntry(case, number, clock, e)
+        } catch (e: Exception) {
+            errorEntry(case, number, clock, e)
+        }
+    }
+
+    private fun errorEntry(case: ScenarioCase, number: Int, clock: TimeSource.Monotonic.ValueTimeMark, e: Exception) =
+        RunEntry(case.title, number, ResultStatus.ERROR, clock.elapsedNow().inWholeMilliseconds, e.message ?: e::class.simpleName)
+
+    private fun firstFailure(result: ScenarioResult): String? {
+        if (result.status == ResultStatus.PASSED) return null
+        return result.error
+            ?: result.steps.firstOrNull { it.status != ResultStatus.PASSED && it.message != null }?.message
+            ?: result.findings.firstOrNull()?.let { "${it.detector}: ${it.cause}" }
+    }
+}
