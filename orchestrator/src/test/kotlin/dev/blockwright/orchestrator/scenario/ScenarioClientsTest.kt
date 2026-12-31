@@ -232,6 +232,9 @@ class ScenarioClientsTest {
 
         assertTrue(result.error.orEmpty().startsWith("no session for client bob:"), result.error)
         assertEquals(listOf("alice" to ResultStatus.ERROR, "bob" to ResultStatus.ERROR), result.clients?.map { it.name to it.status })
+        // No step ran, so a listed detector would be reported as passed by JUnit.
+        assertEquals(listOf(emptyList<String>(), emptyList()), result.clients?.map { it.detectors })
+        assertEquals(emptyList<String>(), result.detectors)
         assertEquals(listOf(SessionState.ENDED), states())
     }
 

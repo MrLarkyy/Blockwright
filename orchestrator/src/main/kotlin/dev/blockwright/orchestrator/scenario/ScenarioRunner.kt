@@ -42,10 +42,9 @@ class ScenarioRunner(
                     throw e
                 } catch (e: Exception) {
                     val who = name?.let { " for client $it" }.orEmpty()
-                    val watching = active().map { it.name }
                     return ScenarioResult(
-                        scenario.name, ResultStatus.ERROR, started.toString(), clock.elapsedNow().inWholeMilliseconds, detectors = watching,
-                        error = "no session$who: ${e.message}", clients = neverJoined(scenario, sessions, watching),
+                        scenario.name, ResultStatus.ERROR, started.toString(), clock.elapsedNow().inWholeMilliseconds,
+                        error = "no session$who: ${e.message}", clients = neverJoined(scenario, sessions),
                     )
                 }
                 sessions += name to session
@@ -57,10 +56,10 @@ class ScenarioRunner(
     }
 
     /** The entries of a run that ended before any client joined; null in a scenario without `clients`. */
-    private fun neverJoined(scenario: Scenario, sessions: List<Pair<String?, Session>>, detectors: List<String>): List<ClientResult>? {
+    private fun neverJoined(scenario: Scenario, sessions: List<Pair<String?, Session>>): List<ClientResult>? {
         if (scenario.clients.isEmpty()) return null
         val created = sessions.toMap()
-        return scenario.clients.keys.map { ClientResult(it, ResultStatus.ERROR, created[it]?.id, created[it]?.username, detectors) }
+        return scenario.clients.keys.map { ClientResult(it, ResultStatus.ERROR, created[it]?.id, created[it]?.username) }
     }
 
     private fun request(client: ScenarioClient, target: ScenarioTarget): SessionRequest {
