@@ -242,7 +242,8 @@ expects its `stopping` event and a clean close (1000), checks that a dead player
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows x64, Linux x64, Linux ARM64 and
 macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
 display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
-renderer, using the sRGB fallback below. The same job then runs the orchestrator's
-`SnapshotScreenshot*IntegrationTest` classes and `SnapshotFirstShotIntegrationTest`
+renderer, using the sRGB fallback below. On all four platforms the job also runs the orchestrator's
+`TwoClientScenarioIntegrationTest` without a display. On Linux it then runs the orchestrator's
+`SnapshotScreenshot*IntegrationTest` classes, `SnapshotFirstShotIntegrationTest`, `ScenarioScreenshotIntegrationTest`
 and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
 uploads the screenshots. macOS runs no parity, snapshot or bench step.
