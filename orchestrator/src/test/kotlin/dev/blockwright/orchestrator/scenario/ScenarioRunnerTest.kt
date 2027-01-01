@@ -47,9 +47,11 @@ class ScenarioRunnerTest {
     private val runner = ScenarioRunner(harness.service, harness.bus)
 
     private val stopGate = CountDownLatch(1)
+    private val startGate = CountDownLatch(1)
 
     @AfterEach
     fun stop() {
+        startGate.countDown()
         stopGate.countDown()
         harness.close()
     }
@@ -109,6 +111,17 @@ class ScenarioRunnerTest {
         assertEquals(ResultStatus.ERROR, result.status)
         assertEquals(listOf(KeptLog(null, logs.resolve("client.log"))), result.logs)
         assertEquals("still loading\n", logs.resolve("client.log").readText())
+    }
+
+    @Test
+    fun `a run does not wait for the log of a client that is still being launched`(@TempDir logs: Path) {
+        harness.spawner.gate = startGate
+
+        val result = runBlocking {
+            withTimeoutOrNull(15_000) { runner.run(scenario(ChatStep("x"), timeout = 1), logs = ClientLogStore { logs }) }
+        }
+
+        assertEquals(emptyList<KeptLog>(), result?.logs)
     }
 
     @Test

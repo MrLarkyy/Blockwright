@@ -10,6 +10,7 @@ import dev.blockwright.orchestrator.session.SessionState
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +21,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs a [Scenario] against fresh sessions of the in-process [SessionService], one per client. They are ended in every
- * outcome, and nothing is left subscribed. [detectors] makes the detectors of one client.
+ * outcome, and nothing is left subscribed. [detectors] makes the detectors of one client. [logStopWait] is how long a
+ * run waits for its failed clients to stop, all of them together, before it takes their logs as they are.
  */
 class ScenarioRunner(
     private val service: SessionService,
     private val bus: EventBus,
     private val detectors: () -> List<Detector> = { listOf(LoadingScreenDetector()) },
+    private val logStopWait: Duration = 60.seconds,
 ) {
     /**
      * [target] overrides the scenario's server; one of the two must exist. [server] serves the `console` and `op` steps.
@@ -63,13 +66,13 @@ class ScenarioRunner(
         }
     }
 
-    private suspend fun keepLogs(failed: List<Pair<String?, Session>>, logs: ClientLogStore): List<KeptLog> =
-        failed.mapNotNull { (name, session) ->
-            val client = session.client ?: return@mapNotNull null
-            // The log is complete only once the client has stopped.
-            withTimeoutOrNull(STOP_WAIT) { client.stopped.copy().await() }
-            withContext(Dispatchers.IO) { logs.keep(name, client) }
-        }
+    private suspend fun keepLogs(failed: List<Pair<String?, Session>>, logs: ClientLogStore): List<KeptLog> {
+        // A client still being launched has no log, and stops only once the launch returns, however long that takes.
+        val clients = failed.mapNotNull { (name, session) -> session.client?.takeIf { it.hasClient }?.let { name to it } }
+        // The log is complete only once the client has stopped.
+        withTimeoutOrNull(logStopWait) { clients.forEach { (_, client) -> client.stopped.copy().await() } }
+        return clients.mapNotNull { (name, client) -> withContext(Dispatchers.IO) { logs.keep(name, client) } }
+    }
 
     private suspend fun play(
         scenario: Scenario,
@@ -116,9 +119,5 @@ class ScenarioRunner(
             else -> identity.name?.let { IdentityRequest.OfflineName(it) } ?: IdentityRequest.OfflinePool(identity.pool.orEmpty())
         }
         return SessionRequest(target.host, target.port, null, client.profile, requested, client.resourcePackPolicy)
-    }
-
-    private companion object {
-        val STOP_WAIT = 60.seconds
     }
 }
