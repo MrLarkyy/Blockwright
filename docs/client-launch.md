@@ -24,7 +24,7 @@ JdkHttpTransport(DownloadPolicy()).use { transport ->
 }
 ```
 
-The cache is shared by processes: concurrent resolves lock each entry with an OS file lock and transfer it once. The lock files live in `<cache>/locks/` (named by a hash of the entry's path), never beside a library, asset or jar.
+The cache is shared by processes: concurrent resolves lock each entry with an OS file lock and transfer it once. A process waiting for a lock polls it (a blocking wait can fail on Linux with a false "Resource deadlock avoided"). The lock files live in `<cache>/locks/` (named by a hash of the entry's path), never beside a library, asset or jar.
 
 ### Refresh policy
 
@@ -145,7 +145,14 @@ never part of a package. A version with another LWJGL version or module fails to
 
 Before any download, file or process: the username, the agent jar (its `fabric.mod.json`, at most 64 KiB, must be the
 Blockwright agent and depend on exactly the resolved version, e.g. `26.3`) and the JVM (read from its `release` file,
-at least the version JSON's `javaVersion.majorVersion`). Versions with only legacy `minecraftArguments` are refused.
+at least the version JSON's `javaVersion.majorVersion`). Versions with only legacy `minecraftArguments`, or with legacy
+natives, are refused.
+
+## Native libraries
+
+The version's native libraries are unpacked at start into `natives/` of the client's own run directory, never into the
+shared cache, so clients cannot overwrite each other's files; they are removed with the run directory. The temp folder
+must therefore allow executing files (not mounted `noexec`).
 
 ## Status lines
 

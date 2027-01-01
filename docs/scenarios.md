@@ -149,6 +149,7 @@ before anything starts.
 
 The exit codes are in [cli.md](cli.md#exit-codes). A run is `failed` when a step or an expectation did not hold or a
 detector found something, and `error` when the run itself broke (timeout, client crash, lost event stream, no session).
+The error of a session that ended carries its cause where one is known: `the session ended: start_failed (<cause>)`.
 
 ## Result
 
