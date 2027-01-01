@@ -25,6 +25,9 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
     /** While set, a start fails with it, after the control token was issued. */
     @Volatile var failure: Exception? = null
 
+    /** The console log of every client started while it is set. */
+    @Volatile var console: String? = null
+
     override fun spawn(id: String, request: SpawnRequest, onLink: (AgentLink) -> Unit): PooledClient {
         requests += request
         val (control, link) = endpoint.expect()
@@ -35,6 +38,7 @@ class FakeClientSpawner(private val endpoint: AgentEndpoint, private val screens
             throw it
         }
         return FakeClient(link, control, screenshotRoot?.resolve(id), request.username) { stopGate }.also {
+            it.console = console
             all += it
             started += it
         }

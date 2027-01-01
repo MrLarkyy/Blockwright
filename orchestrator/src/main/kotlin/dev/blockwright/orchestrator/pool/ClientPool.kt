@@ -45,7 +45,7 @@ class ClientPool(private val spawner: ClientSpawner, private val config: PoolCon
         }
         entry.jobs += scope.launch { startDeadline(entry) }
         scope.launch { start(entry, request) }
-        return ClientHandle(entry.id, entry.stopped)
+        return ClientHandle(entry.id, entry.stopped, entry.launched)
     }
 
     /** Ends the client as released and stops it in the background; false for an unknown id, true again when repeated. */

@@ -7,6 +7,7 @@ import dev.blockwright.protocol.ProtocolVersion
 import dev.blockwright.protocol.message.Hello
 import dev.blockwright.protocol.message.Welcome
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -30,6 +31,14 @@ class FakeClient(
     /** Completes when the first stop begins. */
     val stopEntered = CompletableFuture<Unit>()
     private val agents = CopyOnWriteArrayList<TestAgentClient>()
+
+    /** What [keepLog] writes; null for a client without a console log. */
+    @Volatile var console: String? = null
+
+    override fun keepLog(target: Path): Boolean {
+        Files.writeString(target, console ?: return false)
+        return true
+    }
 
     override fun stop() {
         stops.incrementAndGet()

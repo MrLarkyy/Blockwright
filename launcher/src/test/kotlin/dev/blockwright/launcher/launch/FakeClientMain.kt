@@ -1,5 +1,6 @@
 package dev.blockwright.launcher.launch
 
+import dev.blockwright.protocol.AgentProperties
 import java.nio.file.Path
 import kotlin.system.exitProcess
 
@@ -8,7 +9,8 @@ import kotlin.system.exitProcess
  * argument). Modes: `join` (joined, then a graceful exit 0 on stdin EOF), `refuse` (failed with a reason),
  * `no-backend` (failed because no GPU backend could be created, then hangs like a client stuck in an error box),
  * `forge` (server text posing as status lines, then a genuine `traced`), `ignore-stop` (joined, starts a child,
- * ignores stdin), `exit` (exits 3 at once), `silent` (says nothing, ignores stdin).
+ * ignores stdin), `exit` (exits 3 at once), `leak` (prints the tokens it was handed, then exits), `silent` (says
+ * nothing, ignores stdin).
  */
 object FakeClientMain {
     private var token = ""
@@ -54,6 +56,13 @@ object FakeClientMain {
             "exit" -> {
                 println("crashing on purpose")
                 exitProcess(3)
+            }
+            "leak" -> {
+                val control = System.getenv(AgentProperties.CONTROL_TOKEN_ENV)
+                val access = System.getenv(AgentProperties.ACCESS_TOKEN_ENV)
+                println("Setting user: token:$access:uuid, control $control")
+                status("joined video=dummy")
+                exitProcess(0)
             }
             else -> Thread.sleep(Long.MAX_VALUE)
         }

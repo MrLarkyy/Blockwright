@@ -1,5 +1,6 @@
 package dev.blockwright.launcher.launch
 
+import dev.blockwright.protocol.AgentProperties
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -55,6 +56,25 @@ class ClientProcessTest {
         assertEquals("minecraft log\n", Files.readString(result.latestLog!!))
         assertFalse(result.runDirKept)
         assertFalse(Files.exists(client.runDir))
+    }
+
+    @Test
+    fun `a kept log holds none of the launch's tokens`() {
+        val runDir = Files.createTempDirectory(dir, "run-")
+        val arguments = listOf("-cp", System.getProperty("java.class.path"), FakeClientMain::class.java.name, "leak", "status-secret")
+        val command = LaunchCommand.write(JavaRuntime.current().executable, runDir.resolve("client.args"), arguments)
+        val environment = mapOf(AgentProperties.CONTROL_TOKEN_ENV to "control-secret", AgentProperties.ACCESS_TOKEN_ENV to "access-secret")
+        val client = ClientProcess.start(ClientProcessStarter.JVM, command, runDir, dir.resolve("artifacts"), 10.seconds, false, "status-secret", environment)
+            .also { started += it }
+        client.onExit().get(30, TimeUnit.SECONDS)
+        client.stop()
+
+        client.keepLog(dir.resolve("client.log"))
+
+        assertEquals(
+            listOf("Setting user: token:***:uuid, control ***", "BLOCKWRIGHT_AGENT *** state=joined video=dummy"),
+            Files.readAllLines(dir.resolve("client.log")),
+        )
     }
 
     @Test
