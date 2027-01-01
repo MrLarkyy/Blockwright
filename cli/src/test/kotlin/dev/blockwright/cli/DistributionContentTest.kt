@@ -36,6 +36,15 @@ class DistributionContentTest {
     }
 
     @Test
+    fun everyKtorJarHasOneVersion() {
+        val versions = jars.map { it.fileName.toString() }
+            .filter { it.startsWith("ktor-") }
+            .groupBy { it.removeSuffix(".jar").substringAfterLast('-') }
+
+        assertEquals(1, versions.size, "Ktor jars per version: $versions")
+    }
+
+    @Test
     fun everyThirdPartyJarIsNamedInTheNotices() {
         val named = Regex("""(?m)^Jars: (.*(?:\n {6}.*)*)""").findAll(notices())
             .flatMap { it.groupValues[1].split(',') }
