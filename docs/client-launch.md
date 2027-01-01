@@ -47,7 +47,7 @@ All profiles run the same agent, `options.txt`, JVM heap and quick-play join; on
 renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
 and the render-only reload listeners, but not the GPU cuts: the real OpenGL backend runs on a real window that is
 hidden, so on Windows and Linux nothing shows on the desktop or taskbar and the client takes no focus (not verified on
-macOS). A failed start of a `logic` or `snapshot` client opens no window either: the client exits with an error. While no
+macOS). A failed start of a `logic` or `snapshot` client opens no window either: the client exits and its session ends. While no
 screenshot is being taken the frame is not rendered and no swapchain texture is acquired or presented, so an idle client costs about what a `logic` client
 does. In `logic` and `snapshot` the physical mouse, keyboard and file drops are ignored and the cursor is never grabbed
 or moved; input comes from the API. The first screenshot reloads the resource packs once with the render listeners registered (the client
