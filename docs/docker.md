@@ -26,6 +26,10 @@ The server must be reachable from the container. The exit code is that of `block
 ([cli.md](cli.md#exit-codes)); an unusable `/cache` or display is an error too.
 The first run downloads the client; later runs with the same volume use it.
 
+The [client log](scenarios.md#running) of a failed run goes into the container's temp folder, which `--rm` deletes. To
+keep it, mount a directory writable by uid 10001 and pass it as `--report-dir` (`-v "$PWD/reports:/reports"`,
+`--report-dir /reports`).
+
 ## Serve the HTTP API
 
 The API ([http-api.md](http-api.md)) listens on the container's loopback only, unless you expose it:

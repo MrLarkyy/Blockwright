@@ -20,9 +20,10 @@ import kotlin.io.path.deleteRecursively
  * target only when complete, so a failure leaves no partial directory. A marker records the source jars and every
  * extracted file; a rerun skips extraction when all recorded files are present and unchanged.
  *
- * The game writes its own libraries into the same directory at runtime and keeps them open while it runs. Files
- * the marker does not record are therefore left alone and a valid directory is never replaced: on Windows the
- * replacement fails while a client of that version runs, which must not stop another client from resolving.
+ * A cache used before may hold libraries a game unpacked into the directory itself, and an older Blockwright still
+ * running on it keeps them open. Files the marker does not record are therefore left alone and a valid directory is
+ * never replaced: on Windows the replacement fails while such a client runs, which must not stop another from
+ * resolving.
  *
  * Check and replacement run under one lock, so no reader holds a file open while the directory is swapped and a
  * staging or backup directory found there can only be a leftover. Leftovers are removed as far as possible: one
@@ -112,7 +113,7 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
             trimmed == NativesMarker.FILE_NAME
         val resolved = staging.resolve(trimmed).normalize()
         if (unsafe || !resolved.startsWith(staging) || resolved == staging) {
-            throw DownloadException("unsafe entry name in ${jar.path}: ${trimmed.take(MAX_SHOWN)}")
+            throw DownloadException("unsafe entry name in ${jar.path.fileName}: ${trimmed.take(MAX_SHOWN)}")
         }
         return resolved
     }
@@ -125,7 +126,7 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
             if (read < 0) return
             entryBytes += read
             if (entryBytes > limits.maxEntryBytes) {
-                throw DownloadException("$name in ${jar.path} exceeds ${limits.maxEntryBytes} bytes uncompressed")
+                throw DownloadException("$name in ${jar.path.fileName} exceeds ${limits.maxEntryBytes} bytes uncompressed")
             }
             budget.countBytes(read.toLong(), jar)
             out.write(buffer, 0, read)
@@ -138,13 +139,13 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
 
         fun countEntry(jar: NativeJar) {
             entries++
-            if (entries > limits.maxEntries) throw DownloadException("${jar.path}: more than ${limits.maxEntries} natives entries")
+            if (entries > limits.maxEntries) throw DownloadException("${jar.path.fileName}: more than ${limits.maxEntries} natives entries")
         }
 
         fun countBytes(count: Long, jar: NativeJar) {
             bytes += count
             if (bytes > limits.maxTotalBytes) {
-                throw DownloadException("${jar.path}: natives exceed ${limits.maxTotalBytes} bytes uncompressed")
+                throw DownloadException("${jar.path.fileName}: natives exceed ${limits.maxTotalBytes} bytes uncompressed")
             }
         }
     }

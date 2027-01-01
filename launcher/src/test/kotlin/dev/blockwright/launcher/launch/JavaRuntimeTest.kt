@@ -1,6 +1,7 @@
 package dev.blockwright.launcher.launch
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -29,6 +30,7 @@ class JavaRuntimeTest {
         val old = JavaRuntime.of(runtime("JAVA_VERSION=\"21.0.8\"\n"))
         val error = assertThrows<LaunchException> { old.requireAtLeast(25) }
         assertTrue("needs Java 25" in error.message!!, error.message)
+        assertFalse(dir.toString() in error.message!!, error.message)
         old.requireAtLeast(21)
         old.requireAtLeast(null)
     }

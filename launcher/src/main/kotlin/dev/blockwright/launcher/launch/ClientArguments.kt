@@ -16,12 +16,14 @@ import java.nio.file.Path
 class ClientArguments(private val rules: RuleEvaluator) {
     /**
      * [classpath] is the Fabric runtime followed by the version's classpath (client jar last); [statusToken] is the
-     * launch's secret the agent writes into each status line.
+     * launch's secret the agent writes into each status line. [nativesDir] belongs to this client alone: the game
+     * unpacks libraries into it without locking, so a directory shared by clients lets one load a half-written file.
      */
     data class Inputs(
         val config: ClientLaunchConfig,
         val classpath: List<Path>,
         val gameDir: Path,
+        val nativesDir: Path,
         val assetsDir: Path,
         val librariesDir: Path,
         val parentPid: Long,
@@ -36,7 +38,7 @@ class ClientArguments(private val rules: RuleEvaluator) {
         val uuid = online?.uuid ?: OfflineUuid.of(config.username)
         val classpath = inputs.classpath.joinToString(File.pathSeparator) { it.toString() }
         val values = mapOf(
-            "natives_directory" to version.nativesDir.toString(),
+            "natives_directory" to inputs.nativesDir.toString(),
             "launcher_name" to LAUNCHER_NAME,
             "launcher_version" to LAUNCHER_VERSION,
             "classpath" to classpath,

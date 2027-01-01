@@ -84,8 +84,13 @@ class OutputPump(
         }
     }
 
-    private fun cut(line: StringBuilder, skipped: Long): String =
-        if (skipped == 0L) line.toString() else line.append(" [").append(skipped).append(" more chars cut]").toString()
+    private fun cut(line: StringBuilder, skipped: Long): String {
+        if (skipped == 0L) return line.toString()
+        // Half a surrogate pair cannot be encoded, and that failure would end the log file.
+        val split = if (line.lastOrNull()?.isHighSurrogate() == true) 1 else 0
+        line.setLength(line.length - split)
+        return line.append(" [").append(skipped + split).append(" more chars cut]").toString()
+    }
 
     private fun append(log: BufferedWriter, line: String): Boolean = try {
         log.write(line)

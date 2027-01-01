@@ -13,4 +13,5 @@ data class RunEntry(
     val durationMs: Long,
     val message: String? = null,
     val evidence: Path? = null,
+    val logs: List<KeptLog> = emptyList(),
 )

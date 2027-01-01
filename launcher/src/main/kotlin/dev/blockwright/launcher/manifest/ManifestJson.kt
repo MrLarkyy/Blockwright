@@ -16,10 +16,10 @@ object ManifestJson {
         try {
             json.decodeFromString(deserializer, Files.readString(file))
         } catch (e: SerializationException) {
-            throw DownloadException("malformed JSON in $file: ${e.message}", e)
+            throw DownloadException("malformed JSON in ${file.fileName}: ${e.message}", e)
         } catch (e: CharacterCodingException) {
-            throw DownloadException("JSON in $file is not UTF-8", e)
+            throw DownloadException("JSON in ${file.fileName} is not UTF-8", e)
         } catch (e: IllegalArgumentException) {
-            throw DownloadException("malformed JSON in $file: ${e.message}", e)
+            throw DownloadException("malformed JSON in ${file.fileName}: ${e.message}", e)
         }
 }

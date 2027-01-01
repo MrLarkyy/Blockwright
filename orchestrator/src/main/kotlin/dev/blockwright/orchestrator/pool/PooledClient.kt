@@ -17,6 +17,12 @@ interface PooledClient {
     /** Where the client's agent writes the screenshots it takes; null for a client that cannot take any. */
     val screenshotDir: Path? get() = null
 
+    /**
+     * Writes the client's console log to [target] without its secrets; false for a client that has none. Complete
+     * only after [stop]; throws [java.io.IOException] when it cannot be written.
+     */
+    fun keepLog(target: Path): Boolean = false
+
     /** Ends the client and frees what it holds; idempotent, may block. */
     fun stop()
 }

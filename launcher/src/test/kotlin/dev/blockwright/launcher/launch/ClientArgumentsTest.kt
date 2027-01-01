@@ -21,7 +21,7 @@ class ClientArgumentsTest {
     private fun build(profile: LaunchProfile = LaunchProfile.LOGIC, username: String = "bwlogic", trace: TraceRequest? = null, control: ControlEndpoint? = null, online: OnlineAccess? = null, policy: ResourcePackPolicy = ResourcePackPolicy.ACCEPT): List<String> {
         val version = LaunchFixtures.version(root)
         val config = ClientLaunchConfig(version, root.resolve("agent.jar"), profile, "127.0.0.1", 25565, username, root.resolve("out"), trace = trace, control = control, online = online, resourcePackPolicy = policy)
-        val inputs = ClientArguments.Inputs(config, listOf(root.resolve("fabric.jar")) + version.classpath, root.resolve("game"), root.resolve("assets"), root.resolve("libraries"), 4242, TOKEN)
+        val inputs = ClientArguments.Inputs(config, listOf(root.resolve("fabric.jar")) + version.classpath, root.resolve("game"), root.resolve("natives"), root.resolve("assets"), root.resolve("libraries"), 4242, TOKEN)
         return ClientArguments(RuleEvaluator(Platform("linux", "x86_64", "6.8"))).build(inputs)
     }
 

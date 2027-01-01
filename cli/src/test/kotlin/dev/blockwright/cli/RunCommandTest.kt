@@ -11,6 +11,7 @@ import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.CurrentScreen
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
@@ -19,6 +20,7 @@ import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -213,6 +215,61 @@ class RunCommandTest {
         assertTrue(Files.isRegularFile(reports.resolve("result.json")))
         assertTrue(Files.isRegularFile(reports.resolve("junit.xml")))
         assertTrue(api!!.sessions.list().all { it.state.name == "ENDED" })
+    }
+
+    @Test
+    fun `a failed client start prints its cause`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { failure = IOException("no space left") }
+
+        val exit = run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+
+        assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
+        assertTrue(stderr.toString().contains("the session ended: start_failed (no space left)"), stderr.toString())
+    }
+
+    @Test
+    fun `the log named after a refused join is still there when the command has returned`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { console = "refused by the server\n" }
+        val server = Thread { spawner.next().connect().send(Disconnected("You are not whitelisted")) }
+            .apply { isDaemon = true; start() }
+
+        run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+        server.join(10_000)
+
+        val line = stderr.toString().lines().single { it.startsWith("blockwright: client log: ") }
+        val log = Path.of(line.removePrefix("blockwright: client log: "))
+        val text = Files.readString(log)
+        Files.delete(log)
+        Files.delete(log.parent)
+        assertEquals("refused by the server\n", text)
+    }
+
+    @Test
+    fun `a start that failed before any client ran names no log`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { failure = IOException("no space left") }
+
+        run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+
+        assertFalse(stderr.toString().contains("client log"), stderr.toString())
+    }
+
+    @Test
+    fun `a refused join prints the server's reason without its terminal escape sequences`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint)
+        val server = Thread { spawner.next().connect().send(Disconnected("\u001b[31mYou are not whitelisted")) }
+            .apply { isDaemon = true; start() }
+
+        // A report directory, so the run leaves no temporary log directory behind.
+        val exit = run(RunOptions(listOf(file(dir, joined)), reportDir = dir.resolve("reports"))) { ApiServer(ApiConfig(), spawner, endpoint) }
+        server.join(10_000)
+
+        assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
+        assertTrue(stderr.toString().contains("blockwright: the session ended: start_failed ([31mYou are not whitelisted)"), stderr.toString())
+        assertFalse(stderr.toString().contains('\u001b'), stderr.toString())
     }
 
     @Test

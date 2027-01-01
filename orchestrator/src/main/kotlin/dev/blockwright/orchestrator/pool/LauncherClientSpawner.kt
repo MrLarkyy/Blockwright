@@ -60,6 +60,11 @@ class LauncherClientSpawner(
         override val screenshotDir: Path = process.runDir.resolve(ClientProcess.GAME_DIR).resolve(ScreenshotFiles.DIRECTORY)
         override val exited: CompletableFuture<Int?> = process.onExit()
 
+        override fun keepLog(target: Path): Boolean {
+            process.keepLog(target)
+            return true
+        }
+
         override fun stop() {
             process.stop()
         }

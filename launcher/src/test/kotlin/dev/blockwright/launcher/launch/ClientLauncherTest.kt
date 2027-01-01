@@ -9,6 +9,7 @@ import dev.blockwright.launcher.launch.fabric.FabricArtifact
 import dev.blockwright.launcher.launch.fabric.FabricRuntime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -60,6 +61,16 @@ class ClientLauncherTest {
     fun refusesAnAgentBuiltForAnotherVersion() {
         val error = assertThrows<LaunchException> { launcher().launch(config(agent = LaunchFixtures.agentJar(dir, minecraft = "26.2"))) }
         assertTrue("26.2" in error.message!!, error.message)
+        assertNothingStarted()
+    }
+
+    @Test
+    fun `a version with legacy natives is refused instead of started without them`() {
+        val legacy = config().let { it.copy(version = it.version.copy(legacyNatives = true)) }
+
+        val error = assertThrows<LaunchException> { launcher().launch(legacy) }
+
+        assertTrue("legacy natives" in error.message!!, error.message)
         assertNothingStarted()
     }
 
@@ -142,6 +153,35 @@ class ClientLauncherTest {
         val online = OnlineAccess(java.util.UUID.randomUUID(), Secret("t"))
         assertThrows<LaunchException> { launcher().launch(config().copy(online = online, keepRunDir = true)) }
         assertNothingStarted()
+    }
+
+    @Test
+    fun `two launches of one version unpack native libraries into their own run directories`() {
+        val jar = "loader".toByteArray()
+        val cache = CacheLayout(dir.resolve("cache"))
+        Files.createDirectories(cache.library("a/b/1/b-1.jar").parent)
+        Files.write(cache.library("a/b/1/b-1.jar"), jar)
+        LaunchFixtures.version(dir).classpath.forEach { Files.createDirectories(it.parent); Files.write(it, ByteArray(1)) }
+        val runs = mutableListOf<Path>()
+        val libraryPaths = mutableListOf<Path>()
+        val launcher = launcherWith(cache, jar) { _, workDir, _ ->
+            runs.add(workDir)
+            libraryPaths.add(libraryPath(workDir))
+            assertTrue(Files.isDirectory(workDir.resolve("natives")))
+            throw java.io.IOException("stop here")
+        }
+
+        assertThrows<java.io.IOException> { launcher.launch(config()) }
+        assertThrows<java.io.IOException> { launcher.launch(config()) }
+
+        assertEquals(runs.map { it.resolve("natives/java") }, libraryPaths)
+        assertNotEquals(libraryPaths[0], libraryPaths[1])
+    }
+
+    /** `java.library.path` as the argument file carries it: one quoted argument with escaped backslashes. */
+    private fun libraryPath(runDir: Path): Path {
+        val line = Files.readAllLines(runDir.resolve("client.args")).single { it.startsWith("\"-Djava.library.path=") }
+        return Path.of(line.removeSurrounding("\"").substringAfter('=').replace("\\\\", "\\"))
     }
 
     @Test

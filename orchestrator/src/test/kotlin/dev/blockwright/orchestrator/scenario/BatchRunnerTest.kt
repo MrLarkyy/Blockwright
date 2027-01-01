@@ -7,6 +7,7 @@ import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.Command
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
 import java.nio.file.Path
@@ -15,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -214,6 +216,22 @@ class BatchRunnerTest {
         assertEquals(listOf(null, reports.resolve("runs/t01-t-r002")), entries.map { it.evidence })
         assertEquals(listOf("t01-t-r002"), reports.resolve("runs").listDirectoryEntries().map { it.name })
         assertEquals(true, reports.resolve("runs/t01-t-r002/result.json").exists())
+    }
+
+    @Test
+    fun `failed runs of a batch without a report directory keep separate logs`(@TempDir logs: Path) = runBlocking<Unit> {
+        val batch = BatchRunner(runner, BatchOptions(100_000, repeat = 2), logs = ClientLogStore { logs })
+        val running = async(Dispatchers.Default) { batch.run(listOf(case("t"))) }
+        listOf("first run\n", "second run\n").forEach { text ->
+            val client = harness.spawner.next()
+            client.console = text
+            client.connect().send(Disconnected("no"))
+        }
+
+        val kept = running.await()!!.tests.single().entries.flatMap { it.logs }
+        val expected = listOf(logs.resolve("t01-t-r001-client.log"), logs.resolve("t01-t-r002-client.log"))
+        assertEquals(expected, kept.map { it.file })
+        assertEquals(listOf("first run\n", "second run\n"), expected.map { it.readText() })
     }
 
     @Test

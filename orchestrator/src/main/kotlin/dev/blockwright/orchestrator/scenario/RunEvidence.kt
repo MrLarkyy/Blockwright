@@ -17,8 +17,7 @@ internal class RunEvidence(private val reportDir: Path, private val keepPassed: 
     fun prepare(test: Int, name: String, run: Int): Path {
         val runs = reportDir.resolve(DIRECTORY)
         if (Files.exists(runs, LinkOption.NOFOLLOW_LINKS) && isLink(attributes(runs))) throw IOException("$DIRECTORY is a link")
-        val safeName = name.replace(UNSAFE, "_").take(NAME_CHARS)
-        val directory = runs.resolve("t${test.toString().padStart(2, '0')}-$safeName-r${run.toString().padStart(3, '0')}")
+        val directory = runs.resolve(runName(test, name, run))
         delete(directory)
         return directory
     }
@@ -68,9 +67,16 @@ internal class RunEvidence(private val reportDir: Path, private val keepPassed: 
     /** A Windows junction is no symbolic link to Java, only an `other` directory, and a walk would enter it. */
     private fun isLink(attributes: BasicFileAttributes) = attributes.isSymbolicLink || attributes.isOther
 
-    private companion object {
-        const val DIRECTORY = "runs"
-        const val NAME_CHARS = 60
-        val UNSAFE = Regex("[^A-Za-z0-9._-]")
+    companion object {
+        private const val DIRECTORY = "runs"
+        private const val NAME_CHARS = 60
+        private val UNSAFE = Regex("[^A-Za-z0-9._-]")
+
+        /** [name] as part of a file name. */
+        fun fileSafe(name: String) = name.replace(UNSAFE, "_").take(NAME_CHARS)
+
+        /** `t<NN>-<name>-r<NNN>`, what run [run] of the [test]th test is called. */
+        fun runName(test: Int, name: String, run: Int) =
+            "t${test.toString().padStart(2, '0')}-${fileSafe(name)}-r${run.toString().padStart(3, '0')}"
     }
 }

@@ -205,10 +205,28 @@ class DownloaderTest {
     }
 
     @Test
-    fun networkFailureNamesTheTargetFile() {
+    fun `a failed long asset download keeps its cause within the cut run error without a local path`() {
+        val long = URI("https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.3/" + "lwjgl-freetype-3.4.3-natives-linux-arm64".repeat(5) + ".jar")
+        val deep = target.resolveSibling("home-of-somebody".repeat(8)).resolve("lib.jar")
         transport.offline = true
-        val error = assertThrows<DownloadException> { downloader.ensure(spec()) }
-        assertTrue(error.message!!.contains(target.toString()), error.message)
+
+        val error = assertThrows<DownloadException> { downloader.ensure(DownloadSpec(long, deep, null, null, 10_000, lockOf(deep))) }
+
+        assertTrue(error.message!!.take(256).contains("transfer failed: java.io.IOException: offline"), error.message)
+        assertFalse(error.message!!.contains("home-of-somebody"), error.message)
+    }
+
+    @Test
+    fun `a target that cannot be created is named without its directories`() {
+        val blocked = target.resolveSibling("blocked")
+        Files.createDirectories(blocked.parent)
+        Files.writeString(blocked, "a file where a directory is needed")
+        val under = blocked.resolve("lib.jar")
+
+        val error = assertThrows<DownloadException> { downloader.ensure(DownloadSpec(url, under, null, null, 10_000, lockOf(target))) }
+
+        assertTrue(error.message!!.contains("FileAlreadyExistsException: blocked ("), error.message)
+        assertFalse(error.message!!.contains(blocked.parent.toString()), error.message)
     }
 
     @Test

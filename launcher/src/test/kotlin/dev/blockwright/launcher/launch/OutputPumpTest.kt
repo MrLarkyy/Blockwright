@@ -40,6 +40,14 @@ class OutputPumpTest {
     }
 
     @Test
+    fun `a line cut inside a surrogate pair does not end the log file`() {
+        val (pump, _) = pump("x".repeat(15) + "\uD83D\uDE00\nnext line\n")
+
+        assertEquals(listOf("x".repeat(15) + " [2 more chars cut]", "next line"), Files.readAllLines(dir.resolve("console.log")))
+        assertEquals("next line", pump.tail().last())
+    }
+
+    @Test
     fun theTailKeepsOnlyTheLastLinesAndEachIsBounded() {
         val (pump, _) = pump((1..10).joinToString("\n") { "line $it " + "y".repeat(100) }, tailLines = 3)
         val tail = pump.tail()

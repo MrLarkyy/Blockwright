@@ -1,5 +1,6 @@
 package dev.blockwright.launcher.launch
 
+import dev.blockwright.launcher.FailureText
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -11,7 +12,7 @@ import java.nio.file.Path
 data class JavaRuntime(val executable: Path, val featureVersion: Int) {
     fun requireAtLeast(major: Int?) {
         if (major != null && featureVersion < major) {
-            throw LaunchException("the client needs Java $major or newer, $executable is Java $featureVersion")
+            throw LaunchException("the client needs Java $major or newer, ${executable.fileName} is Java $featureVersion")
         }
     }
 
@@ -26,14 +27,14 @@ data class JavaRuntime(val executable: Path, val featureVersion: Int) {
         /** [executable] is `<java home>/bin/java[.exe]`. */
         fun of(executable: Path): JavaRuntime {
             val release = executable.toAbsolutePath().parent?.parent?.resolve("release")
-                ?: throw LaunchException("not a Java executable inside a runtime: $executable")
+                ?: throw LaunchException("not a Java executable inside a runtime: ${executable.fileName}")
             val text = try {
                 Files.readString(release)
             } catch (e: IOException) {
-                throw LaunchException("cannot read the Java version of $executable ($release): ${e.message}", e)
+                throw LaunchException("cannot read the Java version of ${executable.fileName}: ${FailureText.of(e)}", e)
             }
             val version = JAVA_VERSION.find(text)?.groupValues?.get(1)?.toInt()
-                ?: throw LaunchException("no JAVA_VERSION in $release")
+                ?: throw LaunchException("no JAVA_VERSION in the release file of ${executable.fileName}")
             return JavaRuntime(executable, version)
         }
 

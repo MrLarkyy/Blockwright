@@ -17,15 +17,18 @@ import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
 import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.SystemMessage
+import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -34,13 +37,19 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 /** A run with named clients: the fake of each one answers on its own thread, so latches can order what they do. */
 class ScenarioClientsTest {
     private var harness = SessionHarness()
 
+    private val stopGate = CountDownLatch(1)
+
     @AfterEach
-    fun stop() = harness.close()
+    fun stop() {
+        stopGate.countDown()
+        harness.close()
+    }
 
     private fun scenario(vararg steps: String, head: String = TWO_CLIENTS, timeout: Int = 30) = ScenarioLoader.load(
         ("scenario: 0\nname: t\nserver: {host: 127.0.0.1, port: 25565}\ntimeoutSeconds: $timeout\n$head\nsteps:\n" +
@@ -83,6 +92,19 @@ class ScenarioClientsTest {
     private fun states() = harness.service.list().map { it.state }
 
     private fun login(agent: TestAgentClient) = agent.send(LevelLoading(LevelTrigger.LOGIN, "minecraft:overworld"))
+
+    @Test
+    fun `clients that do not stop share one wait for their logs`(@TempDir logs: Path) {
+        harness.spawner.stopGate = stopGate
+        harness.spawner.console = "hanging\n"
+        val runner = ScenarioRunner(harness.service, harness.bus, logStopWait = 4.seconds)
+        val hanging = scenario("{client: alice, chat: {message: a}}", timeout = 1)
+
+        // One wait of 4 s after the 1 s timeout; a wait per client would take at least 9 s.
+        val result = runBlocking { withTimeoutOrNull(8.seconds) { runner.run(hanging, logs = ClientLogStore { logs }) } }
+
+        assertEquals(listOf("alice", "bob"), result?.logs?.map { it.client })
+    }
 
     @Test
     fun `steps of two clients overlap`() {

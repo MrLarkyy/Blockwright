@@ -149,12 +149,26 @@ before anything starts.
 
 The exit codes are in [cli.md](cli.md#exit-codes). A run is `failed` when a step or an expectation did not hold or a
 detector found something, and `error` when the run itself broke (timeout, client crash, lost event stream, no session).
+The error of a session that ended carries its cause where one is known: `the session ended: start_failed (<cause>)`.
+
+A run keeps the console log of each client whose session ended on its own (a failed start, such as a refused join, or a
+crash) or had not joined when the run ended in `error`, and prints its path. A run that failed before a client process
+was started names no log. The file is `client.log`, with `clients` `client-<name>.log`:
+
+- with `--report-dir`: a single run writes it into that directory, a batch into the [run's directory](#batch-result);
+- without it: into a new `blockwright-logs-*` directory in the temp folder, which is not removed. A batch puts all its
+  logs there, each file name starting with the run's `t<NN>-<name>-r<NNN>-`.
+
+A single run does not remove a log that an earlier failed run left in a reused `--report-dir`. A log holds at most about
+the last 10 MiB of the console. Only the launch's own tokens are masked (`***`): chat and other server text stay as the
+client printed them.
 
 ## Result
 
-A batch writes other files, described [below](#batch-result). Without `--report-dir` failures are only printed.
+A batch writes other files, described [below](#batch-result). Without `--report-dir` no report is written: failures are
+printed, and only the [client logs](#running) of failed clients are kept.
 
-With `--report-dir` a single run writes two files: `result.json` and `junit.xml`. Each `screenshot` step writes
+With `--report-dir` a single run writes two reports, `result.json` and `junit.xml`, next to any client log. Each `screenshot` step writes
 `images/<name>.png` into the same directory when it runs, so images taken before a later failure are kept. Images left by
 an earlier run are not removed; `result.json` lists only the ones of this run.
 
@@ -203,8 +217,8 @@ With `--report-dir` a batch writes:
   `entries` (`run`, `status`, `durationMs`, `message`, `evidence`).
 - `junit.xml`: one `testsuite` per test (every row of `parameters` is its own), a `testcase` `run N` per run, `failure`
   or `error` as the run was, and for repeated runs a `testcase` `verdict` that fails unless the test is `stable`.
-- `runs/t<NN>-<name>-r<NNN>/`: `result.json`, `junit.xml` and `images/` of one run, kept for a run that did not pass and,
-  with `--keep-passed`, for a passed one.
+- `runs/t<NN>-<name>-r<NNN>/`: `result.json`, `junit.xml`, `images/` and any [client log](#running) of one run, kept for
+  a run that did not pass and, with `--keep-passed`, for a passed one.
 
 A repeated batch in the same directory clears a run's directory before using it and removes nothing else there.
 `summary.json` names the directories of the latest batch.

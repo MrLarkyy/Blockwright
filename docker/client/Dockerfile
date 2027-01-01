@@ -19,7 +19,8 @@ ENV XDG_CACHE_HOME=/cache \
     GALLIUM_DRIVER=llvmpipe \
     PATH=/opt/blockwright/bin:$PATH
 
-# A downloaded client never sits in a container's own layer, so it cannot be committed into an image.
+# Downloaded client files stay out of the container's own layer, so they cannot be committed into an image. The one
+# exception is the native libraries a running client unpacks into its run directory under /tmp.
 VOLUME /cache
 EXPOSE 8080
 

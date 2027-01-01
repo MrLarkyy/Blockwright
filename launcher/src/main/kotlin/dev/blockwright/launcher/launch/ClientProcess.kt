@@ -28,6 +28,7 @@ class ClientProcess private constructor(
     private val stopTimeout: Duration,
     private val keepRunDir: Boolean,
     private val statusToken: String,
+    private val secrets: List<String>,
 ) : AutoCloseable {
     val pid: Long = process.pid()
     val consoleLog: Path = artifactDir.resolve("console.log")
@@ -55,6 +56,9 @@ class ClientProcess private constructor(
 
     /** Completes with the exit code when the client process ends (null if the code is unavailable); never completes by [stop] alone. */
     fun onExit(): CompletableFuture<Int?> = process.onExit().thenApply { runCatching { it.exitValue() }.getOrNull() }
+
+    /** Writes [consoleLog] to [target] without the launch's tokens; the log is complete only after [stop]. */
+    fun keepLog(target: Path) = ConsoleLogCopy.copy(consoleLog, target, secrets)
 
     /** Client output from now on, line by line (console thread: keep the listener short). */
     fun onLine(listener: (String) -> Unit) = pump.addListener(listener)
@@ -198,7 +202,8 @@ class ClientProcess private constructor(
             val process = starter.start(command, runDir, environment)
             return try {
                 RunDirectory.recordClient(runDir, process.toHandle())
-                ClientProcess(process, runDir, artifactDir, stopTimeout, keepRunDir, statusToken)
+                // Every value handed over in the environment is a token.
+                ClientProcess(process, runDir, artifactDir, stopTimeout, keepRunDir, statusToken, environment.values + statusToken)
             } catch (e: Throwable) {
                 ProcessTree.kill(process)
                 throw e
