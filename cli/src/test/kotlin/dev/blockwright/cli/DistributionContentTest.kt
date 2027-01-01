@@ -4,11 +4,14 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.zip.ZipFile
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.streams.asSequence
 
 /** Nothing from Mojang ships: the client is downloaded into the user's cache at runtime, never part of the distribution. */
@@ -27,12 +30,28 @@ class DistributionContentTest {
     @Test
     fun noJarHoldsClientClasses() {
         assertTrue(jars.isNotEmpty())
-        val offenders = jars.flatMap { jar ->
-            ZipFile(jar.toFile()).use { zip ->
-                zip.stream().map { it.name }.filter { it.startsWith("net/minecraft/") || it.startsWith("com/mojang/") }.limit(3).toList().map { "${jar.fileName}: $it" }
-            }
-        }
+        val offenders = jars.flatMap { clientClasses(it).take(3) }
         assertEquals(emptyList<String>(), offenders)
+    }
+
+    @Test
+    fun clientClassesInAJarNestedInAJarAreReported(@TempDir dir: Path) {
+        val inner = jarOf(mapOf("com/mojang/X.class" to byteArrayOf(), "net/minecraft/Y.class" to byteArrayOf(), "dev/Z.class" to byteArrayOf()))
+        val outer = Files.write(dir.resolve("outer.jar"), jarOf(mapOf("META-INF/jars/inner.jar" to inner)))
+
+        assertEquals(
+            listOf("outer.jar!META-INF/jars/inner.jar!com/mojang/X.class", "outer.jar!META-INF/jars/inner.jar!net/minecraft/Y.class"),
+            clientClasses(outer),
+        )
+    }
+
+    @Test
+    fun everyKtorJarHasOneVersion() {
+        val versions = jars.map { it.fileName.toString() }
+            .filter { it.startsWith("ktor-") }
+            .groupBy { it.removeSuffix(".jar").substringAfterLast('-') }
+
+        assertEquals(1, versions.size, "Ktor jars per version: $versions")
     }
 
     @Test
@@ -43,7 +62,7 @@ class DistributionContentTest {
             .toSet()
         // The bundled Java runtime carries its own notices in runtime/legal/.
         val ownJars = jars.filterNot { it.startsWith(install.resolve("runtime")) }
-        val bundled = ownJars.flatMap { jar ->Files.newInputStream(jar).use { jarNames(jar.fileName.toString(), it) } }
+        val bundled = ownJars.flatMap(::jarNames)
         val ours = setOf("blockwright-agent", "blockwright-launcher", "cli", "launcher", "mcp", "orchestrator", "protocol", "server-runner")
 
         assertEquals(emptyList<String>(), bundled.distinct().filter { it !in ours && it !in named })
@@ -67,12 +86,36 @@ class DistributionContentTest {
     private fun notices(): String = Files.readString(install.resolve("THIRD-PARTY-NOTICES.txt"))
 
     /** The jar and every jar nested in it, each without its version. */
-    private fun jarNames(fileName: String, content: InputStream): List<String> {
-        val names = mutableListOf(fileName.replace(Regex("""(-\d+\.\d.*)?\.jar$"""), ""))
+    private fun jarNames(jar: Path): List<String> = walk(jar)
+        .filter { it.endsWith(".jar") }
+        .map { it.substringAfterLast('!').substringAfterLast('/').replace(Regex("""(-\d+\.\d.*)?\.jar$"""), "") }
+
+    private fun clientClasses(jar: Path): List<String> = walk(jar).filter {
+        val entry = it.substringAfterLast('!')
+        entry.startsWith("net/minecraft/") || entry.startsWith("com/mojang/")
+    }
+
+    /** The jar, then every entry of it and of the jars nested in it, as `outer.jar!path/inner.jar!entry`. */
+    private fun walk(jar: Path): List<String> =
+        Files.newInputStream(jar).use { walk(jar.fileName.toString(), it).toList() }
+
+    private fun walk(path: String, content: InputStream): Sequence<String> {
         val zip = ZipInputStream(content)
-        generateSequence { zip.nextEntry }
-            .filter { it.name.endsWith(".jar") }
-            .forEach { names += jarNames(it.name.substringAfterLast('/'), zip.readBytes().inputStream()) }
-        return names
+        val entries = generateSequence { zip.nextEntry }.flatMap {
+            val entry = "$path!${it.name}"
+            if (it.name.endsWith(".jar")) walk(entry, zip.readBytes().inputStream()) else sequenceOf(entry)
+        }
+        return sequenceOf(path) + entries
+    }
+
+    private fun jarOf(entries: Map<String, ByteArray>): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            entries.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content)
+            }
+        }
+        return bytes.toByteArray()
     }
 }
