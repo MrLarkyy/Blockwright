@@ -2,12 +2,13 @@
 
 The catalogue of steps a scenario is made of. Each step is one operation of the HTTP API (`http-api.md`) or of the
 server-runner library (`server-runner.md`); [scenarios.md](scenarios.md) binds them to YAML. The scenario
-integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`, `LoadingScreenScenarioIntegrationTest`)
-run exactly these operations against real Paper and a real client.
+integration tests (`CommandScenarioIntegrationTest`, `PaperServerIntegrationTest`, `LoadingScreenScenarioIntegrationTest`,
+`ScenarioScreenshotIntegrationTest`, `TwoClientScenarioIntegrationTest`) run exactly these operations against real Paper and a real client.
 
 In a scenario file a step is a map with one key, the step kind (`command`, `chat`, `suggest`, `move_to`, `look_at`,
-`console`, `op`, `wait`, `wait_for`, `expect_player`, `expect_screen`). The first table is the operations; the second the
-steps of the file and their arguments.
+`console`, `op`, `wait`, `wait_for`, `expect_player`, `expect_screen`, `screenshot`, `sync`). In a file with `clients`
+(see [scenarios.md](scenarios.md#several-clients)) a step also has a `client` key. The first table is the operations; the
+second the steps of the file and their arguments.
 
 | step | operation | arguments | result |
 |---|---|---|---|
@@ -18,6 +19,7 @@ steps of the file and their arguments.
 | `deop` | runner `ServerProcess.deop` | `name` | `ConsoleResult` |
 | `console` | runner `ServerProcess.console` | `command`, one line, at most 1334 bytes in UTF-8 | `ConsoleResult`: `output`, `status` `OK`/`FAILED`/`INVALID`, `result` |
 | `setup` | runner `ServerProcess.setup` | `ServerSetup`: `time`, `weather`, `gameRules`, `gameModes`, `teleports` | one `ConsoleResult` per command; stops at the first non-`OK` |
+| `screenshot` | API `takeScreenshot` | `width` 16-3840, `height` 16-2160 (default 854x480), `snapshot` sessions only | the image |
 
 | file step | arguments | what it does |
 |---|---|---|
@@ -32,6 +34,8 @@ steps of the file and their arguments.
 | `wait_for` | `event`, `where` (field: value, all must match), `timeoutSeconds` (1-600) | waits for an API event (`http-api.md`) seen since the previous step began; none in time fails the step |
 | `expect_player` | `gameMode`, `dimension`, `near: {x, y, z, within}` | compares the player state with the values given |
 | `expect_screen` | `screen` (full or simple class name) or `none: true` | compares the open screen |
+| `screenshot` | `name` (1-64 of `A-Za-z0-9_-`, starting with a letter or digit; unique in the file ignoring case; no Windows device name), `width` (16-3840), `height` (16-2160) | writes what the client renders, without the HUD but with an open screen, to `images/<name>.png` in the report directory (default 854x480); `complete: true` in the result covers only the chunks received, not sections being recompiled ([Screenshots](http-api.md#screenshots)); needs `client.profile: snapshot`; a client that sends no image fails the step |
+| `sync` | none (`sync: {}`) | every client waits here until all have arrived; names no `client`, only with `clients` |
 
 `setup` expands to these console commands, in this order:
 

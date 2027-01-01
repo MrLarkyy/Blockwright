@@ -21,12 +21,18 @@ import dev.blockwright.protocol.message.PlayerState
 import dev.blockwright.serverrunner.ConsoleResult
 import dev.blockwright.serverrunner.ConsoleStatus
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -34,8 +40,41 @@ class ScenarioRunnerTest {
     private val harness = SessionHarness()
     private val runner = ScenarioRunner(harness.service, harness.bus)
 
+    private val stopGate = CountDownLatch(1)
+
     @AfterEach
-    fun stop() = harness.close()
+    fun stop() {
+        stopGate.countDown()
+        harness.close()
+    }
+
+    @Test
+    fun `a run that awaits the stop returns only once its client has stopped`() {
+        harness.spawner.stopGate = stopGate
+        runBlocking {
+            val running = async(Dispatchers.Default) { runner.run(scenario(ChatStep("x")), awaitStop = true) }
+            val played = ScriptedAgent.join(harness.spawner, "bot_1") { request, _ -> Done(request.id) }
+            played.client.stopEntered.get(10, TimeUnit.SECONDS)
+
+            assertNull(withTimeoutOrNull(500) { running.await() })
+            stopGate.countDown()
+            assertEquals(ResultStatus.PASSED, running.await().status)
+        }
+    }
+
+    @Test
+    fun `cancelling a run while its client stops does not cancel the stop the pool waits for`() {
+        harness.spawner.stopGate = stopGate
+        runBlocking {
+            val running = async(Dispatchers.Default) { runner.run(scenario(ChatStep("x")), awaitStop = true) }
+            val played = ScriptedAgent.join(harness.spawner, "bot_1") { request, _ -> Done(request.id) }
+            played.client.stopEntered.get(10, TimeUnit.SECONDS)
+            withTimeoutOrNull(500) { running.await() }
+            running.cancelAndJoin()
+        }
+
+        assertFalse(harness.service.list().single().client!!.stopped.isCancelled)
+    }
 
     private fun scenario(vararg steps: ScenarioStep, timeout: Int = 30, detectors: Boolean = true) = Scenario(
         0, "t", ScenarioTarget("127.0.0.1", 25565), ScenarioClient(identity = ScenarioIdentity("offline", name = "bot_1")),

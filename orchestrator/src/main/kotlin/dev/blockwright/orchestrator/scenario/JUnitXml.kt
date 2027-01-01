@@ -47,22 +47,29 @@ object JUnitXml {
             ResultStatus.ERROR -> Kind.ERROR
             ResultStatus.SKIPPED -> Kind.SKIPPED
         }
-        Case("${step.index} ${step.kind}", kind, step.durationMs, step.message ?: step.status.name.lowercase())
+        Case(named("${step.index} ${step.kind}", step.client), kind, step.durationMs, step.message ?: step.status.name.lowercase())
     }
 
-    private fun detectors(result: ScenarioResult) = result.detectors.map { name ->
-        val found = result.findings.filter { it.detector == name }
-        if (found.isEmpty()) Case("detector $name", Kind.PASSED, 0)
-        else Case("detector $name", Kind.FAILURE, 0, found.joinToString("\n") { describe(it) })
+    private fun detectors(result: ScenarioResult) =
+        result.clients?.flatMap { client -> client.detectors.map { detector(result, it, client.name) } }
+            ?: result.detectors.map { detector(result, it, null) }
+
+    private fun detector(result: ScenarioResult, name: String, client: String?): Case {
+        val case = named("detector $name", client)
+        val found = result.findings.filter { it.detector == name && it.client == client }
+        return if (found.isEmpty()) Case(case, Kind.PASSED, 0)
+        else Case(case, Kind.FAILURE, 0, found.joinToString("\n") { describe(it) })
     }
+
+    private fun named(name: String, client: String?) = client?.let { "$name ($it)" } ?: name
 
     private fun run(result: ScenarioResult): List<Case> =
         if (result.status == ResultStatus.ERROR && result.steps.none { it.status == ResultStatus.ERROR }) listOf(Case("run", Kind.ERROR, 0, result.error ?: "error")) else emptyList()
 
     private fun describe(finding: Finding): String {
-        val where = finding.step?.let { "step $it" } ?: "before the first step"
+        val where = finding.step?.let { "during step $it" } ?: "before the first step"
         val change = finding.previousDimension?.let { "$it -> ${finding.dimension}" } ?: finding.dimension.orEmpty()
-        return "${finding.cause} loading screen during $where (event ${finding.seq}) $change".trim()
+        return "${finding.cause} loading screen $where (event ${finding.seq}) $change".trim()
     }
 
     private fun seconds(millis: Long) = String.format(Locale.ROOT, "%.3f", millis / 1000.0)

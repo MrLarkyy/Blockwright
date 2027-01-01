@@ -1,15 +1,32 @@
 #!/usr/bin/env bash
 # Usage: docker/check-images.sh <compose project>
-# Fails when a layer of the project's images holds Mojang classes, a server jar or an eula.txt, as a file or inside a
-# jar (nested jars too). Also reads the images a rebuild left untagged. Prints file names only.
+#        docker/check-images.sh --image REF...
+# Fails when a layer of the images holds Mojang classes, a server jar or an eula.txt, as a file or inside a jar (nested
+# jars too), Mojang downloads (asset objects and indexes, the version manifest, assets/minecraft in a jar) or any file
+# under /cache. The project form also reads the images a rebuild left untagged. Prints file names only.
 set -euo pipefail
 
-[ $# -eq 1 ] || { echo "usage: $0 <compose project>" >&2; exit 2; }
+usage() {
+    echo "usage: $0 <compose project> | --image REF..." >&2
+    exit 2
+}
+[ $# -ge 1 ] || usage
 command -v unzip > /dev/null || { echo "unzip is needed to read jars" >&2; exit 2; }
 
-# By id: an image a rebuild replaced has no name any more, but still holds its layers.
-images=$(docker image ls -a -q --no-trunc --filter "label=com.docker.compose.project=$1" | sort -u)
-[ -n "$images" ] || { echo "no image of project $1: nothing was checked" >&2; exit 2; }
+if [ "$1" = "--image" ]; then
+    shift
+    [ $# -ge 1 ] || usage
+    images=
+    for ref in "$@"; do
+        id=$(docker image inspect --format '{{.Id}}' "$ref") || { echo "no image $ref: nothing was checked" >&2; exit 2; }
+        images="$images $id"
+    done
+else
+    [ $# -eq 1 ] || usage
+    # By id: an image a rebuild replaced has no name any more, but still holds its layers.
+    images=$(docker image ls -a -q --no-trunc --filter "label=com.docker.compose.project=$1" | sort -u)
+    [ -n "$images" ] || { echo "no image of project $1: nothing was checked" >&2; exit 2; }
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -31,6 +48,9 @@ check_entries() {
         report "$image" "$path" "Mojang classes"
     elif grep -Eq '^(io/papermc/paperclip|org/bukkit)/' <<< "$entries"; then
         report "$image" "$path" "server jar"
+    fi
+    if grep -Eq '(^|/)assets/minecraft/.*[^/]$' <<< "$entries"; then
+        report "$image" "$path" "Mojang assets"
     fi
     while IFS= read -r entry; do
         case $entry in
@@ -74,6 +94,9 @@ for image in $images; do
         while IFS= read -r member; do
             case $member in
                 */) ;;
+                cache/*) report "$image" "$member" "file in the download cache" ;;
+                assets/objects/??/* | */assets/objects/??/* | assets/indexes/*.json | */assets/indexes/*.json | \
+                    *version_manifest_v2.json) report "$image" "$member" "Mojang download" ;;
                 eula.txt | */eula.txt) report "$image" "$member" "EULA acceptance" ;;
                 net/minecraft/*.class | */net/minecraft/*.class | com/mojang/*.class | */com/mojang/*.class)
                     report "$image" "$member" "Mojang class" ;;

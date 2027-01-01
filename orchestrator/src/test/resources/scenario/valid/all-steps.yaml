@@ -2,7 +2,7 @@ scenario: 0
 name: all.steps_v0
 client:
   identity: {type: offline, name: bot_1}
-  profile: reference
+  profile: snapshot
   resourcePackPolicy: decline
 steps:
   - command: {command: "gamemode creative", feedbackTicks: 40, expect: ok}
@@ -19,3 +19,4 @@ steps:
   - expect_player: {gameMode: creative, dimension: "minecraft:overworld", near: {x: 0, y: 64, z: 0, within: 5}}
   - expect_screen: {none: true}
   - expect_screen: {screen: net.minecraft.client.gui.screens.LevelLoadingScreen}
+  - screenshot: {name: lobby, width: 640, height: 360}

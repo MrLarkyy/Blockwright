@@ -87,7 +87,7 @@ object AgentHooks {
     @JvmStatic
     fun drawsScreen(): Boolean = !CaptureOverrides.hidesScreen
 
-    /** Null keeps the real mouse position. */
+    /** Null keeps the game's own mouse position. */
     @JvmStatic
     fun cursorX(): Double? = CaptureOverrides.cursor?.first
 

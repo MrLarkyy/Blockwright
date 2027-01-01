@@ -108,6 +108,52 @@ jobs:
           tar -xzf dist/*-${{ matrix.classifier }}.tar.gz -C bundle --strip-components=1
           bash .github/scripts/smoke-cli.sh bundle
 
+  # The Docker image built from the same archive: no Mojang file in a layer, and it behaves as documented. The real
+  # Paper scenario and screenshots run only on a manual run that accepts the EULA.
+  image:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: blockwright-${{ matrix.os }}
+          path: dist
+      - run: docker build --build-context dist=dist -t blockwright:ci docker/client
+      - run: docker/check-images.sh --image blockwright:ci
+      - run: .github/scripts/smoke-image.sh blockwright:ci
+      - name: Start a Paper server (EULA accepted by this run's input)
+        if: github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
+        run: |
+          docker build -t blockwright-paper:ci docker/server
+          docker run -d --name paper -e BW_TASK_ACCEPT_EULA=true blockwright-paper:ci
+          for _ in $(seq 1 120); do
+            docker exec paper bash -c "grep -q 'Done (' /srv/run/logs/latest.log && exec 3<>/dev/tcp/127.0.0.1/25565" \
+              2> /dev/null && exit 0
+            [ "$(docker inspect --format '{{.State.Running}}' paper)" = true ] || break
+            sleep 5
+          done
+          docker logs paper
+          exit 1
+      - name: Scenario and screenshots against Paper
+        if: github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
+        run: .github/scripts/scenario-image.sh blockwright:ci paper out
+      - name: Keep the Paper log
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
+        run: mkdir -p out && docker logs paper > out/paper.log 2>&1 || true
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.accept_eula == true
+        with:
+          name: image-scenario-${{ matrix.os }}
+          path: out
+
   package-smoke-windows:
     needs: package
     runs-on: windows-latest
@@ -216,7 +262,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         shell: bash
@@ -231,9 +277,9 @@ jobs:
           cache-read-only: true
       - name: Headless client and parent death (no display)
         run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :launcher:integrationTest --tests '*HeadlessClient*' --tests '*ParentDeath*' -Pblockwright.acceptEula=true --console=plain --no-daemon
-      - name: Control channel (orchestrator drives a logic client, no display)
+      - name: Control channel, two-client, unstable and example scenarios (orchestrator drives logic clients, no display)
         if: ${{ !cancelled() }}
-        run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+        run: env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :orchestrator:integrationTest --tests '*AgentControl*' --tests '*TwoClientScenario*' --tests '*UnstableScenario*' --tests '*ExampleScenarios*' -Pblockwright.acceptEula=true --console=plain --no-daemon
       - name: Headless client on the bundled runtime
         if: ${{ !cancelled() }}
         run: |
@@ -307,7 +353,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: llvmpipe
-        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:integrationTest --tests '*SnapshotScreenshot*' --tests '*SnapshotFirstShot*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+        run: bash .github/snapshot-display.sh ./gradlew :orchestrator:integrationTest --tests '*SnapshotScreenshot*' --tests '*SnapshotFirstShot*' --tests '*ScenarioScreenshot*' -Pblockwright.acceptEula=true --console=plain --no-daemon
       - name: Bench the snapshot profile
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         env:

@@ -30,9 +30,10 @@ class ScenarioSchemaTest {
     @Test
     fun `every sealed step subclass has a schema branch and the other way round`() {
         val kinds = subclasses.map { it.serialName }
-        assertEquals(kinds.sorted(), stepProperties.keys.sorted())
+        // `client` addresses a step, it is not a kind of one.
+        assertEquals(kinds.sorted(), (stepProperties.keys - "client").sorted())
         val named = schema.getValue("\$defs").jsonObject.getValue("step").jsonObject.getValue("propertyNames").jsonObject.getValue("enum").jsonArray
-        assertEquals(kinds.sorted(), named.map { it.jsonPrimitive.content }.sorted())
+        assertEquals(kinds.sorted(), named.map { it.jsonPrimitive.content }.minus("client").sorted())
     }
 
     @Test
@@ -91,9 +92,32 @@ class ScenarioSchemaTest {
         assertTrue(problems.all { it.message.isNotBlank() })
     }
 
+    private fun parameterPaths(rows: String) = ScenarioSchema.validate(Json.parseToJsonElement("""{"parameters": $rows}"""))
+        .map { it.path }.filter { it.startsWith("/parameters") }
+
+    @Test
+    fun `parameters without a row are refused`() {
+        assertEquals(listOf("/parameters"), parameterPaths("[]").distinct())
+    }
+
+    @Test
+    fun `parameters with 101 rows are refused`() {
+        assertEquals(listOf("/parameters"), parameterPaths(List(101) { """{"a": 1}""" }.toString()).distinct())
+    }
+
+    @Test
+    fun `a nested parameter value is refused at the value`() {
+        assertTrue("/parameters/0/a" in parameterPaths("""[{"a": {"b": 1}}]"""))
+    }
+
+    @Test
+    fun `a parameter key that is no identifier is refused`() {
+        assertTrue(parameterPaths("""[{"a.b": 1}]""").any { it.startsWith("/parameters/0") })
+    }
+
     @Test
     fun `the valid resources validate`() {
-        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml").forEach { name ->
+        listOf("valid/loading-screen.yaml", "valid/all-steps.yaml", "valid/two-clients.yaml").forEach { name ->
             ScenarioLoader.load(ScenarioSchemaTest::class.java.getResourceAsStream("/scenario/$name")!!.use { it.readBytes() }, ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true))
         }
     }

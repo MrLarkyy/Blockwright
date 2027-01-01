@@ -12,6 +12,8 @@ import dev.blockwright.protocol.message.ErrorCode
 import dev.blockwright.protocol.message.ErrorMessage
 import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import java.time.Instant
 import java.util.UUID
@@ -129,6 +131,8 @@ class SessionService(
         } catch (_: TimeoutException) {
             return AgentOutcome.TimedOut
         } catch (_: IllegalStateException) {
+            // A cancelled wait is an IllegalStateException too, and has to stay a cancellation.
+            currentCoroutineContext().ensureActive()
             throw SessionException.Ended(id)
         }
         return when (answer) {
@@ -188,10 +192,11 @@ class SessionService(
 
     private fun generatedName() = "bw_" + UUID.randomUUID().toString().take(GENERATED_SUFFIX)
 
-    private companion object {
-        const val SNAPSHOT_PROFILE = "snapshot"
-        const val MAX_PORT = 65535
-        const val MAX_ENDED_KEPT = 100
-        const val GENERATED_SUFFIX = 8
+    companion object {
+        /** The only profile that renders, so the only one that can take screenshots. */
+        internal const val SNAPSHOT_PROFILE = "snapshot"
+        private const val MAX_PORT = 65535
+        private const val MAX_ENDED_KEPT = 100
+        private const val GENERATED_SUFFIX = 8
     }
 }

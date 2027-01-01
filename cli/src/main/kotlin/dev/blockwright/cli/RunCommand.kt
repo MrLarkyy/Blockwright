@@ -3,10 +3,13 @@ package dev.blockwright.cli
 import dev.blockwright.orchestrator.api.ApiServer
 import dev.blockwright.orchestrator.api.LocalApi
 import dev.blockwright.orchestrator.api.LocalApiOptions
+import dev.blockwright.orchestrator.pool.PoolConfig
+import dev.blockwright.orchestrator.scenario.BatchOptions
+import dev.blockwright.orchestrator.scenario.BatchReports
+import dev.blockwright.orchestrator.scenario.BatchResult
+import dev.blockwright.orchestrator.scenario.BatchRunner
 import dev.blockwright.orchestrator.scenario.ResultStatus
-import dev.blockwright.orchestrator.scenario.ScenarioInvalidException
-import dev.blockwright.orchestrator.scenario.ScenarioLoadOptions
-import dev.blockwright.orchestrator.scenario.ScenarioLoader
+import dev.blockwright.orchestrator.scenario.ScenarioCase
 import dev.blockwright.orchestrator.scenario.ScenarioReports
 import dev.blockwright.orchestrator.scenario.ScenarioResult
 import dev.blockwright.orchestrator.scenario.ScenarioRunner
@@ -15,9 +18,9 @@ import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 
 /**
- * `blockwright run`: loads and validates the scenario before anything starts (invalid: exit 2, no client), then runs it
- * against the API of this process. Exit codes: 0 passed, 1 failed, 2 invalid or usage, 3 error. The API, and so the
- * client, is closed on every path including a stop of the JVM.
+ * `blockwright run`: loads and validates every file before anything starts (refused: exit 2, no client), then runs them
+ * against the API of this process: one plain file once, anything else as a batch. Exit codes: docs/cli.md. The API, and
+ * so every client, is closed on every path including a stop of the JVM.
  */
 class RunCommand(
     private val options: RunOptions,
@@ -26,21 +29,22 @@ class RunCommand(
     private val startApi: (RunOptions) -> ApiServer = ::localApi,
 ) {
     private val resources = ReverseCloser { err.println("blockwright: $it") }
+    private var interrupted = false
+    private var batch: BatchRunner? = null
 
     fun run(): Int {
-        val scenario = try {
-            ScenarioLoader.load(options.file, ScenarioLoadOptions(server = options.server))
-        } catch (e: ScenarioInvalidException) {
-            e.problems.forEach { err.println("blockwright: ${it.path}: ${it.message}") }
+        val cases = try {
+            RunInputs.load(options)
+        } catch (e: RunInputs.Refused) {
+            e.problems.forEach { err.println("blockwright: $it") }
             return EXIT_INVALID
         }
-        val hook = Thread(resources::closeAll, "blockwright-shutdown")
+        val single = cases.singleOrNull()?.takeIf { it.row == null && options.repeat == 1 }
+        val hook = Thread(::interrupt, "blockwright-shutdown")
         Runtime.getRuntime().addShutdownHook(hook)
         return try {
             val api = startApi(options).let(resources::add)
-            val result = runBlocking { ScenarioRunner(api.sessions, api.events).run(scenario, target = options.server) }
-            report(result)
-            exitCode(result.status)
+            if (single != null) runOnce(api, single) else runBatch(api, cases)
         } catch (e: Exception) {
             err.println("blockwright: ${e.message ?: e.javaClass.simpleName}")
             EXIT_ERROR
@@ -54,16 +58,74 @@ class RunCommand(
         }
     }
 
+    /** What a stop of the JVM does: no further run starts, then every client is closed. */
+    internal fun interrupt() {
+        synchronized(this) {
+            interrupted = true
+            batch?.stop()
+        }
+        resources.closeAll()
+    }
+
+    private fun runOnce(api: ApiServer, case: ScenarioCase): Int {
+        val result = runBlocking {
+            ScenarioRunner(api.sessions, api.events).run(case.scenario, target = options.server, artefacts = options.reportDir)
+        }
+        report(result)
+        return exitCode(result.status)
+    }
+
+    private fun runBatch(api: ApiServer, cases: List<ScenarioCase>): Int {
+        val output = BatchOutput(out)
+        val settings = BatchOptions(
+            maxMemoryMiB = options.maxMemoryMiB ?: MemoryLimit.defaultMiB(),
+            repeat = options.repeat,
+            untilFailure = options.untilFailure,
+            parallel = options.parallel,
+            maxClients = options.maxClients,
+            keepPassed = options.keepPassed,
+            reportDir = options.reportDir,
+        )
+        val runner = BatchRunner(
+            ScenarioRunner(api.sessions, api.events),
+            settings,
+            target = options.server,
+            onRunFinished = output::run,
+        )
+        synchronized(this) {
+            batch = runner
+            if (interrupted) runner.stop()
+        }
+        // No result: the batch was interrupted, so it has no verdict to report.
+        val result = runBlocking { runner.run(cases) } ?: return EXIT_ERROR
+        output.tests(result)
+        options.reportDir?.let { output.written(BatchReports.write(result, settings, it)) }
+        return exitCode(result.outcome)
+    }
+
+    private fun exitCode(outcome: BatchResult.Outcome) = when (outcome) {
+        BatchResult.Outcome.STABLE -> EXIT_PASSED
+        BatchResult.Outcome.UNSTABLE -> EXIT_UNSTABLE
+        BatchResult.Outcome.FAILING -> EXIT_FAILED
+        BatchResult.Outcome.ERROR -> EXIT_ERROR
+    }
+
     private fun report(result: ScenarioResult) {
         out.println("scenario ${result.scenario}: ${result.status.name.lowercase()} (${result.findings.size} finding(s))")
         result.steps.filter { it.status != ResultStatus.PASSED && it.status != ResultStatus.SKIPPED }
-            .forEach { err.println("blockwright: step ${it.index} ${it.kind}: ${it.status.name.lowercase()}${it.message?.let { m -> ": $m" }.orEmpty()}") }
-        result.findings.forEach { err.println("blockwright: ${it.detector}: ${it.cause} at step ${it.step ?: "-"} (event ${it.seq})") }
-        result.error?.let { err.println("blockwright: $it") }
+            .forEach { err.println("blockwright: step ${it.index} ${it.kind}${on(it.client)}: ${it.status.name.lowercase()}${it.message?.let { m -> ": ${BatchOutput.printable(m)}" }.orEmpty()}") }
+        result.findings.forEach {
+            val where = it.step?.let { step -> "at step $step" } ?: "before the first step"
+            err.println("blockwright: ${it.detector}${on(it.client)}: ${it.cause} $where (event ${it.seq})")
+        }
+        result.error?.let { err.println("blockwright: ${BatchOutput.printable(it)}") }
         options.reportDir?.let { dir ->
+            result.images.forEach { out.println("wrote ${dir.resolve(it.file)}") }
             ScenarioReports.write(result, dir).forEach { out.println("wrote $it") }
         }
     }
+
+    private fun on(client: String?) = client?.let { " ($it)" }.orEmpty()
 
     private fun exitCode(status: ResultStatus) = when (status) {
         ResultStatus.PASSED -> EXIT_PASSED
@@ -76,11 +138,13 @@ class RunCommand(
         const val EXIT_FAILED = 1
         const val EXIT_INVALID = 2
         const val EXIT_ERROR = 3
+        const val EXIT_UNSTABLE = 4
 
         private fun localApi(options: RunOptions): ApiServer {
             val agent = options.agentJar ?: InstalledAgent.path()
             check(Files.isRegularFile(agent)) { "the agent jar '$agent' does not exist; pass --agent-jar" }
-            return LocalApi.start(LocalApiOptions(agent, BuildInfo.minecraftVersion))
+            val pool = PoolConfig(maxClients = options.maxClients)
+            return LocalApi.start(LocalApiOptions(agent, BuildInfo.minecraftVersion, pool = pool))
         }
     }
 }

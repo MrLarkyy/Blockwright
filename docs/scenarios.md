@@ -1,8 +1,9 @@
 # Scenarios
 
-A scenario is a YAML file that joins one server with one real client, runs steps and reports a result. Format version
+A scenario is a YAML file that joins one server with one real client, or [several named ones](#several-clients), runs
+steps and reports a result. Format version
 0; the JSON Schema is `orchestrator/src/main/resources/scenario/scenario-v0.schema.json`. A file that does not match it
-is refused before any client or server starts.
+is refused before any client or server starts. Ready-made files to copy are in [examples/](../examples/README.md).
 
 ```yaml
 scenario: 0
@@ -28,43 +29,134 @@ server's answer to `list`), but not what happened before: wait for `joined` only
 | `name` | `A-Za-z0-9_.-`, 1-64 characters; names the reports | required |
 | `server` | `host`, `port` (1-65535) of the server to join; `blockwright run --server` overrides it | one of the two is required |
 | `client.identity` | `{type: offline, name: NAME}`, `{type: offline, pool: PREFIX}` or `{type: microsoft, account: NAME}` (see `accounts.md`) | `offline`, pool `bot` |
-| `client.profile` | `logic` or `reference` (see `client-launch.md`) | `logic` |
+| `client.profile` | `logic`, `reference` or `snapshot` (see `client-launch.md`); `screenshot` steps need `snapshot` | `logic` |
 | `client.resourcePackPolicy` | `accept`, `decline`, `fail_download` or `timeout` | `accept` |
+| `clients` | instead of `client`: 1-4 named clients, each with the fields of `client` (below) | none |
 | `timeoutSeconds` | the whole run, 1-3600; hitting it is an `error` | 300 |
 | `detectors.loadingScreen` | judge loading screens (below) | `true` |
 | `steps` | the steps, run in order | required |
+| `parameters` | a table of rows; the file is run once per row ([Parameters](#parameters)) | none |
 
-A step is a map with one key, the step kind. The kinds, their arguments and what each does against the API are in
-[scenario-steps.md](scenario-steps.md).
+A step is a map with one key, the step kind (with `clients`, also a `client` key). The kinds, their arguments and what
+each does against the API are in [scenario-steps.md](scenario-steps.md).
+
+## Several clients
+
+```yaml
+scenario: 0
+name: two-clients
+server: {host: 127.0.0.1, port: 25565}
+clients:
+  alice: {profile: reference}
+  bob: {profile: snapshot}
+steps:
+  - {client: alice, chat: {message: "hello ${player.bob}"}}
+  - {client: bob, wait: {ticks: 10}}
+  - {sync: {}}
+  - {client: bob, screenshot: {name: meeting}}
+  - {client: alice, expect_player: {gameMode: survival}}
+```
+
+- A client name is `A-Za-z0-9_`, 1-16 characters, starting with a letter; at most four. `client` and `clients` cannot
+  both be written, and two clients cannot have the same fixed `name` or `account`.
+- Every step except `sync` names its client with `client`. `sync: {}` names none and needs `clients`.
+- Between two `sync` steps (and before the first, after the last) the clients run their own steps side by side, in the
+  order of the file. No client starts a step after a `sync` until all have reached it.
+- The first `wait_for` of a client after a `sync` also sees the events since the segment before that `sync` began, so
+  it catches what another client caused there, even if this client ran other steps in between.
+- A client has its own session, events and detectors. A step that does not pass stops the run: the other clients' running
+  steps are `skipped`. A lost client ends the run in `error`, and every session is ended in every outcome.
+- A chat line of another player is not an event yet, so assert what one client did through what the other can observe
+  (for example its game mode or position).
+
+## Parameters
+
+`parameters` turns one file into one test per row:
+
+```yaml
+scenario: 0
+name: greetings
+server: {host: 127.0.0.1, port: 25565}
+timeoutSeconds: 60
+parameters:
+  - {greeting: hello, ticks: 10}
+  - {greeting: goodbye, ticks: 20}
+steps:
+  - chat: {message: "${param.greeting} from ${player}"}
+  - wait: {ticks: "${param.ticks}"}
+```
+
+- 1-100 rows of 1-20 keys each; a key is `A-Za-z0-9_`, 1-32 characters, starting with a letter. A value is a string (at
+  most 256 characters, no control characters), a number or a boolean. All rows have the same keys.
+- `${param.KEY}` may appear in any string value except `scenario` and `name`. A string that is only the placeholder takes
+  the value with its type (`"${param.ticks}"` above is a number); inside a longer string the value is written as text.
+  A value is put in once: a `${...}` in it stays as written. Map keys are not replaced.
+- Every row is checked before anything starts. A problem names its row, as in `row 2: ...`.
+- A row is reported as `name[2: key=value, ...]`. Values appear in the output and reports: put no secrets in them.
+
+The command line runs such files; the library loads them with `ScenarioLoader.loadCases`.
 
 ## Placeholders
 
-`${player}` (the name the client joined with), `${server.host}` and `${server.port}` may appear in the text arguments of
-steps. Any other `${...}` is invalid.
+`${player}` (the name the step's client joined with), `${player.NAME}` (the name of client `NAME`), `${server.host}` and
+`${server.port}` may appear in the text arguments of steps. `${param.KEY}` is filled in from `parameters` when the file
+is loaded. Any other `${...}` is invalid.
 
 ## Running
 
 ```
-blockwright run FILE [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]
+blockwright run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]
+                        [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB]
+                        [--keep-passed]
 ```
 
-The command validates the file first, then starts the client in this process, runs the steps and ends the session in
-every outcome. The `console` and `op` steps need a Paper server managed by the test (`server-runner.md`); the command
+The command validates every file and row first, then starts the clients in this process, runs the steps and ends the
+sessions in every outcome.
+
+One file without `parameters`, run once, is a single run. Everything else (several files, rows, `--repeat` above 1) is a
+batch of tests, each file or row being one test:
+
+| option | meaning | default |
+|---|---|---|
+| `--repeat N` | runs every test N times, 1-1000 | 1 |
+| `--until-failure` | stops repeating a test after its first run that did not pass; needs `--repeat` | off |
+| `--parallel N` | runs at the same time, 1-16 | 1 |
+| `--max-clients N` | clients alive at the same time, 1-16 | 4 |
+| `--max-memory MIB` | memory the running clients may reserve | 75 % of the physical memory |
+| `--keep-passed` | keeps the reports of passed runs too; needs `--report-dir` | off |
+
+- A test is `stable` when all its runs passed, `failing` when none did, else `unstable`. A failed run is never retried
+  away: it counts.
+- A run starts only after the clients it takes the place of have stopped.
+- The memory limit is an estimate per client (1024 MiB for `logic`, 1536 MiB for the others), not a measurement. A test
+  that needs more than the default runs alone; one that needs more than an explicit `--max-memory`, or more clients than
+  `--max-clients`, is refused (exit 2).
+- Two files with the same `name` (ignoring case) are refused.
+- Runs that join one server under the same fixed `name` or `account` run one after the other. For parallel runs use
+  pool identities and `${player}`: a fixed `bot1` can collide with the pool `bot`. One account written as its name in one
+  file and as its UUID in another is not recognised as the same: files run in parallel must spell it the same way.
+- A Paper or Spigot server reached over anything but `127.0.0.1` (another machine, a container) refuses a second join
+  from one address within 4 s, and the run ends with `start_failed`. For parallel runs and for several clients set
+  `settings.connection-throttle: -1` in its `bukkit.yml`; the task stack's server does.
+- Ctrl+C starts no further run, closes every client and writes no summary and no verdict.
+
+The `console` and `op` steps need a Paper server managed by the test (`server-runner.md`); the command
 line has none, so a file with them is invalid there. Use the library (`ScenarioRunner` with a `ProcessScenarioServer`)
 for those.
 
-Exit codes of every command: [cli.md](cli.md). For `run`:
+A file with a `screenshot` step needs `--report-dir`, which receives the images; without it the run is refused (exit 2)
+before anything starts.
 
-| exit code | meaning |
-|---|---|
-| 0 | `passed` |
-| 1 | `failed`: a step or an expectation did not hold, or a detector found something |
-| 2 | the file or the command line is invalid; nothing was started |
-| 3 | `error`: the run itself broke (timeout, client crash, lost event stream, no session) |
+The exit codes are in [cli.md](cli.md#exit-codes). A run is `failed` when a step or an expectation did not hold or a
+detector found something, and `error` when the run itself broke (timeout, client crash, lost event stream, no session).
 
 ## Result
 
-With `--report-dir` two files are written: `result.json` and `junit.xml`.
+A batch writes other files, described [below](#batch-result). Without `--report-dir` failures are only printed.
+
+With `--report-dir` a single run writes two files: `result.json` and `junit.xml`. Each `screenshot` step writes
+`images/<name>.png` into the same directory when it runs, so images taken before a later failure are kept. Images left by
+an earlier run are not removed; `result.json` lists only the ones of this run.
 
 ```json
 {
@@ -76,19 +168,46 @@ With `--report-dir` two files are written: `result.json` and `junit.xml`.
   "player": "bot1",
   "detectors": ["loading_screen"],
   "steps": [{"index": 0, "kind": "wait", "status": "passed", "durationMs": 1500}],
-  "findings": [{"detector": "loading_screen", "cause": "reconnect", "dimension": "minecraft:overworld", "seq": 9, "step": 0}]
+  "findings": [{"detector": "loading_screen", "cause": "reconnect", "dimension": "minecraft:overworld", "seq": 9, "step": 0}],
+  "images": [{"step": 1, "name": "lobby", "file": "images/lobby.png", "width": 854, "height": 480, "complete": true}]
 }
 ```
 
-`status` is `passed`, `failed`, `error` or `skipped` (a step after the first one that did not pass). Absent values are
-left out. A run is `failed` when a step failed or there is a finding, and `error` when the run could not finish. The
-steps stop at the first step that does not pass.
+`images` is always present, and empty without `screenshot` steps. `file` is relative to the report directory and uses
+`/`. `complete` is `false` when a visible section of the received chunks was not drawn by the time the client gave up;
+`true` does not cover chunks the server has not sent yet or sections still being recompiled
+([Screenshots](http-api.md#screenshots)).
 
-JUnit mapping: one `testsuite` named after the scenario; a `testcase` per step (`<index> <kind>`) that is a `failure`,
-an `error` or `skipped` as the step is; a `testcase` `detector <name>` per detector that ran, failing with one line per
-finding; a `run` testcase with the error when the run is `error` but no step is, so CI never reads it as green. Text
+With `clients`, `session` and `player` are replaced by `clients`, one entry per client in declaration order:
+`{"name": "alice", "status": "passed", "session": "s1", "player": "bot1", "detectors": ["loading_screen"]}`. A client is
+`error` when it was lost, had an `error` step or had not joined when the run ended in `error`; `failed` with a `failed` step or a
+finding; else `passed`. Steps (except `sync`), findings and images then carry `client`. A `sync` step is `passed` once
+all have arrived, with the time between the first and the last arrival as its duration.
+
+`status` is `passed`, `failed`, `error` or `skipped` (a step that was not run or was stopped because of another one).
+Absent values are left out. A run is `failed` when a step failed or there is a finding, and `error` when the run could
+not finish. The steps stop at the first step that does not pass.
+
+JUnit mapping: one `testsuite` named after the scenario; a `testcase` per step (`<index> <kind>`, with `clients`
+`<index> <kind> (<client>)`) that is a `failure`, an `error` or `skipped` as the step is; a `testcase` `detector <name>`
+per detector that ran (with `clients` `detector <name> (<client>)`, per client), failing with one line per finding; a `run` testcase with the error when the run is `error` but no step is, so CI never reads it as green. Text
 that came from a server or client is escaped, and characters XML 1.0 cannot carry are removed. Times are seconds with a
 dot.
+
+### Batch result
+
+With `--report-dir` a batch writes:
+
+- `summary.json`: `outcome` (`stable`, `unstable`, `failing` or `error`), the `options` used and per test its `title`,
+  `values`, `verdict`, `runs`, `passed`, `failed`, `errors`, `failureRate` (0-1, share of runs that did not pass) and
+  `entries` (`run`, `status`, `durationMs`, `message`, `evidence`).
+- `junit.xml`: one `testsuite` per test (every row of `parameters` is its own), a `testcase` `run N` per run, `failure`
+  or `error` as the run was, and for repeated runs a `testcase` `verdict` that fails unless the test is `stable`.
+- `runs/t<NN>-<name>-r<NNN>/`: `result.json`, `junit.xml` and `images/` of one run, kept for a run that did not pass and,
+  with `--keep-passed`, for a passed one.
+
+A repeated batch in the same directory clears a run's directory before using it and removes nothing else there.
+`summary.json` names the directories of the latest batch.
 
 ## Detector: loading screens
 

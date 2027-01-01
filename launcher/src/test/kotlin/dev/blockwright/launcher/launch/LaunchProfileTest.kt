@@ -11,7 +11,13 @@ class LaunchProfileTest {
         assertFalse(LaunchProfile.LOGIC.needsDisplay)
         assertTrue(LaunchProfile.REFERENCE.needsDisplay)
         assertTrue(LaunchProfile.SNAPSHOT.needsDisplay)
-        assertTrue("-Djava.awt.headless=true" in LaunchProfile.LOGIC.jvmFlags)
+    }
+
+    @Test
+    fun onlyADrivenClientRunsHeadlessSoAFailedStartOpensNoErrorWindow() {
+        val headless = LaunchProfile.entries.filter { "-Djava.awt.headless=true" in it.jvmFlags }
+
+        assertEquals(listOf(LaunchProfile.LOGIC, LaunchProfile.SNAPSHOT), headless)
     }
 
     @Test
@@ -27,7 +33,6 @@ class LaunchProfileTest {
     @Test
     fun snapshotRunsTheAgentWithARealDisplayAndTheSharedHeap() {
         assertEquals("snapshot", LaunchProfile.SNAPSHOT.agentProfile)
-        assertFalse("-Djava.awt.headless=true" in LaunchProfile.SNAPSHOT.jvmFlags)
         for (flag in listOf("-Xmx1G", "-XX:+UseSerialGC", "-Xss1m")) assertTrue(flag in LaunchProfile.SNAPSHOT.jvmFlags, flag)
     }
 

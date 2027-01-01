@@ -45,6 +45,8 @@ blockwright run scenario.yaml --report-dir out
 
 A scenario is a YAML file that joins a server, runs steps and writes `result.json` and `junit.xml`; it fails on a
 loading screen a healthy run does not have. Format and detector: [docs/scenarios.md](docs/scenarios.md); every command and exit code: [docs/cli.md](docs/cli.md).
+`--repeat N` runs a test several times and calls it stable, unstable or failing, so a failure is never retried away.
+Commented examples: [examples/README.md](examples/README.md).
 
 Performance budgets and the benchmark harness: [docs/benchmark.md](docs/benchmark.md).
 
@@ -54,5 +56,7 @@ or `$XDG_CACHE_HOME/blockwright`, else `~/.cache/blockwright` (Linux); never int
 
 Paper test servers: see [docs/server-runner.md](docs/server-runner.md); their real-server test runs with
 `./gradlew :server-runner:integrationTest -Pblockwright.acceptEula=true` (you accept the Minecraft EULA for that run).
+
+A Docker image that downloads the client at runtime: [docs/docker.md](docs/docker.md).
 
 A Docker stack with a test server and a headless client: [docs/task-stack.md](docs/task-stack.md).

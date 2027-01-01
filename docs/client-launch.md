@@ -36,7 +36,7 @@ A cached version JSON is reused without network while it is younger than the `Re
 |---|---|---|---|---|---|
 | `LOGIC` | none | no-op device | off | not loaded | correctness tests, bench `logic` |
 | `REFERENCE` | real window | OpenGL | on | loaded | the parity baseline only |
-| `SNAPSHOT` | hidden window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API, bench `snapshot` |
+| `SNAPSHOT` | hidden window (offscreen frame on request) | OpenGL | off | loaded at the first screenshot | screenshots over the API and in scenarios, bench `snapshot` |
 
 All profiles run the same agent, `options.txt`, JVM heap and quick-play join; only the cuts differ.
 
@@ -46,7 +46,8 @@ All profiles run the same agent, `options.txt`, JVM heap and quick-play join; on
 `xvfb-run -a -s "-screen 0 1280x720x24"` works; set `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe` for Mesa's software
 renderer), and without one the bench has no `snapshot` target. It keeps `logic`'s cuts of sound, particles, Realms
 and the render-only reload listeners, but not the GPU cuts: the real OpenGL backend runs on a real window that is
-hidden, so nothing shows on the desktop or taskbar and the client takes no focus. While no
+hidden, so on Windows and Linux nothing shows on the desktop or taskbar and the client takes no focus (not verified on
+macOS). A failed start of a `logic` or `snapshot` client opens no window either: the client exits with an error. While no
 screenshot is being taken the frame is not rendered and no swapchain texture is acquired or presented, so an idle client costs about what a `logic` client
 does. In `logic` and `snapshot` the physical mouse, keyboard and file drops are ignored and the cursor is never grabbed
 or moved; input comes from the API. The first screenshot reloads the resource packs once with the render listeners registered (the client
@@ -83,8 +84,8 @@ sees (only physical input is cut). The parity test below checks it.
 
 ### JVM flags and options
 
-`LOGIC` and `REFERENCE`: `-Xms256m -Xmx1G -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:-UsePerfData -Xss1m`;
-`LOGIC` adds `-Djava.awt.headless=true`. The version's own JVM
+All profiles: `-Xms256m -Xmx1G -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -XX:-UsePerfData -Xss1m`;
+`LOGIC` and `SNAPSHOT` add `-Djava.awt.headless=true`. The version's own JVM
 arguments follow (natives, `-cp`), then Fabric's `KnotClient` main class, the version's game arguments with the
 `is_quick_play_multiplayer` feature only (never demo mode or a custom resolution) and `--graphicsBackend opengl` (Vulkan
 is never probed). Everything goes through an `@argfile` in the run directory: the classpath alone exceeds the Windows
@@ -244,7 +245,9 @@ expects its `stopping` event and a clean close (1000), checks that a dead player
 of them is reported as skipped. In CI the `client-integration` job runs them on Windows x64, Linux x64, Linux ARM64 and
 macOS ARM64, only on a manual `workflow_dispatch` with `accept_eula`; on Linux the reference runs on a virtual Xorg
 display (dummy driver, every GLX configuration as a visual, `.github/xorg-dummy.conf`) with Mesa's llvmpipe software
-renderer, using the sRGB fallback below. The same job then runs the orchestrator's
-`SnapshotScreenshot*IntegrationTest` classes and `SnapshotFirstShotIntegrationTest`
+renderer, using the sRGB fallback below. On all four platforms the job also runs the orchestrator's
+`TwoClientScenarioIntegrationTest`, `UnstableScenarioIntegrationTest` and `ExampleScenariosIntegrationTest` without a
+display. On Linux it then runs the orchestrator's
+`SnapshotScreenshot*IntegrationTest` classes, `SnapshotFirstShotIntegrationTest`, `ScenarioScreenshotIntegrationTest`
 and the `snapshot` bench on a private Xvfb (`xvfb-run`, falling back to the Xorg display when its GLX is unusable) and
 uploads the screenshots. macOS runs no parity, snapshot or bench step.

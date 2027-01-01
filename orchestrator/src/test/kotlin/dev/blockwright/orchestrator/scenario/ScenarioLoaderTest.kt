@@ -44,7 +44,7 @@ class ScenarioLoaderTest {
     fun `every step kind loads with its fields`() {
         val steps = ScenarioLoader.load(resource("valid/all-steps.yaml"), ScenarioLoadOptions(server = ScenarioTarget("h", 1), managedServer = true)).steps
         assertEquals(
-            listOf("command", "chat", "suggest", "move_to", "look_at", "console", "op", "op", "wait", "wait", "wait_for", "expect_player", "expect_screen", "expect_screen"),
+            listOf("command", "chat", "suggest", "move_to", "look_at", "console", "op", "op", "wait", "wait", "wait_for", "expect_player", "expect_screen", "expect_screen", "screenshot"),
             steps.map { it.kind },
         )
         assertEquals(CommandStep("gamemode creative", 40, CommandStatus.OK), steps[0])

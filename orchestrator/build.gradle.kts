@@ -65,12 +65,18 @@ tasks.register<JavaExec>("bench") {
 // production headless switch is proven apart from this, in a child JVM that does not get the property.
 tasks.named<Test>("test") {
     systemProperty("java.awt.headless", "true")
+    // Tests read the published docs, so a docs-only change has to run them again.
+    inputs.dir(rootProject.layout.projectDirectory.dir("docs")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("perf/budgets.json")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.layout.projectDirectory.dir("examples")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.layout.projectDirectory.dir("docker/server")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The real-client integration tests need the agent jar; the run directory can be kept for diagnosis.
 tasks.named<Test>("integrationTest") {
     val agentJar = project(":agent").tasks.named<Jar>("jar").flatMap { it.archiveFile }
     inputs.file(agentJar)
+    inputs.dir(rootProject.layout.projectDirectory.dir("examples")).withPathSensitivity(PathSensitivity.RELATIVE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.agentJar=${agentJar.get().asFile.absolutePath}") })
     providers.gradleProperty("blockwright.it.keepRunDir").orNull?.let { systemProperty("blockwright.it.keepRunDir", it) }
     systemProperty("blockwright.minecraftVersion", libs.versions.minecraft.get())

@@ -2,7 +2,8 @@
 
 `docker/compose.task.yml` is a throwaway development environment: an offline Paper test server and a headless
 Blockwright client. Several stacks can run side by side, each as its own compose project with its own localhost ports,
-volumes and images. It is a development tool, not a published image.
+volumes and images. It is a development tool, not a published image. Its client is the `task` target of
+`docker/client/Dockerfile`; the `release` target of the same file is the image of [docker.md](docker.md).
 
 ## Services
 
@@ -49,9 +50,12 @@ docker compose -p blockwright-task --project-directory . -f docker/compose.task.
   -v "$PWD/docker/scenarios/join.yaml:/scenario.yaml:ro" cli run /scenario.yaml --server paper:25565
 ```
 
-The exit code is that of `blockwright run` ([scenarios.md](scenarios.md)): 0 passed, 1 failed, 2 invalid file, 3 error.
+In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` for this command, or `/scenario.yaml` is rewritten to a Windows path.
 
-`console` and `op` steps do not work here: they need a server that the run itself manages. Give the scenario's client an
+The exit code is that of `blockwright run` ([cli.md](cli.md#exit-codes)).
+
+`console` and `op` steps do not work here: they need a server that the run itself manages. `screenshot` steps and the
+`snapshot` and `reference` profiles do not work either: the client image has no X server. Give the scenario's client an
 offline name of its own; the API's clients use `bot1`, `bot2`, ...
 
 ## Mojang files
@@ -60,7 +64,9 @@ Nothing from Mojang is in the repository or in an image. The server jar, the cli
 when a container runs, into the stack's volumes (`server-cache`, `client-cache`), which `down` removes. The world is in
 the `world` volume.
 
-`docker/check-images.sh <project>` (needs `unzip`) reads every layer of the project's images, untagged ones included,
-and opens each jar and the jars nested in it. It fails on a class under `net/minecraft` or `com/mojang`, on a jar named
-`paper*.jar`, `server.jar` or `minecraft*.jar` or holding `org/bukkit` or `io/papermc/paperclip` at its root, on an
-`eula.txt` and on a jar it cannot read. It does not look for Mojang assets or inside other archive types.
+`docker/check-images.sh <project>` (needs `unzip`) reads every layer of the project's images, untagged ones included;
+`docker/check-images.sh --image REF...` reads the named images. It opens each jar and the jars nested in it, and fails
+on a class under `net/minecraft` or `com/mojang`, on a jar named `paper*.jar`, `server.jar` or `minecraft*.jar` or
+holding `org/bukkit` or `io/papermc/paperclip` at its root, on `assets/minecraft` in a jar, on asset objects, asset
+indexes or the version manifest, on any file under `/cache`, on an `eula.txt` and on a jar it cannot read. It does not
+look inside other archive types.

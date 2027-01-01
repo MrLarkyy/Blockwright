@@ -1,0 +1,13 @@
+# One file, one test per row: each row is reported on its own, as in `parameters[1: greeting=hello, ticks=10]`.
+scenario: 0
+name: parameters
+server: {host: 127.0.0.1, port: 25565}
+client: {identity: {type: offline, pool: bot}, profile: logic}
+timeoutSeconds: 180
+parameters:
+  - {greeting: hello, ticks: 10}
+  - {greeting: goodbye, ticks: 20}
+steps:
+  - chat: {message: "${param.greeting} from ${player}"}
+  # A value that is the whole string keeps its type: here a number.
+  - wait: {ticks: "${param.ticks}"}
