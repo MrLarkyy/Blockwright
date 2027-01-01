@@ -8,6 +8,7 @@ import dev.blockwright.orchestrator.scenario.BatchOptions
 import dev.blockwright.orchestrator.scenario.BatchReports
 import dev.blockwright.orchestrator.scenario.BatchResult
 import dev.blockwright.orchestrator.scenario.BatchRunner
+import dev.blockwright.orchestrator.scenario.ClientLogStore
 import dev.blockwright.orchestrator.scenario.ResultStatus
 import dev.blockwright.orchestrator.scenario.ScenarioCase
 import dev.blockwright.orchestrator.scenario.ScenarioReports
@@ -31,6 +32,9 @@ class RunCommand(
     private val resources = ReverseCloser { err.println("blockwright: $it") }
     private var interrupted = false
     private var batch: BatchRunner? = null
+
+    // Left behind on purpose: the output names the files in it. A temporary directory is readable by its owner only.
+    private val logs = ClientLogStore { options.reportDir ?: Files.createTempDirectory("blockwright-logs-") }
 
     fun run(): Int {
         val cases = try {
@@ -69,7 +73,7 @@ class RunCommand(
 
     private fun runOnce(api: ApiServer, case: ScenarioCase): Int {
         val result = runBlocking {
-            ScenarioRunner(api.sessions, api.events).run(case.scenario, target = options.server, artefacts = options.reportDir)
+            ScenarioRunner(api.sessions, api.events).run(case.scenario, target = options.server, artefacts = options.reportDir, logs = logs)
         }
         report(result)
         return exitCode(result.status)
@@ -90,6 +94,7 @@ class RunCommand(
             ScenarioRunner(api.sessions, api.events),
             settings,
             target = options.server,
+            logs = logs,
             onRunFinished = output::run,
         )
         synchronized(this) {
@@ -119,6 +124,7 @@ class RunCommand(
             err.println("blockwright: ${it.detector}${on(it.client)}: ${it.cause} $where (event ${it.seq})")
         }
         result.error?.let { err.println("blockwright: ${BatchOutput.printable(it)}") }
+        result.logs.forEach { err.println("blockwright: ${BatchOutput.logLine(it)}") }
         options.reportDir?.let { dir ->
             result.images.forEach { out.println("wrote ${dir.resolve(it.file)}") }
             ScenarioReports.write(result, dir).forEach { out.println("wrote $it") }

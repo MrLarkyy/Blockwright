@@ -229,13 +229,42 @@ class RunCommandTest {
     }
 
     @Test
+    fun `the log named after a refused join is still there when the command has returned`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { console = "refused by the server\n" }
+        val server = Thread { spawner.next().connect().send(Disconnected("You are not whitelisted")) }
+            .apply { isDaemon = true; start() }
+
+        run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+        server.join(10_000)
+
+        val line = stderr.toString().lines().single { it.startsWith("blockwright: client log: ") }
+        val log = Path.of(line.removePrefix("blockwright: client log: "))
+        val text = Files.readString(log)
+        Files.delete(log)
+        Files.delete(log.parent)
+        assertEquals("refused by the server\n", text)
+    }
+
+    @Test
+    fun `a start that failed before any client ran names no log`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { failure = IOException("no space left") }
+
+        run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+
+        assertFalse(stderr.toString().contains("client log"), stderr.toString())
+    }
+
+    @Test
     fun `a refused join prints the server's reason without its terminal escape sequences`(@TempDir dir: Path) {
         val endpoint = AgentEndpoint()
         val spawner = FakeClientSpawner(endpoint)
         val server = Thread { spawner.next().connect().send(Disconnected("\u001b[31mYou are not whitelisted")) }
             .apply { isDaemon = true; start() }
 
-        val exit = run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+        // A report directory, so the run leaves no temporary log directory behind.
+        val exit = run(RunOptions(listOf(file(dir, joined)), reportDir = dir.resolve("reports"))) { ApiServer(ApiConfig(), spawner, endpoint) }
         server.join(10_000)
 
         assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
