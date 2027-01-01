@@ -86,6 +86,7 @@ class VersionResolver(
             assetIndexId = assetIndex?.id,
             javaMajor = details.javaVersion?.majorVersion,
             details = details,
+            legacyNatives = selection.natives.isNotEmpty(),
         )
     }
 

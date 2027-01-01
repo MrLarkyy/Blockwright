@@ -339,7 +339,7 @@ class VersionResolverTest {
 
         val error = assertThrows<DownloadException> { resolve() }
 
-        assertTrue(error.message!!.contains(util.toString()), error.message)
+        assertTrue(error.message!!.contains("/test/util/1.0/util-1.0.jar"), error.message)
         assertFalse(Files.exists(util))
     }
 

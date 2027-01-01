@@ -1,10 +1,12 @@
 package dev.blockwright.launcher.download
 
+import dev.blockwright.launcher.FailureText
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -33,9 +35,13 @@ class Downloader(
     /** Returns [DownloadSpec.target]; a cached file that verifies is reused without any request. */
     fun ensure(spec: DownloadSpec): Path {
         checkPermitted(spec.uri)
-        if (isCached(spec)) return spec.target
-        return CacheFileLock.withLock(spec.lockFile) {
-            if (isCached(spec)) spec.target else download(spec)
+        try {
+            if (isCached(spec)) return spec.target
+            return CacheFileLock.withLock(spec.lockFile) {
+                if (isCached(spec)) spec.target else download(spec)
+            }
+        } catch (e: FileSystemException) {
+            throw DownloadException("${FailureText.of(e)} (while downloading ${spec.uri})", e)
         }
     }
 
@@ -107,10 +113,12 @@ class Downloader(
                 failure = e
             } catch (e: IOException) {
                 checkNotInterrupted(spec, e)
-                failure = DownloadException("transfer of ${spec.uri} failed: $e", e, retryable = true)
+                val what = if (e is FileSystemException) FailureText.of(e) else e.toString()
+                failure = DownloadException("transfer failed: $what", e, retryable = true)
             }
         }
-        throw DownloadException("giving up on ${spec.uri} for ${spec.target} after ${policy.attempts} attempts: ${failure?.message}", failure)
+        // The cause comes first: a session's end detail is cut to a fixed length.
+        throw DownloadException("${failure?.message} (gave up after ${policy.attempts} attempts on ${spec.uri})", failure)
     }
 
     private fun backOff(spec: DownloadSpec, failedAttempts: Int) {
@@ -158,7 +166,7 @@ class Downloader(
                 if (offset == 0L || rangeStart(response.contentRange) != offset) {
                     Files.deleteIfExists(part)
                     throw DownloadException(
-                        "unexpected Content-Range ${response.contentRange} from ${response.finalUri}",
+                        "unexpected Content-Range ${response.contentRange}",
                         retryable = true,
                     )
                 }
@@ -167,10 +175,10 @@ class Downloader(
             in HTTP_SUCCESS -> false
             HTTP_RANGE_NOT_SATISFIABLE -> {
                 Files.deleteIfExists(part)
-                throw DownloadException("range not satisfiable for ${response.finalUri}", retryable = true)
+                throw DownloadException("range not satisfiable", retryable = true)
             }
             HTTP_TIMEOUT, HTTP_TOO_MANY, in HTTP_SERVER_ERROR ->
-                throw DownloadException("HTTP $status from ${response.finalUri}", retryable = true)
+                throw DownloadException("HTTP $status", retryable = true)
             else -> throw DownloadException("HTTP $status from ${response.finalUri}")
         }
 
@@ -189,14 +197,14 @@ class Downloader(
     private fun mismatch(spec: DownloadSpec, part: Path): String? {
         val size = Files.size(part)
         if (spec.size != null && size != spec.size) {
-            return "size mismatch for ${spec.uri}: expected ${spec.size} bytes, got $size"
+            return "size mismatch: expected ${spec.size} bytes, got $size"
         }
         val expected = spec.sha1 ?: return null
         val actual = Sha1.of(part)
         return if (actual.equals(expected, ignoreCase = true)) {
             null
         } else {
-            "SHA-1 mismatch for ${spec.uri}: expected $expected, got $actual"
+            "SHA-1 mismatch: expected $expected, got $actual"
         }
     }
 

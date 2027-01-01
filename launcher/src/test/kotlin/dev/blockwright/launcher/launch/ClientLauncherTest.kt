@@ -65,6 +65,16 @@ class ClientLauncherTest {
     }
 
     @Test
+    fun `a version with legacy natives is refused instead of started without them`() {
+        val legacy = config().let { it.copy(version = it.version.copy(legacyNatives = true)) }
+
+        val error = assertThrows<LaunchException> { launcher().launch(legacy) }
+
+        assertTrue("legacy natives" in error.message!!, error.message)
+        assertNothingStarted()
+    }
+
+    @Test
     fun refusesAJvmOlderThanTheVersionNeeds() {
         val home = Files.createDirectories(dir.resolve("jdk21/bin")).parent
         Files.writeString(home.resolve("release"), "JAVA_VERSION=\"21.0.1\"\n")
