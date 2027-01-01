@@ -43,7 +43,7 @@ class CacheLayout(root: Path) {
     fun lockFile(target: Path): Path {
         val absolute = target.toAbsolutePath().normalize()
         if (!absolute.startsWith(root) || absolute == root) {
-            throw DownloadException("cache entry outside the cache: ${printable(absolute.toString())}")
+            throw DownloadException("cache entry outside the cache: ${printable(absolute.fileName.toString())}")
         }
         val key = root.relativize(absolute).joinToString("/").lowercase()
         val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))

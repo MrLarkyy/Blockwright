@@ -28,6 +28,12 @@ class AgentJarTest {
     }
 
     @Test
+    fun `a missing agent jar is named without its directories`() {
+        val error = assertThrows<LaunchException> { AgentJar.read(dir.resolve("missing.jar")) }
+        assertEquals("agent jar not found: missing.jar", error.message)
+    }
+
+    @Test
     fun refusesMissingOversizedOrForeignManifests() {
         assertThrows<LaunchException> { AgentJar.read(dir.resolve("missing.jar")) }
         assertThrows<LaunchException> { AgentJar.read(LaunchFixtures.agentJar(dir, id = "other-mod")) }

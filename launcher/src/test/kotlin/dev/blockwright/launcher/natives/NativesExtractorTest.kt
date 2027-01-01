@@ -88,7 +88,8 @@ class NativesExtractorTest {
     @ValueSource(strings = ["../evil.so", "sub/../../evil.so", "/abs.so", "C:/evil.dll", "..\\evil.dll", "a//b.so"])
     fun zipSlipEntryIsRejectedAndNothingIsWritten(name: String) {
         val jar = jar("evil.jar", "ok.so" to lib, name to lib)
-        assertThrows<DownloadException> { NativesExtractor(cache).extract(listOf(jar), target) }
+        val error = assertThrows<DownloadException> { NativesExtractor(cache).extract(listOf(jar), target) }
+        assertTrue(error.message!!.startsWith("unsafe entry name in evil.jar: "), error.message)
         assertFalse(Files.exists(nativesRoot.resolve("evil.so")))
         assertFalse(Files.exists(dir.resolve("cache/evil.so")))
         assertFalse(Files.exists(target))

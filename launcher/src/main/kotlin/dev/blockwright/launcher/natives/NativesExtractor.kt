@@ -113,7 +113,7 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
             trimmed == NativesMarker.FILE_NAME
         val resolved = staging.resolve(trimmed).normalize()
         if (unsafe || !resolved.startsWith(staging) || resolved == staging) {
-            throw DownloadException("unsafe entry name in ${jar.path}: ${trimmed.take(MAX_SHOWN)}")
+            throw DownloadException("unsafe entry name in ${jar.path.fileName}: ${trimmed.take(MAX_SHOWN)}")
         }
         return resolved
     }
@@ -126,7 +126,7 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
             if (read < 0) return
             entryBytes += read
             if (entryBytes > limits.maxEntryBytes) {
-                throw DownloadException("$name in ${jar.path} exceeds ${limits.maxEntryBytes} bytes uncompressed")
+                throw DownloadException("$name in ${jar.path.fileName} exceeds ${limits.maxEntryBytes} bytes uncompressed")
             }
             budget.countBytes(read.toLong(), jar)
             out.write(buffer, 0, read)
@@ -139,13 +139,13 @@ class NativesExtractor(private val cache: CacheLayout, private val limits: Extra
 
         fun countEntry(jar: NativeJar) {
             entries++
-            if (entries > limits.maxEntries) throw DownloadException("${jar.path}: more than ${limits.maxEntries} natives entries")
+            if (entries > limits.maxEntries) throw DownloadException("${jar.path.fileName}: more than ${limits.maxEntries} natives entries")
         }
 
         fun countBytes(count: Long, jar: NativeJar) {
             bytes += count
             if (bytes > limits.maxTotalBytes) {
-                throw DownloadException("${jar.path}: natives exceed ${limits.maxTotalBytes} bytes uncompressed")
+                throw DownloadException("${jar.path.fileName}: natives exceed ${limits.maxTotalBytes} bytes uncompressed")
             }
         }
     }
