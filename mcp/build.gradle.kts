@@ -5,6 +5,8 @@ plugins {
 dependencies {
     implementation(project(":protocol"))
     api(libs.kotlin.sdk.server)
+    // The SDK asks for older Ktor artifacts (sse) than ours; the BOM keeps every Ktor jar on one version.
+    api(platform(libs.ktor.bom))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     testImplementation(project(":orchestrator"))
