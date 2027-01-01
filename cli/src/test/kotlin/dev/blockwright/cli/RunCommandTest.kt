@@ -11,6 +11,7 @@ import dev.blockwright.protocol.message.AgentRequest
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.CurrentScreen
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.Joined
 import dev.blockwright.protocol.message.LevelLoading
@@ -19,6 +20,7 @@ import dev.blockwright.protocol.message.Screenshot
 import dev.blockwright.protocol.message.ScreenshotTaken
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -213,6 +215,32 @@ class RunCommandTest {
         assertTrue(Files.isRegularFile(reports.resolve("result.json")))
         assertTrue(Files.isRegularFile(reports.resolve("junit.xml")))
         assertTrue(api!!.sessions.list().all { it.state.name == "ENDED" })
+    }
+
+    @Test
+    fun `a failed client start prints its cause`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint).apply { failure = IOException("no space left") }
+
+        val exit = run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+
+        assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
+        assertTrue(stderr.toString().contains("the session ended: start_failed (no space left)"), stderr.toString())
+    }
+
+    @Test
+    fun `a refused join prints the server's reason without its terminal escape sequences`(@TempDir dir: Path) {
+        val endpoint = AgentEndpoint()
+        val spawner = FakeClientSpawner(endpoint)
+        val server = Thread { spawner.next().connect().send(Disconnected("\u001b[31mYou are not whitelisted")) }
+            .apply { isDaemon = true; start() }
+
+        val exit = run(RunOptions(listOf(file(dir, joined)))) { ApiServer(ApiConfig(), spawner, endpoint) }
+        server.join(10_000)
+
+        assertEquals(RunCommand.EXIT_ERROR, exit, stderr.toString())
+        assertTrue(stderr.toString().contains("blockwright: the session ended: start_failed ([31mYou are not whitelisted)"), stderr.toString())
+        assertFalse(stderr.toString().contains('\u001b'), stderr.toString())
     }
 
     @Test

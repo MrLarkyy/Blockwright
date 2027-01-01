@@ -85,7 +85,10 @@ internal class ScenarioRun(
             clients += ClientRun(name, session, detectors(), bus) { log ->
                 StepExecutor(service, session.id, session.username, target, server, log, images, players, serverLock, lastSync)
             }
-            session.whenEnded.thenAccept { reason -> abort(name, "the session ended: ${reason.wire}") }
+            session.whenEnded.thenAccept { reason ->
+                val cause = session.endDetail?.takeIf(String::isNotBlank)?.let { " ($it)" }.orEmpty()
+                abort(name, "the session ended: ${reason.wire}$cause")
+            }
         }
     }
 
