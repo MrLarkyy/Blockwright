@@ -22,6 +22,8 @@ class BatchRunner(
     private val options: BatchOptions,
     private val server: ScenarioServer? = null,
     private val target: ScenarioTarget? = null,
+    /** Takes the logs of failed clients when the batch has no report directory. */
+    private val logs: ClientLogStore? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val onRunFinished: (RunEntry) -> Unit = {},
 ) {
@@ -92,8 +94,11 @@ class BatchRunner(
         } catch (e: Exception) {
             return errorEntry(case, number, clock, "could not clear the run directory (${e::class.simpleName})")
         }
+        // A run with a directory of its own keeps its logs there; else the run's name tells them apart.
+        val runLogs = directory?.let { own -> ClientLogStore { own } }
+            ?: logs?.prefixed(RunEvidence.runName(test, case.scenario.name, number))
         val result = try {
-            runner.run(case.scenario, server, target, directory, awaitStop = true)
+            runner.run(case.scenario, server, target, directory, awaitStop = true, logs = runLogs)
         } catch (e: CancellationException) {
             // A cancellation that is not this run's own would leave the scheduler waiting for an entry.
             currentCoroutineContext().ensureActive()
@@ -106,9 +111,11 @@ class BatchRunner(
             directory?.takeUnless { stopRequested }?.let { evidence?.keep(it, result) }
         } catch (e: Exception) {
             // The exception's own message carries the absolute path, which does not belong in a report.
-            return errorEntry(case, number, clock, "could not write the evidence of the run (${e::class.simpleName})")
+            return errorEntry(case, number, clock, "could not write the evidence of the run (${e::class.simpleName})", logs = result.logs)
         }
-        return RunEntry(case.title, number, result.status, result.durationMs, firstFailure(result), kept)
+        // A removed run directory took its logs with it.
+        val keptLogs = if (directory != null && kept == null) emptyList() else result.logs
+        return RunEntry(case.title, number, result.status, result.durationMs, firstFailure(result), kept, keptLogs)
     }
 
     private fun errorEntry(
@@ -117,6 +124,7 @@ class BatchRunner(
         clock: TimeSource.Monotonic.ValueTimeMark,
         message: String?,
         directory: Path? = null,
+        logs: List<KeptLog> = emptyList(),
     ) = RunEntry(
         case.title,
         number,
@@ -124,6 +132,7 @@ class BatchRunner(
         clock.elapsedNow().inWholeMilliseconds,
         message,
         directory?.takeIf { Files.exists(it) },
+        logs,
     )
 
     private fun firstFailure(result: ScenarioResult): String? {

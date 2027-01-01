@@ -11,6 +11,7 @@ import dev.blockwright.protocol.message.Command
 import dev.blockwright.protocol.message.CommandResult
 import dev.blockwright.protocol.message.CommandStatus
 import dev.blockwright.protocol.message.CurrentScreen
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.protocol.message.GetCurrentScreen
 import dev.blockwright.protocol.message.GetPlayerState
@@ -20,9 +21,12 @@ import dev.blockwright.protocol.message.LevelTrigger
 import dev.blockwright.protocol.message.PlayerState
 import dev.blockwright.serverrunner.ConsoleResult
 import dev.blockwright.serverrunner.ConsoleStatus
+import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -34,7 +38,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class ScenarioRunnerTest {
     private val harness = SessionHarness()
@@ -74,6 +80,50 @@ class ScenarioRunnerTest {
         }
 
         assertFalse(harness.service.list().single().client!!.stopped.isCancelled)
+    }
+
+    @Test
+    fun `a client refused before joining leaves its log, complete only after the stop`(@TempDir logs: Path) {
+        harness.spawner.stopGate = stopGate
+        harness.spawner.console = "refused by the server\n"
+        runBlocking {
+            val running = async(Dispatchers.Default) { runner.run(scenario(ChatStep("x")), logs = ClientLogStore { logs }) }
+            val client = harness.spawner.next()
+            client.connect().send(Disconnected("not whitelisted"))
+            client.stopEntered.get(10, TimeUnit.SECONDS)
+
+            assertNull(withTimeoutOrNull(500) { running.await() })
+            assertFalse(logs.resolve("client.log").exists())
+            stopGate.countDown()
+            assertEquals(listOf(KeptLog(null, logs.resolve("client.log"))), running.await().logs)
+        }
+        assertEquals("refused by the server\n", logs.resolve("client.log").readText())
+    }
+
+    @Test
+    fun `a run whose client never joins within the timeout leaves its log`(@TempDir logs: Path) {
+        harness.spawner.console = "still loading\n"
+
+        val result = runBlocking { runner.run(scenario(ChatStep("x"), timeout = 1), logs = ClientLogStore { logs }) }
+
+        assertEquals(ResultStatus.ERROR, result.status)
+        assertEquals(listOf(KeptLog(null, logs.resolve("client.log"))), result.logs)
+        assertEquals("still loading\n", logs.resolve("client.log").readText())
+    }
+
+    @Test
+    fun `a passed run keeps no log and asks for no directory`() {
+        harness.spawner.console = "all fine\n"
+        val logs = ClientLogStore { fail("a passed run needs no log directory") }
+
+        runBlocking {
+            val running = async(Dispatchers.Default) { runner.run(scenario(ChatStep("x")), logs = logs) }
+            ScriptedAgent.join(harness.spawner, "bot_1") { request, _ -> Done(request.id) }
+
+            val result = running.await()
+            assertEquals(ResultStatus.PASSED, result.status)
+            assertEquals(emptyList<KeptLog>(), result.logs)
+        }
     }
 
     private fun scenario(vararg steps: ScenarioStep, timeout: Int = 30, detectors: Boolean = true) = Scenario(

@@ -1,6 +1,7 @@
 package dev.blockwright.orchestrator.scenario
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * What a run came to (`result.json`). `failed` is a step that did not hold or a [Finding]; `error` is a run that could
@@ -22,4 +23,6 @@ data class ScenarioResult(
     val error: String? = null,
     val images: List<ScenarioImage> = emptyList(),
     val clients: List<ClientResult>? = null,
+    /** Names local files, so it is no part of `result.json`. */
+    @Transient val logs: List<KeptLog> = emptyList(),
 )

@@ -1,17 +1,22 @@
 package dev.blockwright.orchestrator.scenario
 
+import dev.blockwright.orchestrator.session.EndReason
 import dev.blockwright.orchestrator.session.EventBus
 import dev.blockwright.orchestrator.session.IdentityRequest
 import dev.blockwright.orchestrator.session.Session
 import dev.blockwright.orchestrator.session.SessionRequest
 import dev.blockwright.orchestrator.session.SessionService
+import dev.blockwright.orchestrator.session.SessionState
 import java.nio.file.Path
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs a [Scenario] against fresh sessions of the in-process [SessionService], one per client. They are ended in every
@@ -25,7 +30,8 @@ class ScenarioRunner(
     /**
      * [target] overrides the scenario's server; one of the two must exist. [server] serves the `console` and `op` steps.
      * `screenshot` steps write into [artefacts], which a scenario that has one must be given. With [awaitStop] a result
-     * is returned only once the run's clients have stopped and their pool slots are free.
+     * is returned only once the run's clients have stopped and their pool slots are free. [logs] takes the console logs
+     * of clients whose session failed, which are then named in the result.
      */
     suspend fun run(
         scenario: Scenario,
@@ -33,17 +39,37 @@ class ScenarioRunner(
         target: ScenarioTarget? = null,
         artefacts: Path? = null,
         awaitStop: Boolean = false,
+        logs: ClientLogStore? = null,
     ): ScenarioResult {
         val sessions = ArrayList<Pair<String?, Session>>()
+        var failed = emptyList<Pair<String?, Session>>()
         val result = try {
-            play(scenario, server, target, artefacts, sessions)
+            // Picked before the sessions are ended, which gives every one of them a reason.
+            play(scenario, server, target, artefacts, sessions).also { failed = failed(sessions, it.status) }
         } finally {
             withContext(NonCancellable) { sessions.forEach { (_, session) -> runCatching { service.end(session.id) } } }
         }
+        val kept = logs?.let { keepLogs(failed, it) }.orEmpty()
         // A copy, because a cancelled await cancels the future it waits on, and the pool waits on that one to close.
         if (awaitStop) sessions.forEach { (_, session) -> session.client?.stopped?.copy()?.await() }
-        return result
+        return result.copy(logs = kept)
     }
+
+    private fun failed(sessions: List<Pair<String?, Session>>, status: ResultStatus) = sessions.filter { (_, session) ->
+        when (session.endReason) {
+            null -> status == ResultStatus.ERROR && session.state == SessionState.STARTING
+            EndReason.RELEASED -> false
+            else -> true
+        }
+    }
+
+    private suspend fun keepLogs(failed: List<Pair<String?, Session>>, logs: ClientLogStore): List<KeptLog> =
+        failed.mapNotNull { (name, session) ->
+            val client = session.client ?: return@mapNotNull null
+            // The log is complete only once the client has stopped.
+            withTimeoutOrNull(STOP_WAIT) { client.stopped.copy().await() }
+            withContext(Dispatchers.IO) { logs.keep(name, client) }
+        }
 
     private suspend fun play(
         scenario: Scenario,
@@ -90,5 +116,9 @@ class ScenarioRunner(
             else -> identity.name?.let { IdentityRequest.OfflineName(it) } ?: IdentityRequest.OfflinePool(identity.pool.orEmpty())
         }
         return SessionRequest(target.host, target.port, null, client.profile, requested, client.resourcePackPolicy)
+    }
+
+    private companion object {
+        val STOP_WAIT = 60.seconds
     }
 }
