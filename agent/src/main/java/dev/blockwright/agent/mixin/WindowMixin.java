@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.Window;
 import dev.blockwright.agent.AgentHooks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 // Redirects the call in Window, not MacosUtil itself: its body references classes that only exist on macOS.
@@ -17,5 +18,14 @@ abstract class WindowMixin {
     )
     private void blockwright$skipWindowMenu() {
         if (!AgentHooks.skipsWindowMenu()) MacosUtil.disableCloseWindowMenuItem();
+    }
+
+    @ModifyArg(
+        method = "createWindow(Lcom/mojang/renderpearl/api/device/GpuBackend;IILjava/lang/String;)J",
+        at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuBackend;createWindow(Ljava/lang/String;IIJ)J"),
+        index = 3
+    )
+    private long blockwright$windowFlags(long flags) {
+        return AgentHooks.windowFlags(flags);
     }
 }

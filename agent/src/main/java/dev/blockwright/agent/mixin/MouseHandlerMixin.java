@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MouseHandler.class)
 abstract class MouseHandlerMixin {
-    @Inject(method = "turnPlayer(D)V", at = @At("HEAD"), cancellable = true)
-    private void blockwright$turn(CallbackInfo info) {
-        if (AgentHooks.blocksMouseLook()) {
+    @Inject(method = "resyncMousePosition()V", at = @At("HEAD"), cancellable = true)
+    private void blockwright$resync(CallbackInfo info) {
+        if (AgentHooks.blocksPhysicalInput()) {
             info.cancel();
         }
     }
