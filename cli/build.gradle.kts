@@ -118,7 +118,8 @@ val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
     }
 }
 
-// A manifest only: the scripts start `java -jar` on it so the class path order is the one Gradle computed.
+// A manifest only: the start scripts of both distributions name this one jar, whose Class-Path keeps the order Gradle
+// computed. Every jar spelled out under a deep install directory is past cmd's 8191-character line.
 val blockwrightLauncherJar = tasks.register<Jar>("blockwrightLauncherJar") {
     archiveFileName = "blockwright-launcher.jar"
     val classPath = provider { (listOf(tasks.jar.get().archiveFileName.get()) + configurations.runtimeClasspath.get().files.map { it.name }).joinToString(" ") }
@@ -130,7 +131,22 @@ val blockwrightLauncherJar = tasks.register<Jar>("blockwrightLauncherJar") {
     }
 }
 
+tasks.startScripts {
+    classpath = files(blockwrightLauncherJar)
+}
+
 distributions {
+    main {
+        contents {
+            // The plugin may fill lib/ from the script's class path alone, so name every jar; one it adds too is kept once.
+            into("lib") {
+                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+                from(tasks.jar)
+                from(configurations.runtimeClasspath)
+                from(blockwrightLauncherJar)
+            }
+        }
+    }
     create("bundled") {
         distributionBaseName = "blockwright-bundled"
         contents {
