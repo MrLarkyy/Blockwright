@@ -226,6 +226,11 @@ the launcher's heap. The run
 directory (`options.txt`, the argfile, the game directory) is removed after the stop unless `keepRunDir` is set; on
 Windows a directory still locked is kept and reported as `runDirKept`.
 
+`ClientProcess.keepLog(target)` copies `console.log` with the launch's own tokens (status, control, access) replaced by
+`***`; of a log over 10 MiB only the full lines of the last 10 MiB are copied, after one notice line. Take the copy after
+the client has stopped, when the log is complete. `blockwright run` does so for failed clients
+([scenarios.md](scenarios.md#running)).
+
 ## Movement trace and parity
 
 `ClientLaunchConfig.trace = TraceRequest(path)` makes the agent play its built-in `walk-jump-strafe` script (110 ticks

@@ -55,6 +55,10 @@ On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](ht
 | `help`, `--help`, `-h` | prints the usage on stdout |
 | `--version`, `version` | prints `blockwright VERSION (client MC_VERSION, Java V at JAVA_HOME)` on stdout |
 
+When a client's session failed, `run` keeps its console log and names it: `blockwright: client log: PATH` on stderr for
+a single run, `  client log: PATH` under the run's line on stdout in a batch (`client log (NAME)` with several clients,
+`client log could not be kept` when the copy failed). Where the file goes: [scenarios.md](scenarios.md#running).
+
 `serve` listens on `127.0.0.1` only and always wants the bearer token. The token is read from `BLOCKWRIGHT_API_TOKEN`
 (at least 32 characters of letters, digits, `_`, `-`); without it one is generated and printed once on stderr, together
 with the URL:
