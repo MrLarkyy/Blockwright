@@ -20,9 +20,10 @@ import kotlin.io.path.deleteRecursively
  * target only when complete, so a failure leaves no partial directory. A marker records the source jars and every
  * extracted file; a rerun skips extraction when all recorded files are present and unchanged.
  *
- * The game writes its own libraries into the same directory at runtime and keeps them open while it runs. Files
- * the marker does not record are therefore left alone and a valid directory is never replaced: on Windows the
- * replacement fails while a client of that version runs, which must not stop another client from resolving.
+ * A cache used before may hold libraries a game unpacked into the directory itself, and an older Blockwright still
+ * running on it keeps them open. Files the marker does not record are therefore left alone and a valid directory is
+ * never replaced: on Windows the replacement fails while such a client runs, which must not stop another from
+ * resolving.
  *
  * Check and replacement run under one lock, so no reader holds a file open while the directory is swapped and a
  * staging or backup directory found there can only be a leftover. Leftovers are removed as far as possible: one

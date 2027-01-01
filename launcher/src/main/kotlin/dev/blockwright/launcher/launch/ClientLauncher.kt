@@ -50,9 +50,10 @@ class ClientLauncher(
         try {
             val gameDir = runDir.resolve(ClientProcess.GAME_DIR)
             val assetsDir = Files.createDirectories(runDir.resolve("assets"))
+            val nativesDir = Files.createDirectories(runDir.resolve("natives"))
             GameOptionsFile.write(gameDir)
             val token = AgentStatusLine.newToken()
-            val inputs = ClientArguments.Inputs(config, classpath, gameDir, assetsDir, cache.root.resolve("libraries"), ProcessHandle.current().pid(), token)
+            val inputs = ClientArguments.Inputs(config, classpath, gameDir, nativesDir, assetsDir,cache.root.resolve("libraries"), ProcessHandle.current().pid(), token)
             val command = LaunchCommand.write(java.executable, runDir.resolve("client.args"), arguments.build(inputs))
             return ClientProcess.start(starter, command, runDir, config.artifactDir, config.stopTimeout, config.keepRunDir, token, environment(config))
         } catch (e: Throwable) {

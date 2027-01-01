@@ -8,8 +8,9 @@ import java.nio.file.Path
  * [clientJar]; [nativesDir] always exists. [assetsDir] and [assetIndexId] are set only when assets were requested.
  * The raw launch arguments stay in [details] (`arguments` or `minecraftArguments`).
  *
- * [nativesDir] is shared by every client of the version and writable by the game: libraries it unpacks there at
- * runtime stay across resolves.
+ * [nativesDir] holds the extracted legacy natives of the version and is shared by everyone resolving it. A client is
+ * not given this directory to write into: it unpacks into one of its own. A cache used before may still hold files
+ * a game wrote here; they stay across resolves.
  */
 data class ResolvedVersion(
     val id: String,

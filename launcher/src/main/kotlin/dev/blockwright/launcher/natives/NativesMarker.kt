@@ -12,8 +12,8 @@ import kotlin.io.path.relativeTo
  * The `.extracted` marker of a natives directory: the source jar hashes plus size and SHA-1 of every extracted
  * file. A directory is current when its jars match and every recorded file is present and unchanged.
  *
- * Files the marker does not record are ignored and the directory is never listed: the game writes its own
- * libraries into the natives directory at runtime, so their presence says nothing about the extracted ones.
+ * Files the marker does not record are ignored and the directory is never listed: a cache used before may hold
+ * libraries a game unpacked into it, so their presence says nothing about the extracted ones.
  */
 internal class NativesMarker(jars: List<NativeJar>) {
     private val jarLines = jars.map { "jar ${it.sha1.lowercase()}" }.distinct().sorted()
