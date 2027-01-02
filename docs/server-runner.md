@@ -92,12 +92,14 @@ crashed JVM) runs no hook: the server process and its `blockwright-paper-*` or `
 in the temp folder are then left behind until the next Paper server start (a network start includes its backends). Each
 run directory records the owning JVM and the server process (pid and start time) in `blockwright-owners`; a start that
 passed the EULA gate first sweeps those whose owner is gone, kills a server that still runs with the recorded start
-time and removes the directory; one still locked by a dying server is retried for about 10 s and then left to the next
-start. Never touched: a symbolic link, another user's directory, one without a readable
+time and removes the directory. Every removal of a run directory retries for about 10 s while a dying server still
+holds files; a sweep has that much for all directories together, and one still locked is left to the next start. Never
+touched: a symbolic link, another user's directory, one without a readable
 record, one kept with `keepRunDir` (marked `kept`), and one whose server start time is unknown. A hard kill in the
 instant between the launch and its record leaves a server the sweep does not know.
 
-A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`) throws
+A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`, by default
+5 minutes for Paper and 3 for Velocity) throws
 `ServerStartException` with the last console lines (and the exit code of an early exit) and leaves no process behind.
 Velocity does not exit when its port is taken, so its `Can't bind to` line fails the start at once.
 

@@ -20,6 +20,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -38,6 +40,9 @@ class RunCommand(
     private val resources = ReverseCloser { err.println("blockwright: ${BatchOutput.printable(it)}") }
     private var interrupted = false
     private var batch: BatchRunner? = null
+
+    // The temporary log directory of a single run, until its report names the files in it.
+    private var unnamedLogs: Path? = null
 
     // The thread inside startServer, so a stop can interrupt it; serverStarted opens once it has handed over or failed.
     private var starting: Thread? = null
@@ -73,6 +78,7 @@ class RunCommand(
         } finally {
             resources.closeAll()
             serverLogs.finish(keep = exit != EXIT_PASSED && !synchronized(this) { interrupted })
+            removeUnnamedLogs()
             try {
                 Runtime.getRuntime().removeShutdownHook(hook)
             } catch (_: IllegalStateException) {
@@ -92,12 +98,20 @@ class RunCommand(
         if (serverStarting) serverStarted.await(START_STOP_SECONDS, TimeUnit.SECONDS)
         resources.closeAll()
         serverLogs.finish(keep = false)
+        // Here too: a JVM that is shutting down may never reach the end of [run].
+        removeUnnamedLogs()
     }
 
     /** A stopped run prints no paths, so it creates no log directory nobody would hear of. */
-    private fun temporaryLogs(): Path {
-        if (synchronized(this) { interrupted }) throw IOException("the run was stopped")
-        return Files.createTempDirectory("blockwright-logs-")
+    private fun temporaryLogs(): Path = synchronized(this) {
+        if (interrupted) throw IOException("the run was stopped")
+        Files.createTempDirectory("blockwright-logs-").also { if (batch == null) unnamedLogs = it }
+    }
+
+    @OptIn(ExperimentalPathApi::class)
+    private fun removeUnnamedLogs() {
+        val unnamed = synchronized(this) { unnamedLogs.takeIf { interrupted } } ?: return
+        runCatching { unnamed.deleteRecursively() }
     }
 
     /** Null when a stop came first. */
@@ -134,7 +148,11 @@ class RunCommand(
             )
         }
         // A stopped run has no verdict to report.
-        if (synchronized(this) { interrupted }) return EXIT_ERROR
+        synchronized(this) {
+            if (interrupted) return EXIT_ERROR
+            // The report names them.
+            unnamedLogs = null
+        }
         report(result)
         return exitCode(result.status)
     }
@@ -207,7 +225,8 @@ class RunCommand(
         const val EXIT_ERROR = 3
         const val EXIT_UNSTABLE = 4
 
-        private const val START_STOP_SECONDS = 10L
+        // Killing the started server, draining its console and about 10 s of retries to delete its run directory.
+        private const val START_STOP_SECONDS = 30L
 
         private fun requireAgentJar(options: RunOptions): Path {
             val agent = options.agentJar ?: InstalledAgent.path()

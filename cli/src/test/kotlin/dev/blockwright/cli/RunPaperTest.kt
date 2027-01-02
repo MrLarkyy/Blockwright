@@ -286,6 +286,26 @@ class RunPaperTest {
     }
 
     @Test
+    fun `a stop after the client log was written removes the unnamed log`() {
+        val console = "stopped-run-${UUID.randomUUID()}\n"
+        spawner.console = console
+        val running = command(options())
+        val player = Thread {
+            val client = spawner.next()
+            client.onLogKept = { running.interrupt() }
+            client.connect().send(Disconnected("not whitelisted"))
+        }.apply { isDaemon = true; start() }
+
+        running.run()
+        player.join(10_000)
+
+        val left = Path.of(System.getProperty("java.io.tmpdir")).listDirectoryEntries("blockwright-logs-*")
+            .map { it.resolve("client.log") }
+            .filter { Files.isRegularFile(it) && Files.readString(it) == console }
+        assertEquals(emptyList<Path>(), left)
+    }
+
+    @Test
     fun `the temporary server logs are removed after a passed run`() {
         runWithClients(command(options()))
 

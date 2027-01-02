@@ -110,6 +110,32 @@ class RunDirectoryTest {
     }
 
     @Test
+    fun aDirectoryReleasedTwoSecondsIntoADeleteIsStillRemoved() {
+        val dir = runDir("stopping", null)
+        lock(dir)
+        var waited = 0L
+
+        val removed = RunDirectory.delete(dir, pause = { millis ->
+            waited += millis
+            if (waited == 2000L) unlocks.removeLast().invoke()
+        })
+
+        assertTrue(removed)
+    }
+
+    @Test
+    fun directoriesThatNeverDeleteShareOneTenSecondBudget() {
+        val dead = deadPid()
+        lock(runDir("stuck-1", "owner $dead -\n"))
+        lock(runDir("stuck-2", "owner $dead -\n"))
+        var waited = 0L
+
+        RunDirectory.sweep(root, pause = { waited += it })
+
+        assertTrue(waited <= 10_000L, "the sweep waited $waited ms")
+    }
+
+    @Test
     fun aReusedServerPidIsNotKilledButTheDirectoryIsRemoved() {
         val stranger = sleeper()
         assumeTrue(startOf(stranger.toHandle()) != "-")

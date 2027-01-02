@@ -106,7 +106,8 @@ class RunPaperIntegrationTest {
         val cli = start(
             "passing",
             "{op: {}}",
-            "{command: {command: gamemode creative, expect: ok}}",
+            // A just-started server on a busy machine can take longer than the default window of 1 s to answer.
+            "{command: {command: gamemode creative, feedbackTicks: 200, expect: ok}}",
             "{console: {command: scoreboard players set x bwsample 1, expect: OK}}",
         )
         val server = awaitServer(cli)

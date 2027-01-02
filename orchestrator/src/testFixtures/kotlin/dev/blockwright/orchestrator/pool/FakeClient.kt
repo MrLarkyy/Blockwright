@@ -35,8 +35,12 @@ class FakeClient(
     /** What [keepLog] writes; null for a client without a console log. */
     @Volatile var console: String? = null
 
+    /** Runs once [keepLog] has written. */
+    @Volatile var onLogKept: () -> Unit = {}
+
     override fun keepLog(target: Path): Boolean {
         Files.writeString(target, console ?: return false)
+        onLogKept()
         return true
     }
 

@@ -161,7 +161,10 @@ nothing was started, 3 that the server did not start. A version other than the c
 - The server's logs (`console.log`, `latest.log`) go to `<report-dir>/server/`. Without `--report-dir` they go to a new
   temporary directory, removed when every run passed and otherwise kept, with its path printed.
 - A run that was hard-killed leaves its server; the next start removes it ([server-runner.md](server-runner.md#stopping-and-artefacts)).
-  Its temporary `blockwright-server-logs-*` directory, the logs of a run that did not pass, stays in the temp folder.
+  Its temporary `blockwright-server-logs-*` directory, the logs of a run that did not pass, stays in the temp folder,
+  and so does the API's `blockwright-run*` directory with the client console logs: nothing sweeps either. The clients
+  stop themselves, and a later client launch removes their `blockwright-client-*` run directories
+  ([client-launch.md](client-launch.md)).
 
 The `console` and `op` steps need that server: without `--paper` a file with them is invalid. A command that a plugin
 implements through Bukkit may answer `INVALID` to `console` ([server-runner.md](server-runner.md#console-op-deop-and-setup)).

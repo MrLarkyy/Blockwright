@@ -28,7 +28,7 @@ object RunDirectory {
     private const val START_TOLERANCE_MILLIS = 5000L
 
     // With the pause of [delete] about 10 s: a dying server gives up its files late.
-    private const val SWEEP_ATTEMPTS = 50
+    private const val DELETE_ATTEMPTS = 50
 
     fun create(prefix: String = PAPER_PREFIX): Path =
         Files.createTempDirectory(prefix).also { record(it, OWNER, ProcessHandle.current()) }
@@ -39,7 +39,7 @@ object RunDirectory {
     fun markKept(dir: Path) = record(dir, KEPT, ProcessHandle.current())
 
     @OptIn(ExperimentalPathApi::class)
-    fun delete(dir: Path, attempts: Int = 5, pauseMillis: Long = 200, pause: (Long) -> Unit = Thread::sleep): Boolean {
+    fun delete(dir: Path, attempts: Int = DELETE_ATTEMPTS, pauseMillis: Long = 200, pause: (Long) -> Unit = Thread::sleep): Boolean {
         val owners = dir.resolve(OWNERS_FILE)
         val records = runCatching { Files.readAllBytes(owners) }.getOrNull()
         try {
@@ -73,8 +73,9 @@ object RunDirectory {
     /**
      * Removes the run directories in [root] whose recorded owner is gone, killing a server it left running; returns the
      * removed ones. Left alone: a symbolic link, another user's directory, one without a readable record, a kept one,
-     * and one whose server cannot be told apart from a stranger that reuses its pid. A locked directory, whoever ended
-     * its server, is retried for about 10 s and then left to the next start.
+     * and one whose server cannot be told apart from a stranger that reuses its pid. Locked directories, whoever ended
+     * their servers, share about 10 s of retries per sweep, so ones that never delete do not add up; after that each
+     * gets one attempt and is left to the next start.
      */
     fun sweep(
         root: Path = Path.of(System.getProperty("java.io.tmpdir")),
@@ -86,12 +87,25 @@ object RunDirectory {
         }
         if (candidates.isEmpty()) return emptyList()
         val user = currentUser(root, ownerOf) ?: return emptyList()
-        return candidates.filter { dir -> !Thread.currentThread().isInterrupted && remove(dir, user, pause, ownerOf) }
+        var retries = DELETE_ATTEMPTS - 1
+        val budgeted: (Long) -> Unit = { millis ->
+            retries--
+            pause(millis)
+        }
+        return candidates.filter { dir ->
+            !Thread.currentThread().isInterrupted && remove(dir, user, 1 + retries, budgeted, ownerOf)
+        }
     }
 
-    private fun remove(dir: Path, user: UserPrincipal, pause: (Long) -> Unit, ownerOf: (Path) -> UserPrincipal): Boolean = try {
+    private fun remove(
+        dir: Path,
+        user: UserPrincipal,
+        attempts: Int,
+        pause: (Long) -> Unit,
+        ownerOf: (Path) -> UserPrincipal,
+    ): Boolean = try {
         Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && ownerOf(dir) == user && isAbandoned(dir) &&
-            delete(dir, attempts = SWEEP_ATTEMPTS, pause = pause)
+            delete(dir, attempts = attempts, pause = pause)
     } catch (_: InterruptedException) {
         // Restored for the start that runs this sweep.
         Thread.currentThread().interrupt()

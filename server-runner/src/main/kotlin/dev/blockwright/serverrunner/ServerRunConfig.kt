@@ -2,6 +2,7 @@ package dev.blockwright.serverrunner
 
 import java.nio.file.Path
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -19,7 +20,7 @@ data class ServerRunConfig(
     val maxHeap: String = "1G",
     val port: Int? = null,
     val propertyOverrides: Map<String, String> = emptyMap(),
-    val readyTimeout: Duration = 180.seconds,
+    val readyTimeout: Duration = 5.minutes,
     val stopTimeout: Duration = 30.seconds,
     val keepRunDir: Boolean = false,
 ) {

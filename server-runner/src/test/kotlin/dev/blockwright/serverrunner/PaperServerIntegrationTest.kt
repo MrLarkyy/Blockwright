@@ -14,8 +14,6 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import kotlin.time.Duration.Companion.seconds
-
 /**
  * Downloads and starts a real Paper server. Runs only in `integrationTest` and only with the user's explicit
  * `-Pblockwright.acceptEula=true`; otherwise it is reported as skipped, never as passed.
@@ -37,7 +35,6 @@ class PaperServerIntegrationTest {
             cacheRoot = cacheRoot,
             artifactDir = artefacts.resolve("first"),
             acceptEula = true,
-            readyTimeout = 180.seconds,
         )
 
         val first = runner.start(config)
@@ -84,7 +81,6 @@ class PaperServerIntegrationTest {
             cacheRoot = cacheRoot,
             artifactDir = artefacts.resolve("console"),
             acceptEula = true,
-            readyTimeout = 180.seconds,
         )
 
         runner.start(config).use { server ->
