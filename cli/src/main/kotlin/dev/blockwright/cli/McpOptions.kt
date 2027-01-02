@@ -35,7 +35,7 @@ data class McpOptions(
                     "--http" -> http = true
                     "--port" -> port = parsePort(value(flag, remaining))
                     "--api-url" -> apiUrl = parseApiUrl(value(flag, remaining))
-                    "--agent-jar" -> agentJar = Path.of(value(flag, remaining))
+                    "--agent-jar" -> agentJar = PathArgument.parse(flag, value(flag, remaining))
                     else -> throw UsageException("unknown option '$flag'")
                 }
             }

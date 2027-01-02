@@ -23,7 +23,8 @@ object RunDirectory {
     private const val OWNER = "owner"
     private const val CLIENT = "client"
     private const val KEPT = "kept"
-    private const val START_TOLERANCE_MILLIS = 1000L
+    // Linux derives a start time from the boot time, which a clock step moves by whole seconds.
+    private const val START_TOLERANCE_MILLIS = 5000L
 
     fun create(): Path = Files.createTempDirectory(PREFIX).also { record(it, OWNER, ProcessHandle.current()) }
 
@@ -117,7 +118,7 @@ object RunDirectory {
 
     /**
      * A reused pid with another start time is a different process: the recorded one is gone. The tolerance keeps a
-     * live owner alive if two JVMs round its start time differently.
+     * live owner alive whose start time reads a little differently later.
      */
     private fun isAlive(recorded: Recorded): Boolean {
         val handle = ProcessHandle.of(recorded.pid).orElse(null) ?: return false

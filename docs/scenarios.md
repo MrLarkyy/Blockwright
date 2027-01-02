@@ -142,7 +142,8 @@ batch of tests, each file or row being one test:
   from one address within 4 s, and the run ends with `start_failed`. For parallel runs and for several clients set
   `settings.connection-throttle: -1` in its `bukkit.yml`; the task stack's server does.
 - Ctrl+C starts no further run, closes every client (and the server of `--paper`) and writes no report, summary or
-  verdict, for a single run as for a batch.
+  verdict, for a single run as for a batch. It also removes the temporary server-log directory of `--paper`, and
+  without `--report-dir` a single run that is stopped keeps no client log.
 
 ### A server for the run
 
@@ -160,6 +161,7 @@ nothing was started, 3 that the server did not start. A version other than the c
 - The server's logs (`console.log`, `latest.log`) go to `<report-dir>/server/`. Without `--report-dir` they go to a new
   temporary directory, removed when every run passed and otherwise kept, with its path printed.
 - A run that was hard-killed leaves its server; the next start removes it ([server-runner.md](server-runner.md#stopping-and-artefacts)).
+  Its temporary `blockwright-server-logs-*` directory, the logs of a run that did not pass, stays in the temp folder.
 
 The `console` and `op` steps need that server: without `--paper` a file with them is invalid. A command that a plugin
 implements through Bukkit may answer `INVALID` to `console` ([server-runner.md](server-runner.md#console-op-deop-and-setup)).

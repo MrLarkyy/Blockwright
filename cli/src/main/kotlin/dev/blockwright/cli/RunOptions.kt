@@ -44,8 +44,8 @@ data class RunOptions(
                 val arg = remaining.next()
                 when {
                     arg == "--server" -> server = parseServer(value(arg, remaining))
-                    arg == "--report-dir" -> reportDir = Path.of(value(arg, remaining))
-                    arg == "--agent-jar" -> agentJar = Path.of(value(arg, remaining))
+                    arg == "--report-dir" -> reportDir = PathArgument.parse(arg, value(arg, remaining))
+                    arg == "--agent-jar" -> agentJar = PathArgument.parse(arg, value(arg, remaining))
                     arg == "--repeat" -> repeat = number(arg, remaining, BatchOptions.MAX_REPEAT.toLong()).toInt()
                     arg == "--until-failure" -> untilFailure = true
                     arg == "--parallel" -> parallel = number(arg, remaining, BatchOptions.MAX_PARALLEL.toLong()).toInt()
@@ -53,10 +53,10 @@ data class RunOptions(
                     arg == "--max-memory" -> maxMemoryMiB = number(arg, remaining, Long.MAX_VALUE)
                     arg == "--keep-passed" -> keepPassed = true
                     arg == "--paper" -> paper = value(arg, remaining)
-                    arg == "--plugin" -> plugins.add(Path.of(value(arg, remaining)))
+                    arg == "--plugin" -> plugins.add(PathArgument.parse(arg, value(arg, remaining)))
                     arg == "--accept-eula" -> acceptEula = true
                     arg.startsWith("--") -> throw UsageException("unknown option '$arg'")
-                    else -> files.add(Path.of(arg))
+                    else -> files.add(PathArgument.parse("the scenario file", arg))
                 }
             }
             if (files.isEmpty()) throw UsageException("run needs a scenario file")

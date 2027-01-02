@@ -8,6 +8,7 @@ import dev.blockwright.orchestrator.pool.FakeClientSpawner
 import dev.blockwright.orchestrator.scenario.ScenarioServer
 import dev.blockwright.orchestrator.scenario.ScenarioTarget
 import dev.blockwright.orchestrator.scenario.ScriptedAgent
+import dev.blockwright.protocol.message.Disconnected
 import dev.blockwright.protocol.message.Done
 import dev.blockwright.serverrunner.ConsoleResult
 import dev.blockwright.serverrunner.ConsoleStatus
@@ -16,9 +17,11 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.listDirectoryEntries
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -202,6 +205,7 @@ class RunPaperTest {
 
         assertEquals(3, exit, stderr.toString())
         assertEquals(0, apiStarts)
+        assertFalse(stderr.toString().contains("InterruptedException"), stderr.toString())
     }
 
     /** Stops [command] from another thread and returns once that stop has interrupted the caller. */
@@ -213,6 +217,12 @@ class RunPaperTest {
         } catch (_: InterruptedException) {
             // the stop arrived; the server is ready all the same
         }
+    }
+
+    /** Stops [command] and returns once that stop, its flag set, waits for the client that is still stopping. */
+    private fun stopAndAwaitItsWaitForTheClient(command: RunCommand) {
+        val stop = Thread { command.interrupt() }.apply { isDaemon = true; start() }
+        while (stop.state != Thread.State.WAITING && stop.isAlive) Thread.onSpinWait()
     }
 
     @Test
@@ -248,6 +258,31 @@ class RunPaperTest {
         assertEquals(3, exit, stderr.toString())
         assertFalse(Files.exists(reports.resolve("result.json")))
         assertFalse(Files.exists(reports.resolve("junit.xml")))
+    }
+
+    @Test
+    fun `a stop after a client was refused leaves no client log behind`() {
+        val console = "stopped-run-${UUID.randomUUID()}\n"
+        val stopGate = CountDownLatch(1)
+        spawner.console = console
+        spawner.stopGate = stopGate
+        val running = command(options())
+        val player = Thread {
+            val client = spawner.next()
+            client.connect().send(Disconnected("not whitelisted"))
+            client.stopEntered.get(10, TimeUnit.SECONDS)
+            stopAndAwaitItsWaitForTheClient(running)
+            stopGate.countDown()
+        }.apply { isDaemon = true; start() }
+
+        running.run()
+        player.join(10_000)
+
+        // The path is never printed, so the temporary folder is the only place to look.
+        val left = Path.of(System.getProperty("java.io.tmpdir")).listDirectoryEntries("blockwright-logs-*")
+            .map { it.resolve("client.log") }
+            .filter { Files.isRegularFile(it) && Files.readString(it) == console }
+        assertEquals(emptyList<Path>(), left)
     }
 
     @Test

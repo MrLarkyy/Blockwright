@@ -92,7 +92,8 @@ crashed JVM) runs no hook: the server process and its `blockwright-paper-*` or `
 in the temp folder are then left behind until the next Paper server start (a network start includes its backends). Each
 run directory records the owning JVM and the server process (pid and start time) in `blockwright-owners`; a start that
 passed the EULA gate first sweeps those whose owner is gone, kills a server that still runs with the recorded start
-time and removes the directory. Never touched: a symbolic link, another user's directory, one without a readable
+time and removes the directory; one still locked by a dying server is retried for about 10 s and then left to the next
+start. Never touched: a symbolic link, another user's directory, one without a readable
 record, one kept with `keepRunDir` (marked `kept`), and one whose server start time is unknown. A hard kill in the
 instant between the launch and its record leaves a server the sweep does not know.
 
@@ -146,7 +147,8 @@ val result = network.stop()                // the proxy first, then the backends
   member with `keepRunDir` keeps its run directory, and with it the secret, on disk until you delete it.
 - A failed or interrupted start stops the members already started and removes their run directories. A member's
   `onLine` listener must not call the network's `stop()`. Without `stop()`, each member's own JVM shutdown hook ends it;
-  after a hard kill of the owning JVM a `blockwright-velocity-*` directory can be left behind as well.
+  what a hard kill of the owning JVM leaves (servers and their `blockwright-velocity-*` or `blockwright-paper-*`
+  directories) is removed by the sweep of the next start ([Stopping and artefacts](#stopping-and-artefacts)).
 
 ## Integration test
 

@@ -92,6 +92,12 @@ class RunOptionsTest {
         assertTrue(refusal.message.orEmpty().contains("https://aka.ms/MinecraftEULA"), refusal.message)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["--plugin", "--report-dir", "--agent-jar"])
+    fun `a path the file system cannot hold is a usage error`(flag: String) {
+        assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", flag, "bad\u0000.jar")) }
+    }
+
     @Test
     fun `every --plugin is kept in order`() {
         val options = RunOptions.parse(listOf("a.yaml", "--paper", "26.3", "--accept-eula", "--plugin", "b.jar", "--plugin", "a.jar"))

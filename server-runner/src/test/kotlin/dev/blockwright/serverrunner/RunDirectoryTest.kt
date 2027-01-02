@@ -51,6 +51,8 @@ class RunDirectoryTest {
         if (System.getProperty("os.name").startsWith("Windows")) {
             val holder = ProcessBuilder("cmd", "/c", "pause").directory(busy.toFile()).start()
             processes += holder
+            // cmd takes hold of its directory while it starts; its prompt shows that it has.
+            holder.inputStream.read()
             unlocks += { holder.destroyForcibly().waitFor() }
         } else {
             Files.writeString(busy.resolve("held"), "x")
@@ -82,6 +84,29 @@ class RunDirectoryTest {
         assertEquals(emptyList<Path>(), RunDirectory.sweep(root))
         assertTrue(server.isAlive)
         assertTrue(Files.exists(dir))
+    }
+
+    @Test
+    fun aLiveOwnerWhoseStartTimeShiftedWithTheClockKeepsItsDirectory() {
+        assumeTrue(selfStart != "-")
+        val dir = runDir("stepped", "owner ${self.pid()} ${selfStart.toLong() + 2000}\n")
+
+        assertEquals(emptyList<Path>(), RunDirectory.sweep(root))
+        assertTrue(Files.exists(dir))
+    }
+
+    @Test
+    fun aDirectoryReleasedTwoSecondsIntoTheSweepIsStillRemoved() {
+        val dir = runDir("slow", "owner ${deadPid()} -\n")
+        lock(dir)
+        var waited = 0L
+
+        val removed = RunDirectory.sweep(root, pause = { millis ->
+            waited += millis
+            if (waited == 2000L) unlocks.removeLast().invoke()
+        })
+
+        assertEquals(listOf(dir), removed)
     }
 
     @Test

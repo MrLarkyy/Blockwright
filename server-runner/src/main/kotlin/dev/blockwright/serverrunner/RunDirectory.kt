@@ -24,7 +24,11 @@ object RunDirectory {
     private const val OWNER = "owner"
     private const val SERVER = "server"
     private const val KEPT = "kept"
-    private const val START_TOLERANCE_MILLIS = 1000L
+    // Linux derives a start time from the boot time, which a clock step moves by whole seconds.
+    private const val START_TOLERANCE_MILLIS = 5000L
+
+    // With the pause of [delete] about 10 s: a dying server gives up its files late.
+    private const val SWEEP_ATTEMPTS = 50
 
     fun create(prefix: String = PAPER_PREFIX): Path =
         Files.createTempDirectory(prefix).also { record(it, OWNER, ProcessHandle.current()) }
@@ -35,7 +39,7 @@ object RunDirectory {
     fun markKept(dir: Path) = record(dir, KEPT, ProcessHandle.current())
 
     @OptIn(ExperimentalPathApi::class)
-    fun delete(dir: Path, attempts: Int = 5, pauseMillis: Long = 200): Boolean {
+    fun delete(dir: Path, attempts: Int = 5, pauseMillis: Long = 200, pause: (Long) -> Unit = Thread::sleep): Boolean {
         val owners = dir.resolve(OWNERS_FILE)
         val records = runCatching { Files.readAllBytes(owners) }.getOrNull()
         try {
@@ -44,7 +48,7 @@ object RunDirectory {
                     dir.deleteRecursively()
                     return true
                 } catch (_: IOException) {
-                    if (attempt < attempts - 1) Thread.sleep(pauseMillis)
+                    if (attempt < attempts - 1) pause(pauseMillis)
                 }
             }
             return !Files.exists(dir)
@@ -69,11 +73,12 @@ object RunDirectory {
     /**
      * Removes the run directories in [root] whose recorded owner is gone, killing a server it left running; returns the
      * removed ones. Left alone: a symbolic link, another user's directory, one without a readable record, a kept one,
-     * and one whose server cannot be told apart from a stranger that reuses its pid. A directory still locked after
-     * the retries of [delete] is tried again at the next start.
+     * and one whose server cannot be told apart from a stranger that reuses its pid. A locked directory, whoever ended
+     * its server, is retried for about 10 s and then left to the next start.
      */
     fun sweep(
         root: Path = Path.of(System.getProperty("java.io.tmpdir")),
+        pause: (Long) -> Unit = Thread::sleep,
         ownerOf: (Path) -> UserPrincipal = { Files.getOwner(it, LinkOption.NOFOLLOW_LINKS) },
     ): List<Path> {
         val candidates = listOf(PAPER_PREFIX, VELOCITY_PREFIX).flatMap { prefix ->
@@ -81,11 +86,12 @@ object RunDirectory {
         }
         if (candidates.isEmpty()) return emptyList()
         val user = currentUser(root, ownerOf) ?: return emptyList()
-        return candidates.filter { dir -> !Thread.currentThread().isInterrupted && remove(dir, user, ownerOf) }
+        return candidates.filter { dir -> !Thread.currentThread().isInterrupted && remove(dir, user, pause, ownerOf) }
     }
 
-    private fun remove(dir: Path, user: UserPrincipal, ownerOf: (Path) -> UserPrincipal): Boolean = try {
-        Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && ownerOf(dir) == user && isAbandoned(dir) && delete(dir)
+    private fun remove(dir: Path, user: UserPrincipal, pause: (Long) -> Unit, ownerOf: (Path) -> UserPrincipal): Boolean = try {
+        Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && ownerOf(dir) == user && isAbandoned(dir) &&
+            delete(dir, attempts = SWEEP_ATTEMPTS, pause = pause)
     } catch (_: InterruptedException) {
         // Restored for the start that runs this sweep.
         Thread.currentThread().interrupt()
@@ -139,7 +145,7 @@ object RunDirectory {
 
     /**
      * The process still running as [recorded], or null. A reused pid with another start time is a different process;
-     * the tolerance keeps a live one if two JVMs round its start time differently.
+     * the tolerance keeps a live one whose start time reads a little differently later.
      */
     private fun liveHandle(recorded: Recorded): ProcessHandle? {
         val handle = ProcessHandle.of(recorded.pid).orElse(null)?.takeIf { it.isAlive } ?: return null

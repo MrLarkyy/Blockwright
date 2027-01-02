@@ -24,7 +24,7 @@ data class ServeOptions(
             while (remaining.hasNext()) {
                 when (val flag = remaining.next()) {
                     "--port" -> port = parsePort(value(flag, remaining))
-                    "--agent-jar" -> agentJar = Path.of(value(flag, remaining))
+                    "--agent-jar" -> agentJar = PathArgument.parse(flag, value(flag, remaining))
                     else -> throw UsageException("unknown option '$flag'")
                 }
             }

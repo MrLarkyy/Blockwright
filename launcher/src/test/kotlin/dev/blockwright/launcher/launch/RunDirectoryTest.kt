@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -73,6 +74,15 @@ class RunDirectoryTest {
     }
 
     @Test
+    fun aLiveOwnerWhoseStartTimeShiftedWithTheClockKeepsItsDirectory() {
+        assumeTrue(selfStart != "-")
+        val dir = runDir("stepped", "owner ${self.pid()} ${selfStart.toLong() + 2000}\n")
+
+        assertEquals(emptyList<Path>(), RunDirectory.sweep(root))
+        assertTrue(Files.exists(dir))
+    }
+
+    @Test
     fun leavesDirectoriesWithoutARecordAndOthersAlone() {
         val unrecorded = runDir("unrecorded", null)
         val garbled = runDir("garbled", "owner\n")
@@ -129,6 +139,8 @@ class RunDirectoryTest {
     private fun lock(busy: Path): () -> Unit {
         if (System.getProperty("os.name").startsWith("Windows")) {
             val holder = ProcessBuilder("cmd", "/c", "pause").directory(busy.toFile()).start()
+            // cmd takes hold of its directory while it starts; its prompt shows that it has.
+            holder.inputStream.read()
             return { holder.destroyForcibly().waitFor() }
         }
         Files.writeString(busy.resolve("held"), "x")

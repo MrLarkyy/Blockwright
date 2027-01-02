@@ -14,6 +14,7 @@ import dev.blockwright.orchestrator.scenario.ScenarioCase
 import dev.blockwright.orchestrator.scenario.ScenarioReports
 import dev.blockwright.orchestrator.scenario.ScenarioResult
 import dev.blockwright.orchestrator.scenario.ScenarioRunner
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -44,7 +45,7 @@ class RunCommand(
     private val serverLogs = ServerLogs(options.reportDir) { err.println("blockwright: $it") }
 
     // Left behind on purpose: the output names the files in it. A temporary directory is readable by its owner only.
-    private val logs = ClientLogStore { options.reportDir ?: Files.createTempDirectory("blockwright-logs-") }
+    private val logs = ClientLogStore { options.reportDir ?: temporaryLogs() }
 
     fun run(): Int {
         val cases = try {
@@ -64,8 +65,10 @@ class RunCommand(
             exit = if (single != null) runOnce(api, server, single) else runBatch(api, server, cases)
             exit
         } catch (e: Exception) {
-            // The message can carry lines of the server's console.
-            (e.message ?: e.javaClass.simpleName).lines().forEach { line -> err.println("blockwright: ${line.filterNot(Char::isISOControl)}") }
+            // Whatever a stop cuts short fails, which is no news; else the message can carry lines of the server's console.
+            if (!synchronized(this) { interrupted }) {
+                (e.message ?: e.javaClass.simpleName).lines().forEach { line -> err.println("blockwright: ${line.filterNot(Char::isISOControl)}") }
+            }
             EXIT_ERROR
         } finally {
             resources.closeAll()
@@ -89,6 +92,12 @@ class RunCommand(
         if (serverStarting) serverStarted.await(START_STOP_SECONDS, TimeUnit.SECONDS)
         resources.closeAll()
         serverLogs.finish(keep = false)
+    }
+
+    /** A stopped run prints no paths, so it creates no log directory nobody would hear of. */
+    private fun temporaryLogs(): Path {
+        if (synchronized(this) { interrupted }) throw IOException("the run was stopped")
+        return Files.createTempDirectory("blockwright-logs-")
     }
 
     /** Null when a stop came first. */
