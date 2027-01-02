@@ -54,7 +54,8 @@ In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` for this command, or `/scenario
 
 The exit code is that of `blockwright run` ([cli.md](cli.md#exit-codes)).
 
-`console` and `op` steps do not work here: they need a server that the run itself manages. `screenshot` steps and the
+`console` and `op` steps do not work against the stack's server: they need a server that the run itself manages
+([`run --paper`](scenarios.md#a-server-for-the-run)). `screenshot` steps and the
 `snapshot` and `reference` profiles do not work either: the client image has no X server. Give the scenario's client an
 offline name of its own; the API's clients use `bot1`, `bot2`, ...
 

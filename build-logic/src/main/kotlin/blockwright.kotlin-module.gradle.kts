@@ -50,7 +50,7 @@ tasks.register<Test>("integrationTest") {
     // Accepting the Minecraft EULA is the user's explicit choice per run (-Pblockwright.acceptEula=true), never a default.
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     // A real-client test can launch its client on a given Java home (the bundled runtime). The test JVM and the Paper
-    // server stay on the toolchain: that runtime is linked without the modules they need.
+    // server stay on the toolchain.
     providers.gradleProperty("blockwright.it.javaHome").orNull?.let { systemProperty("blockwright.it.javaHome", it) }
     testLogging {
         events(TestLogEvent.PASSED, TestLogEvent.FAILED, TestLogEvent.SKIPPED)

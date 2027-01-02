@@ -58,7 +58,8 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform { excludeTags("bundled") }
+    // This call replaces the convention plugin's options, so its exclusion is repeated.
+    useJUnitPlatform { excludeTags("bundled", "integration") }
     dependsOn(tasks.installDist)
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     val installDir = layout.buildDirectory.dir("install/blockwright")
@@ -67,16 +68,28 @@ tasks.test {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.install=${installDir.get().asFile.absolutePath}") })
 }
 
+// The real-server test drives an installed script as a user would. `-Pblockwright.it.install` (relative to the root)
+// points it at another installation, such as the bundled one, which has to be installed first.
+tasks.named<Test>("integrationTest") {
+    dependsOn(tasks.installDist)
+    val root = rootProject.layout.projectDirectory
+    val install = providers.gradleProperty("blockwright.it.install").map { root.dir(it).asFile.absolutePath }
+        .orElse(layout.buildDirectory.dir("install/blockwright").map { it.asFile.absolutePath })
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dblockwright.install=${install.get()}") })
+    systemProperty("blockwright.minecraftVersion", libs.versions.minecraft.get())
+}
+
 tasks.withType<Test>().configureEach {
     inputs.file(repositoryLicense)
     systemProperty("blockwright.license", repositoryLicense.asFile.absolutePath)
 }
 
 // The bundled distribution: the same program with its own Java runtime, for users without a Java installation. The
-// Minecraft client runs on this runtime too (JavaRuntime.current()), so the list covers the client, not only the CLI.
+// Minecraft client runs on this runtime too (JavaRuntime.current()), and so does the Paper server of `run --paper`
+// (which needs jdk.security.auth), so the list covers both, not only the CLI.
 val runtimeModules = listOf(
     "java.se", "jdk.unsupported", "jdk.zipfs", "jdk.jfr", "jdk.management", "jdk.management.jfr",
-    "jdk.naming.dns", "jdk.charsets", "jdk.localedata", "jdk.net",
+    "jdk.naming.dns", "jdk.charsets", "jdk.localedata", "jdk.net", "jdk.security.auth",
 )
 
 val hostClassifier: String = run {

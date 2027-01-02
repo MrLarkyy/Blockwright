@@ -285,6 +285,12 @@ jobs:
         run: |
           ./gradlew :cli:installBundledDist --console=plain --no-daemon
           env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :launcher:integrationTest --tests '*HeadlessClient*' -Pblockwright.acceptEula=true -Pblockwright.it.javaHome="$PWD/cli/build/install/blockwright-bundled/runtime" --console=plain --no-daemon
+      - name: run --paper with a plugin, from the plain and the bundled installation
+        if: ${{ !cancelled() && runner.os != 'macOS' }}
+        run: |
+          env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :cli:integrationTest --tests '*RunPaper*' -Pblockwright.acceptEula=true --console=plain --no-daemon
+          ./gradlew :cli:installBundledDist --console=plain --no-daemon
+          env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew :cli:integrationTest --tests '*RunPaper*' -Pblockwright.acceptEula=true -Pblockwright.it.install=cli/build/install/blockwright-bundled --console=plain --no-daemon
       # Xorg with the dummy driver and every GLX configuration as a visual (.github/xorg-dummy.conf), Mesa's llvmpipe
       # for software GL. It has no sRGB-capable visual: the agent's sRGB fallback reports an alert in the reference.
       - name: Start a virtual display with Mesa

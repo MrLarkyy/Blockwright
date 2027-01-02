@@ -107,7 +107,7 @@ is loaded. Any other `${...}` is invalid.
 ```
 blockwright run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]
                         [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB]
-                        [--keep-passed]
+                        [--keep-passed] [--paper VERSION [--plugin JAR]... --accept-eula]
 ```
 
 The command validates every file and row first, then starts the clients in this process, runs the steps and ends the
@@ -124,6 +124,9 @@ batch of tests, each file or row being one test:
 | `--max-clients N` | clients alive at the same time, 1-16 | 4 |
 | `--max-memory MIB` | memory the running clients may reserve | 75 % of the physical memory |
 | `--keep-passed` | keeps the reports of passed runs too; needs `--report-dir` | off |
+| `--paper VERSION` | starts a throwaway [Paper](server-runner.md) server of that version for this command; excludes `--server` | off |
+| `--plugin JAR` | installs this plugin jar on that server; repeatable; needs `--paper` | none |
+| `--accept-eula` | your acceptance of the [Minecraft EULA](https://aka.ms/MinecraftEULA), which `--paper` requires; Blockwright never accepts it for you | off |
 
 - A test is `stable` when all its runs passed, `failing` when none did, else `unstable`. A failed run is never retried
   away: it counts.
@@ -138,11 +141,28 @@ batch of tests, each file or row being one test:
 - A Paper or Spigot server reached over anything but `127.0.0.1` (another machine, a container) refuses a second join
   from one address within 4 s, and the run ends with `start_failed`. For parallel runs and for several clients set
   `settings.connection-throttle: -1` in its `bukkit.yml`; the task stack's server does.
-- Ctrl+C starts no further run, closes every client and writes no summary and no verdict.
+- Ctrl+C starts no further run, closes every client (and the server of `--paper`) and writes no report, summary or
+  verdict, for a single run as for a batch.
 
-The `console` and `op` steps need a Paper server managed by the test (`server-runner.md`); the command
-line has none, so a file with them is invalid there. Use the library (`ScenarioRunner` with a `ProcessScenarioServer`)
-for those.
+### A server for the run
+
+```
+blockwright run scenario.yaml --paper 26.3 --plugin build/libs/my-plugin.jar --accept-eula
+```
+
+The command starts an offline Paper server on loopback (the newest `STABLE` build of that version), waits until it is
+ready, runs the scenarios against it in place of their `server` field, stops it and removes its run directory. The first
+start downloads it; the exit code 2 means the command was refused (a bad plugin jar, a missing `--accept-eula`) and
+nothing was started, 3 that the server did not start. A version other than the client's only warns.
+
+- One server and one world serve all files, rows and repeats: what a run changes, the next one sees.
+- `--max-memory` counts the clients only, not the server, whose heap is 1 GiB.
+- The server's logs (`console.log`, `latest.log`) go to `<report-dir>/server/`. Without `--report-dir` they go to a new
+  temporary directory, removed when every run passed and otherwise kept, with its path printed.
+- A run that was hard-killed leaves its server; the next start removes it ([server-runner.md](server-runner.md#stopping-and-artefacts)).
+
+The `console` and `op` steps need that server: without `--paper` a file with them is invalid. A command that a plugin
+implements through Bukkit may answer `INVALID` to `console` ([server-runner.md](server-runner.md#console-op-deop-and-setup)).
 
 A file with a `screenshot` step needs `--report-dir`, which receives the images; without it the run is refused (exit 2)
 before anything starts.
