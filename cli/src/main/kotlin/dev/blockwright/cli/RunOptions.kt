@@ -2,6 +2,7 @@ package dev.blockwright.cli
 
 import dev.blockwright.orchestrator.scenario.BatchOptions
 import dev.blockwright.orchestrator.scenario.ScenarioTarget
+import dev.blockwright.serverrunner.PaperBuild
 import java.nio.file.Path
 
 /** The arguments of `blockwright run`; docs/cli.md lists them. [maxMemoryMiB] is null when the machine decides. */
@@ -16,6 +17,9 @@ data class RunOptions(
     val maxClients: Int = BatchOptions.DEFAULT_MAX_CLIENTS,
     val maxMemoryMiB: Long? = null,
     val keepPassed: Boolean = false,
+    val paper: String? = null,
+    val plugins: List<Path> = emptyList(),
+    val acceptEula: Boolean = false,
 ) {
     companion object {
         private const val MAX_PORT = 65535
@@ -32,6 +36,9 @@ data class RunOptions(
             var maxClients = BatchOptions.DEFAULT_MAX_CLIENTS
             var maxMemoryMiB: Long? = null
             var keepPassed = false
+            var paper: String? = null
+            val plugins = ArrayList<Path>()
+            var acceptEula = false
             val remaining = args.iterator()
             while (remaining.hasNext()) {
                 val arg = remaining.next()
@@ -45,6 +52,9 @@ data class RunOptions(
                     arg == "--max-clients" -> maxClients = number(arg, remaining, BatchOptions.MAX_CLIENTS.toLong()).toInt()
                     arg == "--max-memory" -> maxMemoryMiB = number(arg, remaining, Long.MAX_VALUE)
                     arg == "--keep-passed" -> keepPassed = true
+                    arg == "--paper" -> paper = value(arg, remaining)
+                    arg == "--plugin" -> plugins.add(Path.of(value(arg, remaining)))
+                    arg == "--accept-eula" -> acceptEula = true
                     arg.startsWith("--") -> throw UsageException("unknown option '$arg'")
                     else -> files.add(Path.of(arg))
                 }
@@ -52,9 +62,25 @@ data class RunOptions(
             if (files.isEmpty()) throw UsageException("run needs a scenario file")
             if (untilFailure && repeat == null) throw UsageException("--until-failure needs --repeat")
             if (keepPassed && reportDir == null) throw UsageException("--keep-passed needs --report-dir")
+            if (paper == null && plugins.isNotEmpty()) throw UsageException("--plugin needs --paper")
+            if (paper == null && acceptEula) throw UsageException("--accept-eula needs --paper")
+            paper?.let { requirePaper(it, server, acceptEula) }
             return RunOptions(
                 files, server, reportDir, agentJar, repeat ?: 1, untilFailure, parallel, maxClients, maxMemoryMiB, keepPassed,
+                paper, plugins, acceptEula,
             )
+        }
+
+        private fun requirePaper(version: String, server: ScenarioTarget?, acceptEula: Boolean) {
+            if (server != null) throw UsageException("--paper cannot be used with --server")
+            try {
+                PaperBuild.requireVersion(version)
+            } catch (e: IllegalArgumentException) {
+                throw UsageException("--paper: ${e.message.orEmpty().filterNot(Char::isISOControl)}")
+            }
+            if (!acceptEula) {
+                throw UsageException("--paper needs --accept-eula: with it you accept the Minecraft EULA, https://aka.ms/MinecraftEULA")
+            }
         }
 
         private fun value(flag: String, remaining: Iterator<String>): String =
