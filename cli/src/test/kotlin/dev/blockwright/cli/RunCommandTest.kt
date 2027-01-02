@@ -1,5 +1,7 @@
 package dev.blockwright.cli
 
+import dev.blockwright.cli.RunFixtures.fakeApi
+import dev.blockwright.cli.RunFixtures.file
 import dev.blockwright.orchestrator.api.ApiConfig
 import dev.blockwright.orchestrator.api.ApiServer
 import dev.blockwright.orchestrator.control.AgentEndpoint
@@ -40,13 +42,6 @@ class RunCommandTest {
 
     private fun run(options: RunOptions, start: (RunOptions) -> ApiServer = { fakeApi() }): Int =
         RunCommand(options, PrintStream(stdout, true), PrintStream(stderr, true)) { started.incrementAndGet(); start(it) }.run()
-
-    private fun fakeApi(): ApiServer {
-        val endpoint = AgentEndpoint()
-        return ApiServer(ApiConfig(), FakeClientSpawner(endpoint), endpoint)
-    }
-
-    private fun file(dir: Path, text: String): Path = Files.writeString(dir.resolve("s.yaml"), text)
 
     private val valid = """
         scenario: 0

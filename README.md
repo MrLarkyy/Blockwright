@@ -41,7 +41,11 @@ Java 25). Details, options and tokens: [docs/mcp.md](docs/mcp.md).
 
 ```
 blockwright run scenario.yaml --report-dir out
+blockwright run scenario.yaml --paper 26.3 --plugin my-plugin.jar --accept-eula
 ```
+
+The second form starts a throwaway Paper server with your plugin for the run; `--accept-eula` is your acceptance of the
+[Minecraft EULA](https://aka.ms/MinecraftEULA).
 
 A scenario is a YAML file that joins a server, runs steps and writes `result.json` and `junit.xml`; it fails on a
 loading screen a healthy run does not have. Format and detector: [docs/scenarios.md](docs/scenarios.md); every command and exit code: [docs/cli.md](docs/cli.md).

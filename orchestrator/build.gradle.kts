@@ -55,7 +55,7 @@ tasks.register<JavaExec>("bench") {
     providers.gradleProperty("blockwright.acceptEula").orNull?.let { systemProperty("blockwright.acceptEula", it) }
     providers.systemProperty("blockwright.it.cacheDir").orNull?.let { systemProperty("blockwright.it.cacheDir", it) }
     // A given Java home (the bundled runtime) is what the measured clients run on; the bench JVM and the Paper server
-    // stay on the toolchain, since that runtime is linked without the modules the server needs.
+    // stay on the toolchain.
     providers.gradleProperty("blockwright.it.javaHome").orNull?.let { systemProperty("blockwright.it.javaHome", it) }
     providers.gradleProperty("bench.artefactDir").orNull?.let { systemProperty("blockwright.bench.artefactDir", it) }
     outputs.upToDateWhen { false }

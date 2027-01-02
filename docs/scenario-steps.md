@@ -23,13 +23,13 @@ second the steps of the file and their arguments.
 
 | file step | arguments | what it does |
 |---|---|---|
-| `command` | `command`, `feedbackTicks` (0-200), `expect` (a status above) | runs the command as the player; with `expect`, any other status fails the step |
+| `command` | `command`, `feedbackTicks` (0-200), `expect` (a status above) | runs the command as the player; with `expect`, any other status fails the step. A server that has just started or is busy can answer later than the default 20 ticks (`no_feedback`): raise `feedbackTicks`, which costs nothing when a reply comes, as the window closes shortly after it |
 | `chat` | `message` | sends a chat line |
 | `suggest` | `text`, `expect: {contains: TEXT}` | asks for suggestions; with `expect`, none containing the text fails the step |
 | `move_to` | `x`, `y`, `z`, `tolerance` (0.1-16), `timeoutTicks` (1-12000) | walks to the point; fails if the client reports it did not arrive within `tolerance` before the timeout |
 | `look_at` | `x`, `y`, `z` | turns the head to the point |
-| `console` | `command`, `expect` (`OK`, `FAILED`, `INVALID`) | runs a server console command; needs a managed server |
-| `op` | `name` (default: the player) | makes the player an operator; needs a managed server |
+| `console` | `command`, `expect` (`OK`, `FAILED`, `INVALID`) | runs a server console command; needs `run --paper` or the library |
+| `op` | `name` (default: the player) | makes the player an operator; needs `run --paper` or the library |
 | `wait` | `ticks` (1-12000) or `seconds` (1-600) | pauses the script, 20 ticks to the second |
 | `wait_for` | `event`, `where` (field: value, all must match), `timeoutSeconds` (1-600) | waits for an API event (`http-api.md`) seen since the previous step began; none in time fails the step |
 | `expect_player` | `gameMode`, `dimension`, `near: {x, y, z, within}` | compares the player state with the values given |

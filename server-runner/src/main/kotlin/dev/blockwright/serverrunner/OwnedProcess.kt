@@ -176,6 +176,7 @@ internal class OwnedProcess private constructor(
             Files.createDirectories(artifactDir)
             val process = launcher.launch(command, runDir)
             val owned = try {
+                RunDirectory.recordServer(runDir, process.toHandle())
                 OwnedProcess(process, spec, runDir, artifactDir, onFinish)
             } catch (e: Throwable) {
                 ProcessTree.kill(process)
@@ -184,6 +185,8 @@ internal class OwnedProcess private constructor(
             try {
                 owned.awaitReady(readyTimeout)
             } catch (e: Throwable) {
+                // The wait that threw consumed the interrupt; restored, the stop kills without a grace wait.
+                if (e is InterruptedException) Thread.currentThread().interrupt()
                 owned.stop()
                 throw e
             }

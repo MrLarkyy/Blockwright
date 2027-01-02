@@ -14,7 +14,8 @@ class PaperServerRunner(
     private val preparer: BundlerPreparer = BundlerPreparer(),
     private val launcher: ProcessLauncher = JvmProcessLauncher(),
     private val eulaWriter: (Path) -> Unit = EulaFile::write,
-    private val runDirs: () -> Path = RunDirectory::create,
+    private val runDirs: () -> Path = { RunDirectory.create() },
+    private val sweep: () -> Unit = { RunDirectory.sweep() },
 ) {
     fun start(config: ServerRunConfig): ServerProcess {
         return start(config, forwarding = null)
@@ -29,6 +30,7 @@ class PaperServerRunner(
     /** [forwarding] non-null makes the server a backend of a proxy that holds the same secret. */
     internal fun start(config: ServerRunConfig, forwarding: ForwardingSecret?): ServerProcess {
         check(config)
+        sweep()
         val cached = PaperJarCache(config.cacheRoot, http).obtain(source, config.version, config.build)
         JavaRequirement.check(cached.build, config.javaExecutable)
         val java = config.javaExecutable ?: JavaRequirement.currentJava()
@@ -37,6 +39,7 @@ class PaperServerRunner(
         val rcon = RconEndpoint.generate(LoopbackPorts.free(setOf(port)))
         val runDir = runDirs()
         try {
+            if (config.keepRunDir) RunDirectory.markKept(runDir)
             ServerProperties.write(runDir, port, rcon, config.propertyOverrides)
             forwarding?.let { PaperForwarding.write(runDir, it) }
             PluginInstaller.install(config.plugins, runDir)
@@ -47,7 +50,7 @@ class PaperServerRunner(
                 config.readyTimeout, config.stopTimeout, config.keepRunDir,
             )
         } catch (e: Throwable) {
-            if (!config.keepRunDir) RunDirectory.delete(runDir)
+            if (!config.keepRunDir) RunDirectory.deleteDespiteInterrupt(runDir)
             throw e
         }
     }

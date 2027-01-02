@@ -48,7 +48,7 @@ On both ARM64 packages `webp` screenshots answer `501`; use `png` ([HTTP API](ht
 
 | command | does |
 |---|---|
-| `run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH] [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB] [--keep-passed]` | runs scenarios ([scenarios.md](scenarios.md#running)) and reports the results; `--report-dir` is required when a scenario has `screenshot` steps |
+| `run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH] [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB] [--keep-passed] [--paper VERSION [--plugin JAR]... --accept-eula]` | runs scenarios ([scenarios.md](scenarios.md#running)) and reports the results; `--report-dir` is required when a scenario has `screenshot` steps |
 | `serve [--port N] [--agent-jar PATH]` | serves the [HTTP API](http-api.md) of this process until stopped |
 | `mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]` | the [MCP tools](mcp.md) over stdio or loopback HTTP |
 | `account login [--client-id ID] \| list \| remove NAME_OR_UUID` | the Microsoft accounts ([accounts.md](accounts.md)) |
@@ -74,7 +74,7 @@ A supplied token is never printed. `--port` defaults to 0 (any free port).
 
 | command | 0 | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|---|
-| `run` | every run passed | a test failed | invalid file or usage; nothing started | error: a run itself broke | a test is unstable: it passed some runs and not others |
+| `run` | every run passed | a test failed | invalid file or usage, `--paper` without `--accept-eula`, bad plugin jar; nothing started | error: a run itself broke, or the server of `--paper` did not start | a test is unstable: it passed some runs and not others |
 | `serve` | stopped by Ctrl+C or SIGTERM | startup failure (agent jar missing, port in use) | usage error | | |
 | `mcp` | stdin closed (stdio), or stopped by Ctrl+C or SIGTERM (`--http`) | startup failure | usage error | | |
 | `account` | done | failed | usage error | | |
@@ -96,6 +96,9 @@ operating system gives it, and nothing is closed by us.
 second signal while closing is passed on to the JVM's own handler: the JVM exits with the signal status (130 for
 Ctrl+C, 143 for SIGTERM) once the close in progress has finished, because its shutdown hook waits for it. `mcp` in stdio
 mode ends when stdin closes.
+
+`run` on Ctrl+C or SIGTERM closes its clients and, with `--paper`, the server (also one that is still starting), writes
+no verdict and exits with the signal status.
 
 On Windows Ctrl+C in a console reaches the JVM through `blockwright.bat` as INT, and cmd asks `Terminate batch job
 (Y/N)?`: the close runs at once, but the exit code reaches the caller only after the question is answered, and

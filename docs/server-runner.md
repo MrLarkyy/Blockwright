@@ -2,7 +2,8 @@
 
 `server-runner` starts throwaway [Paper](https://papermc.io) test servers, alone or behind a
 [Velocity proxy](#velocity-networks), for the plugins under test. It is a Kotlin
-library (`dev.blockwright.serverrunner`); the `blockwright` CLI will expose it later.
+library (`dev.blockwright.serverrunner`); the CLI exposes a single server as
+[`blockwright run --paper`](scenarios.md#a-server-for-the-run).
 
 ```kotlin
 val server = PaperServerRunner().start(
@@ -44,7 +45,8 @@ metadata is capped at 4 MiB and 30 s, the jar at its declared size (hard maximum
 
 `online-mode=false`, `server-ip=127.0.0.1`, `server-port=<free loopback port>`, `enable-rcon=true` with
 `rcon.port=<free loopback port>`, a random 128-bit `rcon.password` and `broadcast-rcon-to-ops=false`,
-`management-server-host=127.0.0.1`, `enable-query=false`, `enforce-secure-profile=false`. Other keys can be set with
+`management-server-host=127.0.0.1`, `enable-query=false`, `enforce-secure-profile=false`, `white-list=false` (Paper
+would otherwise refuse every client). Other keys can be set with
 `propertyOverrides`; `online-mode`, `server-ip`, `server-port`, `enable-rcon`, `rcon.port`, `rcon.password`,
 `broadcast-rcon-to-ops` and `management-server-host` belong to the runner and are rejected (use `port` to pin the
 port). RCON listens on loopback only; the password lives in the run directory's `server.properties` and in memory, and
@@ -86,10 +88,18 @@ reported as `runDirKept`).
 
 If the owner never calls `stop()`, a JVM shutdown hook kills the server and its descendants without the graceful
 wait, keeps `latest.log` and removes the run directory. A hard kill of the owning JVM (`kill -9`, Task Manager, a
-crashed JVM) runs no hook: the Paper process and its `blockwright-paper-*` run directory in the temp folder can then
-be left behind and have to be removed by hand; the runner does not sweep for them yet.
+crashed JVM) runs no hook: the server process and its `blockwright-paper-*` or `blockwright-velocity-*` run directory
+in the temp folder are then left behind until the next Paper server start (a network start includes its backends). Each
+run directory records the owning JVM and the server process (pid and start time) in `blockwright-owners`; a start that
+passed the EULA gate first sweeps those whose owner is gone, kills a server that still runs with the recorded start
+time and removes the directory. Every removal of a run directory retries for about 10 s while a dying server still
+holds files; a sweep has that much for all directories together, and one still locked is left to the next start. Never
+touched: a symbolic link, another user's directory, one without a readable
+record, one kept with `keepRunDir` (marked `kept`), and one whose server start time is unknown. A hard kill in the
+instant between the launch and its record leaves a server the sweep does not know.
 
-A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`) throws
+A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`, by default
+5 minutes for Paper and 3 for Velocity) throws
 `ServerStartException` with the last console lines (and the exit code of an early exit) and leaves no process behind.
 Velocity does not exit when its port is taken, so its `Can't bind to` line fails the start at once.
 
@@ -139,7 +149,8 @@ val result = network.stop()                // the proxy first, then the backends
   member with `keepRunDir` keeps its run directory, and with it the secret, on disk until you delete it.
 - A failed or interrupted start stops the members already started and removes their run directories. A member's
   `onLine` listener must not call the network's `stop()`. Without `stop()`, each member's own JVM shutdown hook ends it;
-  after a hard kill of the owning JVM a `blockwright-velocity-*` directory can be left behind as well.
+  what a hard kill of the owning JVM leaves (servers and their `blockwright-velocity-*` or `blockwright-paper-*`
+  directories) is removed by the sweep of the next start ([Stopping and artefacts](#stopping-and-artefacts)).
 
 ## Integration test
 

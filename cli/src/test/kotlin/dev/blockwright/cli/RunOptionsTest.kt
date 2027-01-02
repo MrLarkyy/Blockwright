@@ -2,6 +2,7 @@ package dev.blockwright.cli
 
 import dev.blockwright.orchestrator.scenario.ScenarioTarget
 import java.nio.file.Path
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -70,5 +71,37 @@ class RunOptionsTest {
     )
     fun `a value out of range or an option without the one it needs is a usage error`(arguments: String) {
         assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml") + arguments.split(" ")) }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "--paper 26.3 --accept-eula --server localhost:25565", "--plugin p.jar", "--accept-eula",
+            "--paper ../26.3 --accept-eula", "--paper 26/3 --accept-eula", "--paper",
+        ],
+    )
+    fun `a wrong combination of the server options is a usage error`(arguments: String) {
+        assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml") + arguments.split(" ")) }
+    }
+
+    @Test
+    fun `--paper without --accept-eula is refused naming the flag and the EULA`() {
+        val refusal = assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", "--paper", "26.3")) }
+
+        assertTrue(refusal.message.orEmpty().contains("--accept-eula"), refusal.message)
+        assertTrue(refusal.message.orEmpty().contains("https://aka.ms/MinecraftEULA"), refusal.message)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["--plugin", "--report-dir", "--agent-jar"])
+    fun `a path the file system cannot hold is a usage error`(flag: String) {
+        assertThrows<UsageException> { RunOptions.parse(listOf("a.yaml", flag, "bad\u0000.jar")) }
+    }
+
+    @Test
+    fun `every --plugin is kept in order`() {
+        val options = RunOptions.parse(listOf("a.yaml", "--paper", "26.3", "--accept-eula", "--plugin", "b.jar", "--plugin", "a.jar"))
+
+        assertEquals(listOf(Path.of("b.jar"), Path.of("a.jar")), options.plugins)
     }
 }

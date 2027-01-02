@@ -63,6 +63,7 @@ class NetworkFixture(
         launcher = launcher,
         eulaWriter = { eulaWrites.add(it) },
         runDirs = { runDir("backend") },
+        sweep = {},
     )
 
     val runner = VelocityNetworkRunner(server.http, backendRunner, source, launcher) { runDir("proxy") }

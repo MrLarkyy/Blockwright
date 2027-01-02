@@ -14,27 +14,43 @@ import dev.blockwright.orchestrator.scenario.ScenarioCase
 import dev.blockwright.orchestrator.scenario.ScenarioReports
 import dev.blockwright.orchestrator.scenario.ScenarioResult
 import dev.blockwright.orchestrator.scenario.ScenarioRunner
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 import kotlinx.coroutines.runBlocking
 
 /**
  * `blockwright run`: loads and validates every file before anything starts (refused: exit 2, no client), then runs them
- * against the API of this process: one plain file once, anything else as a batch. Exit codes: docs/cli.md. The API, and
- * so every client, is closed on every path including a stop of the JVM.
+ * against the API of this process: one plain file once, anything else as a batch. With `--paper` a server is started
+ * first. Exit codes: docs/cli.md. The API, and so every client, and then the server are closed on every path including a
+ * stop of the JVM.
  */
 class RunCommand(
     private val options: RunOptions,
     private val out: PrintStream,
     private val err: PrintStream,
+    private val startServer: (RunOptions, Path) -> RunServer = { run, logs -> RunServer.paper(run, logs) { err.println("blockwright: $it") } },
     private val startApi: (RunOptions) -> ApiServer = ::localApi,
 ) {
-    private val resources = ReverseCloser { err.println("blockwright: $it") }
+    private val resources = ReverseCloser { err.println("blockwright: ${BatchOutput.printable(it)}") }
     private var interrupted = false
     private var batch: BatchRunner? = null
 
+    // The temporary log directory of a single run, until its report names the files in it.
+    private var unnamedLogs: Path? = null
+
+    // The thread inside startServer, so a stop can interrupt it; serverStarted opens once it has handed over or failed.
+    private var starting: Thread? = null
+    private val serverStarted = CountDownLatch(1)
+    private val serverLogs = ServerLogs(options.reportDir) { err.println("blockwright: $it") }
+
     // Left behind on purpose: the output names the files in it. A temporary directory is readable by its owner only.
-    private val logs = ClientLogStore { options.reportDir ?: Files.createTempDirectory("blockwright-logs-") }
+    private val logs = ClientLogStore { options.reportDir ?: temporaryLogs() }
 
     fun run(): Int {
         val cases = try {
@@ -46,14 +62,23 @@ class RunCommand(
         val single = cases.singleOrNull()?.takeIf { it.row == null && options.repeat == 1 }
         val hook = Thread(::interrupt, "blockwright-shutdown")
         Runtime.getRuntime().addShutdownHook(hook)
+        var exit = EXIT_ERROR
         return try {
+            val server = if (options.paper == null) null else startPaper()
+            if (synchronized(this) { interrupted }) return EXIT_ERROR
             val api = startApi(options).let(resources::add)
-            if (single != null) runOnce(api, single) else runBatch(api, cases)
+            exit = if (single != null) runOnce(api, server, single) else runBatch(api, server, cases)
+            exit
         } catch (e: Exception) {
-            err.println("blockwright: ${e.message ?: e.javaClass.simpleName}")
+            // Whatever a stop cuts short fails, which is no news; else the message can carry lines of the server's console.
+            if (!synchronized(this) { interrupted }) {
+                (e.message ?: e.javaClass.simpleName).lines().forEach { line -> err.println("blockwright: ${line.filterNot(Char::isISOControl)}") }
+            }
             EXIT_ERROR
         } finally {
             resources.closeAll()
+            serverLogs.finish(keep = exit != EXIT_PASSED && !synchronized(this) { interrupted })
+            removeUnnamedLogs()
             try {
                 Runtime.getRuntime().removeShutdownHook(hook)
             } catch (_: IllegalStateException) {
@@ -62,24 +87,77 @@ class RunCommand(
         }
     }
 
-    /** What a stop of the JVM does: no further run starts, then every client is closed. */
+    /** What a stop of the JVM does: no further run starts, then every client and the server are closed. */
     internal fun interrupt() {
-        synchronized(this) {
+        val serverStarting = synchronized(this) {
             interrupted = true
             batch?.stop()
+            starting?.also { it.interrupt() } != null
         }
+        // Outside the lock: the starting thread needs it to hand over.
+        if (serverStarting) serverStarted.await(START_STOP_SECONDS, TimeUnit.SECONDS)
         resources.closeAll()
+        serverLogs.finish(keep = false)
+        // Here too: a JVM that is shutting down may never reach the end of [run].
+        removeUnnamedLogs()
     }
 
-    private fun runOnce(api: ApiServer, case: ScenarioCase): Int {
+    /** A stopped run prints no paths, so it creates no log directory nobody would hear of. */
+    private fun temporaryLogs(): Path = synchronized(this) {
+        if (interrupted) throw IOException("the run was stopped")
+        Files.createTempDirectory("blockwright-logs-").also { if (batch == null) unnamedLogs = it }
+    }
+
+    @OptIn(ExperimentalPathApi::class)
+    private fun removeUnnamedLogs() {
+        val unnamed = synchronized(this) { unnamedLogs.takeIf { interrupted } } ?: return
+        runCatching { unnamed.deleteRecursively() }
+    }
+
+    /** Null when a stop came first. */
+    private fun startPaper(): RunServer? {
+        // A missing agent jar must not cost a server start.
+        requireAgentJar(options)
+        val version = checkNotNull(options.paper)
+        synchronized(this) {
+            if (interrupted) return null
+            starting = Thread.currentThread()
+        }
+        try {
+            if (version != BuildInfo.minecraftVersion) {
+                err.println("blockwright: the client is ${BuildInfo.minecraftVersion}, the server is Paper $version")
+            }
+            err.println("blockwright: starting Paper $version; the first start downloads it")
+            val server = resources.add(startServer(options, serverLogs.directory()))
+            err.println("blockwright: Paper is ready on ${server.target.host}:${server.target.port}")
+            return server
+        } finally {
+            synchronized(this) {
+                starting = null
+                Thread.interrupted()
+            }
+            serverStarted.countDown()
+        }
+    }
+
+    private fun runOnce(api: ApiServer, server: RunServer?, case: ScenarioCase): Int {
         val result = runBlocking {
-            ScenarioRunner(api.sessions, api.events).run(case.scenario, target = options.server, artefacts = options.reportDir, logs = logs)
+            ScenarioRunner(api.sessions, api.events).run(
+                case.scenario, target = server?.target ?: options.server, artefacts = options.reportDir, logs = logs,
+                server = server?.scenarioServer,
+            )
+        }
+        // A stopped run has no verdict to report.
+        synchronized(this) {
+            if (interrupted) return EXIT_ERROR
+            // The report names them.
+            unnamedLogs = null
         }
         report(result)
         return exitCode(result.status)
     }
 
-    private fun runBatch(api: ApiServer, cases: List<ScenarioCase>): Int {
+    private fun runBatch(api: ApiServer, server: RunServer?, cases: List<ScenarioCase>): Int {
         val output = BatchOutput(out)
         val settings = BatchOptions(
             maxMemoryMiB = options.maxMemoryMiB ?: MemoryLimit.defaultMiB(),
@@ -93,7 +171,8 @@ class RunCommand(
         val runner = BatchRunner(
             ScenarioRunner(api.sessions, api.events),
             settings,
-            target = options.server,
+            target = server?.target ?: options.server,
+            server = server?.scenarioServer,
             logs = logs,
             onRunFinished = output::run,
         )
@@ -146,9 +225,17 @@ class RunCommand(
         const val EXIT_ERROR = 3
         const val EXIT_UNSTABLE = 4
 
-        private fun localApi(options: RunOptions): ApiServer {
+        // Killing the started server, draining its console and about 10 s of retries to delete its run directory.
+        private const val START_STOP_SECONDS = 30L
+
+        private fun requireAgentJar(options: RunOptions): Path {
             val agent = options.agentJar ?: InstalledAgent.path()
             check(Files.isRegularFile(agent)) { "the agent jar '$agent' does not exist; pass --agent-jar" }
+            return agent
+        }
+
+        private fun localApi(options: RunOptions): ApiServer {
+            val agent = requireAgentJar(options)
             val pool = PoolConfig(maxClients = options.maxClients)
             return LocalApi.start(LocalApiOptions(agent, BuildInfo.minecraftVersion, pool = pool))
         }

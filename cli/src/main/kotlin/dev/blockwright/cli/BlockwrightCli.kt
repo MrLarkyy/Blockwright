@@ -80,7 +80,7 @@ class BlockwrightCli(
         const val EXIT_USAGE = 2
         const val USAGE = "usage: blockwright run FILE... [--server HOST:PORT] [--report-dir DIR] [--agent-jar PATH]\n" +
             "                       [--repeat N] [--until-failure] [--parallel N] [--max-clients N] [--max-memory MIB]\n" +
-            "                       [--keep-passed]\n" +
+            "                       [--keep-passed] [--paper VERSION [--plugin JAR]... --accept-eula]\n" +
             "       blockwright serve [--port N] [--agent-jar PATH]\n" +
             "       blockwright mcp [--http [--port N]] [--api-url URL] [--agent-jar PATH]\n" +
             "       blockwright account login [--client-id ID] | list | remove NAME_OR_UUID\n" +

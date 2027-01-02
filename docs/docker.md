@@ -2,7 +2,8 @@
 
 `docker/client/Dockerfile` builds an image with the `blockwright` command, its bundled Java runtime and software
 rendering (Xvfb and Mesa llvmpipe, no GPU). The image holds nothing from Mojang: the client is downloaded when a
-container runs, into the `/cache` volume. There is no server inside, and the image accepts no EULA.
+container runs, into the `/cache` volume. There is no server inside, and the image accepts no EULA and passes no EULA
+flag: [`run --paper`](scenarios.md#a-server-for-the-run) needs `--accept-eula` from you, as everywhere.
 
 ## Build
 

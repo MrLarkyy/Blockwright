@@ -213,8 +213,8 @@ the agent sends close 1000 over the channel, waiting at most 1 s.
 
 Its `blockwright-client-*` run directory in the temp folder is left behind at first. Each run directory records the
 owning JVM and the client process (pid and start time) in `blockwright-owners`; the next `ClientLauncher.launch` in any
-JVM removes every such directory whose owner and client are both gone. A directory without that record or a symbolic
-link is never touched, and a still-locked one is tried again at the following launch. A directory kept with
+JVM removes every such directory whose owner and client are both gone. A directory without that record, a symbolic
+link or another user's directory is never touched, and a still-locked one is tried again at the following launch. A directory kept with
 `keepRunDir` is marked `kept` in that file and is never swept.
 
 ## Artefacts

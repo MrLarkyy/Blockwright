@@ -11,8 +11,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
-import kotlin.time.Duration.Companion.seconds
-
 /**
  * Downloads and starts a real Velocity proxy with two real Paper backends. Runs only in `integrationTest` and only
  * with the user's explicit `-Pblockwright.acceptEula=true`; otherwise it is reported as skipped, never as passed.
@@ -76,7 +74,6 @@ class VelocityNetworkIntegrationTest {
             cacheRoot = cacheRoot,
             artifactDir = artefacts.resolve(name),
             acceptEula = true,
-            readyTimeout = 180.seconds,
         ),
     )
 

@@ -5,19 +5,35 @@ import dev.blockwright.orchestrator.scenario.ScenarioCase
 import dev.blockwright.orchestrator.scenario.ScenarioInvalidException
 import dev.blockwright.orchestrator.scenario.ScenarioLoadOptions
 import dev.blockwright.orchestrator.scenario.ScenarioLoader
+import dev.blockwright.orchestrator.scenario.ScenarioTarget
 import dev.blockwright.orchestrator.scenario.ScreenshotStep
+import dev.blockwright.serverrunner.PluginInstaller
+import dev.blockwright.serverrunner.ServerRunnerException
 import java.nio.file.Path
 
 /** Everything a `run` can be refused for is found here, before any client starts. */
 internal object RunInputs {
+    private const val STAND_IN_PORT = 25565
+
     class Refused(val problems: List<String>) : Exception()
 
     /** The cases of every file in order, or [Refused] with all that is wrong. */
     fun load(options: RunOptions): List<ScenarioCase> {
         val problems = ArrayList<String>()
+        try {
+            PluginInstaller.check(options.plugins)
+        } catch (e: ServerRunnerException) {
+            problems += e.message.orEmpty()
+        }
+        // The port of a started server is only known once it runs; its target replaces this stand-in then.
+        val loadOptions = if (options.paper == null) {
+            ScenarioLoadOptions(server = options.server)
+        } else {
+            ScenarioLoadOptions(server = ScenarioTarget("127.0.0.1", STAND_IN_PORT), managedServer = true)
+        }
         val files = options.files.mapNotNull { file ->
             try {
-                file to ScenarioLoader.loadCases(file, ScenarioLoadOptions(server = options.server))
+                file to ScenarioLoader.loadCases(file, loadOptions)
             } catch (e: ScenarioInvalidException) {
                 e.problems.forEach { problems += prefix(options, file) + "${it.path}: ${it.message}" }
                 null

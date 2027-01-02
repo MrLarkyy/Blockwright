@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.UserPrincipal
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.listDirectoryEntries
@@ -18,10 +19,12 @@ import kotlin.math.abs
 object RunDirectory {
     const val PREFIX = "blockwright-client-"
     const val OWNERS_FILE = "blockwright-owners"
+    private const val PROBE_PREFIX = "blockwright-probe-"
     private const val OWNER = "owner"
     private const val CLIENT = "client"
     private const val KEPT = "kept"
-    private const val START_TOLERANCE_MILLIS = 1000L
+    // Linux derives a start time from the boot time, which a clock step moves by whole seconds.
+    private const val START_TOLERANCE_MILLIS = 5000L
 
     fun create(): Path = Files.createTempDirectory(PREFIX).also { record(it, OWNER, ProcessHandle.current()) }
 
@@ -32,32 +35,58 @@ object RunDirectory {
 
     @OptIn(ExperimentalPathApi::class)
     fun delete(dir: Path, attempts: Int = 5, pauseMillis: Long = 200): Boolean {
-        repeat(attempts) { attempt ->
-            try {
-                dir.deleteRecursively()
-                return true
-            } catch (_: IOException) {
-                if (attempt < attempts - 1) Thread.sleep(pauseMillis)
+        val owners = dir.resolve(OWNERS_FILE)
+        val records = runCatching { Files.readAllBytes(owners) }.getOrNull()
+        try {
+            repeat(attempts) { attempt ->
+                try {
+                    dir.deleteRecursively()
+                    return true
+                } catch (_: IOException) {
+                    if (attempt < attempts - 1) Thread.sleep(pauseMillis)
+                }
+            }
+            return !Files.exists(dir)
+        } finally {
+            // A partial delete can take the record with it, and no later sweep would take a directory without one.
+            if (records != null && Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && Files.notExists(owners)) {
+                runCatching { Files.write(owners, records) }
             }
         }
-        return !Files.exists(dir)
     }
 
     /**
      * Removes the run directories in [root] whose recorded owner and client are both gone; returns the removed ones.
-     * A directory without a readable record (still being created, or not ours) is left alone, and so is a symbolic
-     * link. A single attempt each: a directory still locked is tried again at the next launch.
+     * A directory without a readable record (still being created, or not ours) is left alone, and so are a symbolic
+     * link and another user's directory. A single attempt each: a directory still locked is tried again at the next
+     * launch.
      */
-    fun sweep(root: Path = Path.of(System.getProperty("java.io.tmpdir"))): List<Path> {
+    fun sweep(
+        root: Path = Path.of(System.getProperty("java.io.tmpdir")),
+        ownerOf: (Path) -> UserPrincipal = { Files.getOwner(it, LinkOption.NOFOLLOW_LINKS) },
+    ): List<Path> {
         val candidates = try {
             root.listDirectoryEntries("$PREFIX*")
         } catch (_: IOException) {
             return emptyList()
         }
+        if (candidates.isEmpty()) return emptyList()
+        val user = currentUser(root, ownerOf) ?: return emptyList()
         return candidates.filter { dir ->
-            Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && isAbandoned(dir) && delete(dir, attempts = 1)
+            Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) && runCatching { ownerOf(dir) }.getOrNull() == user &&
+                isAbandoned(dir) && delete(dir, attempts = 1)
         }
     }
+
+    /** The owner of a directory this process creates, which is not always the user's own account (Windows, elevated). */
+    private fun currentUser(root: Path, ownerOf: (Path) -> UserPrincipal): UserPrincipal? = runCatching {
+        val probe = Files.createTempDirectory(root, PROBE_PREFIX)
+        try {
+            ownerOf(probe)
+        } finally {
+            Files.delete(probe)
+        }
+    }.getOrNull()
 
     private fun isAbandoned(dir: Path): Boolean {
         val records = try {
@@ -89,7 +118,7 @@ object RunDirectory {
 
     /**
      * A reused pid with another start time is a different process: the recorded one is gone. The tolerance keeps a
-     * live owner alive if two JVMs round its start time differently.
+     * live owner alive whose start time reads a little differently later.
      */
     private fun isAlive(recorded: Recorded): Boolean {
         val handle = ProcessHandle.of(recorded.pid).orElse(null) ?: return false
