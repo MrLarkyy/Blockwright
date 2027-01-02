@@ -10,11 +10,24 @@ import java.util.concurrent.TimeoutException
  */
 object ProcessTree {
     fun kill(process: Process, descendants: List<ProcessHandle> = emptyList(), wait: Long = 10, unit: TimeUnit = TimeUnit.SECONDS) {
-        val all = (descendants + process.descendants().toList()).distinctBy { it.pid() }
-        all.forEach { it.destroyForcibly() }
+        val all = killAll(descendants + process.descendants().toList())
         process.destroyForcibly()
         process.waitFor(wait, unit)
-        all.forEach { handle ->
+        await(all, wait, unit)
+    }
+
+    /** For a process this JVM did not launch, such as the server of an owner that is gone. */
+    fun kill(handle: ProcessHandle, wait: Long = 10, unit: TimeUnit = TimeUnit.SECONDS) {
+        val all = killAll(handle.descendants().toList())
+        handle.destroyForcibly()
+        await(listOf(handle) + all, wait, unit)
+    }
+
+    private fun killAll(descendants: List<ProcessHandle>): List<ProcessHandle> =
+        descendants.distinctBy { it.pid() }.onEach { it.destroyForcibly() }
+
+    private fun await(handles: List<ProcessHandle>, wait: Long, unit: TimeUnit) {
+        handles.forEach { handle ->
             // Only a timeout or failure is ignored; an interrupt reaches the caller, every kill was already sent.
             try {
                 handle.onExit().get(wait, unit)

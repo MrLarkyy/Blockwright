@@ -3,10 +3,13 @@ package dev.blockwright.launcher.launch
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.UserPrincipal
 
 class RunDirectoryTest {
     @TempDir lateinit var root: Path
@@ -84,14 +87,56 @@ class RunDirectoryTest {
 
     @Test
     fun aNewRunDirectoryRecordsItsOwnerAndSurvivesASweep() {
-        val dir = RunDirectory.create()
+        val created = RunDirectory.create()
+        // Moved out of the temp folder of the machine, so the sweep below cannot reach anything else there.
+        val dir = Files.move(created, root.resolve(created.fileName))
+
+        assertTrue(Files.readString(dir.resolve(RunDirectory.OWNERS_FILE)).startsWith("owner ${self.pid()} "))
+        RunDirectory.recordClient(dir, self)
+        assertEquals(emptyList<Path>(), RunDirectory.sweep(root))
+        assertTrue(Files.exists(dir))
+    }
+
+    @Test
+    fun anotherUsersDirectoryIsLeftAlone() {
+        val dead = deadPid()
+        val mine = runDir("mine", "owner $dead -\n")
+        val foreign = runDir("foreign", "owner $dead -\n")
+        val stranger = UserPrincipal { "someone-else" }
+
+        val removed = RunDirectory.sweep(root) { if (it == foreign) stranger else Files.getOwner(it) }
+
+        assertEquals(listOf(mine), removed)
+        assertTrue(Files.exists(foreign))
+    }
+
+    @Test
+    fun aDirectoryOnlyPartlyDeletedIsRemovedByALaterSweep() {
+        val dir = runDir("locked", "owner ${deadPid()} -\n")
+        val busy = Files.createDirectory(dir.resolve("busy"))
+        val unlock = lock(busy)
+
         try {
-            assertTrue(Files.readString(dir.resolve(RunDirectory.OWNERS_FILE)).startsWith("owner ${self.pid()} "))
-            RunDirectory.recordClient(dir, self)
-            assertFalse(dir in RunDirectory.sweep(dir.parent))
-            assertTrue(Files.exists(dir))
+            assertFalse(RunDirectory.delete(dir, attempts = 1))
         } finally {
-            RunDirectory.delete(dir)
+            unlock()
         }
+
+        assertEquals(listOf(dir), RunDirectory.sweep(root))
+    }
+
+    /** Makes [busy] undeletable, as a client that still holds a file does; returns the release. */
+    private fun lock(busy: Path): () -> Unit {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            val holder = ProcessBuilder("cmd", "/c", "pause").directory(busy.toFile()).start()
+            return { holder.destroyForcibly().waitFor() }
+        }
+        Files.writeString(busy.resolve("held"), "x")
+        Files.setPosixFilePermissions(busy, PosixFilePermissions.fromString("r-x------"))
+        val unlock = { Files.setPosixFilePermissions(busy, PosixFilePermissions.fromString("rwx------")); Unit }
+        // Root writes anywhere, so nothing can be locked for it.
+        if (Files.isWritable(busy)) unlock()
+        assumeFalse(Files.isWritable(busy))
+        return unlock
     }
 }

@@ -34,6 +34,7 @@ class EulaGateTest {
         assertEquals(0, fixture.server.totalRequests())
         assertTrue(fixture.launcher.commands.isEmpty())
         assertTrue(fixture.runDirsCreated.isEmpty())
+        assertEquals(0, fixture.sweeps.get())
         assertTrue(fixture.eulaWrites.isEmpty())
         assertFalse(Files.exists(fixture.cacheRoot))
         assertFalse(Files.exists(fixture.artifactDir))

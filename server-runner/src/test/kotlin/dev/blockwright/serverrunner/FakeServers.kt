@@ -17,10 +17,17 @@ object FakeServers {
     /** A launcher that records the real command and starts the fake server in [mode] instead. */
     class Launcher(private val mode: String) : ProcessLauncher {
         val commands = CopyOnWriteArrayList<List<String>>()
+        val processes = CopyOnWriteArrayList<Process>()
+
+        /** Called on the launching thread once the process runs. */
+        var onLaunch: () -> Unit = {}
 
         override fun launch(command: List<String>, workDir: Path): Process {
             commands += command
-            return JvmProcessLauncher().launch(FakeServers.command(mode), workDir)
+            return JvmProcessLauncher().launch(FakeServers.command(mode), workDir).also {
+                processes += it
+                onLaunch()
+            }
         }
     }
 

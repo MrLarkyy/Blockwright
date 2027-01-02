@@ -12,7 +12,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * source, a fake Paperclip, [FakePaperServer] instead of Paper and a recording EULA writer that never writes the
  * accepting file.
  */
-class RunnerFixture(private val temp: Path, mode: String = "ready") : AutoCloseable {
+class RunnerFixture(
+    private val temp: Path,
+    mode: String = "ready",
+    private val newRunDir: ((Int) -> Path)? = null,
+) : AutoCloseable {
     val server = FixtureHttpServer()
     val resolves = AtomicInteger()
     val runDirsCreated = CopyOnWriteArrayList<Path>()
@@ -34,13 +38,20 @@ class RunnerFixture(private val temp: Path, mode: String = "ready") : AutoClosea
         PaperBuild(version, build ?: 262, "STABLE", "paper-$version.jar", sha, jarBytes.size.toLong(), server.uri("/paper.jar").toString(), 25)
     }
 
+    val sweeps = AtomicInteger()
+
+    // Never the real sweep: a test must not touch the temp folder of the machine.
     val runner = PaperServerRunner(
         http = server.http,
         source = source,
         preparer = BundlerPreparer { _, _, _ -> FakeServers.command("prepare-ok") },
         launcher = launcher,
         eulaWriter = { eulaWrites.add(it) },
-        runDirs = { Files.createDirectories(temp.resolve("run-${runDirsCreated.size}")).also { runDirsCreated.add(it) } },
+        runDirs = {
+            val index = runDirsCreated.size
+            (newRunDir?.invoke(index) ?: Files.createDirectories(temp.resolve("run-$index"))).also { runDirsCreated.add(it) }
+        },
+        sweep = { sweeps.incrementAndGet() },
     )
 
     fun config(acceptEula: Boolean, plugins: List<Path> = emptyList()) = ServerRunConfig(

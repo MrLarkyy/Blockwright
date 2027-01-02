@@ -86,8 +86,13 @@ reported as `runDirKept`).
 
 If the owner never calls `stop()`, a JVM shutdown hook kills the server and its descendants without the graceful
 wait, keeps `latest.log` and removes the run directory. A hard kill of the owning JVM (`kill -9`, Task Manager, a
-crashed JVM) runs no hook: the Paper process and its `blockwright-paper-*` run directory in the temp folder can then
-be left behind and have to be removed by hand; the runner does not sweep for them yet.
+crashed JVM) runs no hook: the server process and its `blockwright-paper-*` or `blockwright-velocity-*` run directory
+in the temp folder are then left behind until the next Paper server start (a network start includes its backends). Each
+run directory records the owning JVM and the server process (pid and start time) in `blockwright-owners`; a start that
+passed the EULA gate first sweeps those whose owner is gone, kills a server that still runs with the recorded start
+time and removes the directory. Never touched: a symbolic link, another user's directory, one without a readable
+record, one kept with `keepRunDir` (marked `kept`), and one whose server start time is unknown. A hard kill in the
+instant between the launch and its record leaves a server the sweep does not know.
 
 A start that fails (early exit, e.g. a port taken in the meantime, or no ready line within `readyTimeout`) throws
 `ServerStartException` with the last console lines (and the exit code of an early exit) and leaves no process behind.

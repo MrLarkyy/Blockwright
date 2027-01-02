@@ -50,6 +50,7 @@ class VelocityNetworkRunner(
         val port = config.port ?: LoopbackPorts.free(backends.map { it.second }.toSet())
         val runDir = runDirs()
         try {
+            if (config.keepRunDir) RunDirectory.markKept(runDir)
             VelocityConfig.write(runDir, port, secret, backends)
             PluginInstaller.install(config.plugins, runDir, PluginInstaller.VELOCITY_DESCRIPTORS, FillProject.VELOCITY.displayName)
             return VelocityProxy.start(
@@ -57,7 +58,7 @@ class VelocityNetworkRunner(
                 config.readyTimeout, config.stopTimeout, config.keepRunDir,
             )
         } catch (e: Throwable) {
-            if (!config.keepRunDir) RunDirectory.delete(runDir)
+            if (!config.keepRunDir) RunDirectory.deleteDespiteInterrupt(runDir)
             throw e
         }
     }
