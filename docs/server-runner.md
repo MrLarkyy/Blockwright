@@ -2,7 +2,8 @@
 
 `server-runner` starts throwaway [Paper](https://papermc.io) test servers, alone or behind a
 [Velocity proxy](#velocity-networks), for the plugins under test. It is a Kotlin
-library (`dev.blockwright.serverrunner`); the `blockwright` CLI will expose it later.
+library (`dev.blockwright.serverrunner`); the CLI exposes a single server as
+[`blockwright run --paper`](scenarios.md#a-server-for-the-run).
 
 ```kotlin
 val server = PaperServerRunner().start(
@@ -44,7 +45,8 @@ metadata is capped at 4 MiB and 30 s, the jar at its declared size (hard maximum
 
 `online-mode=false`, `server-ip=127.0.0.1`, `server-port=<free loopback port>`, `enable-rcon=true` with
 `rcon.port=<free loopback port>`, a random 128-bit `rcon.password` and `broadcast-rcon-to-ops=false`,
-`management-server-host=127.0.0.1`, `enable-query=false`, `enforce-secure-profile=false`. Other keys can be set with
+`management-server-host=127.0.0.1`, `enable-query=false`, `enforce-secure-profile=false`, `white-list=false` (Paper
+would otherwise refuse every client). Other keys can be set with
 `propertyOverrides`; `online-mode`, `server-ip`, `server-port`, `enable-rcon`, `rcon.port`, `rcon.password`,
 `broadcast-rcon-to-ops` and `management-server-host` belong to the runner and are rejected (use `port` to pin the
 port). RCON listens on loopback only; the password lives in the run directory's `server.properties` and in memory, and

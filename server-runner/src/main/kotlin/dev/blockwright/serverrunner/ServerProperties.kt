@@ -30,6 +30,8 @@ object ServerProperties {
             "motd" to "Blockwright test server",
             "enable-query" to "false",
             "enforce-secure-profile" to "false",
+            // Paper's own default refuses every client of a fresh server; this one listens on loopback only.
+            "white-list" to "false",
         )
         values.putAll(overrides)
         values["online-mode"] = "false"
