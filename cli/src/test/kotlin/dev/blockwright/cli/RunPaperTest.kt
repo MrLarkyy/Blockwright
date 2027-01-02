@@ -208,7 +208,8 @@ class RunPaperTest {
     private fun awaitStop(command: RunCommand) {
         Thread { command.interrupt() }.apply { isDaemon = true }.start()
         try {
-            CountDownLatch(1).await()
+            // Bounded, so a stop that never interrupts fails the run instead of hanging it.
+            CountDownLatch(1).await(30, TimeUnit.SECONDS)
         } catch (_: InterruptedException) {
             // the stop arrived; the server is ready all the same
         }
